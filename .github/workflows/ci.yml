@@ -1,9 +1,9 @@
 name: CI
 
+# O hPRO só roda no Windows: um teste por versão, antes de ela entrar na main.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,11 +15,7 @@ concurrency:
 jobs:
   test:
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,7 +28,6 @@ jobs:
       - run: python -m pytest -q
       - run: python -c "import hpro.gui, hpro.bot, hpro.control.win"
       - name: instalar.bat do zero
-        if: runner.os == 'Windows'
         shell: cmd
         run: |
           cmd /c "instalar.bat < nul"
