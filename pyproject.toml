@@ -1,0 +1,16 @@
+[project]
+name = "hpro"
+version = "1.16.0"
+description = "Caçador automático de Pokémon (leitura de tela)"
+requires-python = ">=3.10,<3.13"        # o OCR (rapidocr_onnxruntime) ainda não aceita o 3.13
+
+[tool.pytest.ini_options]
+markers = ["ocr: testes que usam o OCR (mais lentos)"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "SIM"]
+ignore = ["SIM105", "SIM108"]

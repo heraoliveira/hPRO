@@ -1,0 +1,238 @@
+"""HUD: opções fechadas (sempre) e ida-e-volta do formulário (só com tela, ex.: xvfb-run)."""
+import os
+
+import pytest
+
+from hpro.config import Config, _to_plain
+from hpro.ui import choices as ch
+
+
+def test_rn050_balls_are_picked_from_the_pro_list_with_order():
+    values = [v for v, _ in ch.ball_options()]
+    assert values[0] == "Pokéball" and len(values) == len(set(values)) == len(ch.BALLS) == 19
+    assert all(b in ch.BALL_HINTS for b in ch.BALLS)
+    assert set(ch.BALL_ORDER) == {"worst", "best"}
+
+
+def test_rn051_percent_fields_round_trip():
+    assert ch.percent(0.35) == 35 and ch.from_percent("35") == 0.35
+    assert ch.from_percent("0,5") == 0.5 and ch.from_percent("120") == 1.0 and ch.from_percent("") == 0.0
+
+
+def test_rn051_labeled_choices_store_technical_values():
+    for opts in (ch.LEARN_MOVES, ch.BALL_ORDER):
+        for k, label in opts.items():
+            assert ch.value_for(opts, ch.label_for(opts, k)) == k
+            assert label != ""
+    assert ch.label_for(ch.LEARN_MOVES, "coisa_antiga") == "coisa_antiga"
+    assert Config().learn_moves in ch.LEARN_MOVES
+
+
+def again(make, tries: int = 4):
+    """O Tcl do Windows da CI às vezes não consegue ler o próprio init.tcl por um instante: tenta de novo."""
+    import time
+    import tkinter as tk
+    for i in range(tries):
+        try:
+            return make()
+        except tk.TclError as e:
+            if "init.tcl" not in str(e) or i == tries - 1:
+                raise
+            time.sleep(0.5)
+
+
+def open_app(gui):
+    return again(gui.App)
+
+
+def _tk_ok() -> bool:
+    if os.name != "nt" and not os.environ.get("DISPLAY"):
+        return False
+    try:
+        import tkinter as tk
+        r = tk.Tk()
+        r.destroy()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+needs_display = pytest.mark.skipif(not _tk_ok(), reason="sem tela/tkinter (rode com xvfb-run)")
+
+
+@needs_display
+def test_rn052_every_setting_is_in_the_hud_once_and_saves_itself(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    from hpro import gui
+    cfg = Config()
+    cfg.catch.targets = ["Pikachu", "Legacy X"]
+    cfg.catch.balls = ["Great Ball", "Ultra Ball"]
+    cfg.catch.hp_threshold = 0.4
+    cfg.save(tmp_path / "c.yaml")
+    monkeypatch.setattr(gui, "CFG_PATH", tmp_path / "c.yaml")
+    app = open_app(gui)
+    try:
+        assert [k for k, _i, _l in gui.PAGES] == ["home", "hunt", "battle", "limits", "setup"]
+        assert app.fields["catch.balls"].get() == ["Great Ball", "Ultra Ball"]
+        assert app.fields["catch.ball_order"].var.get() == ch.BALL_ORDER["worst"]
+        app.fields["shiny.ball_order"].var.set(ch.BALL_ORDER["best"])
+        assert app.fields["catch.hp_threshold"].var.get() == "40"
+        assert app.fields["catch.targets"].get() == ["pikachu", "Legacy X"]
+        app.fields["catch.hp_threshold"].var.set("25")
+        app._typed = 0.0
+        app._autosave()                              # sem botão Salvar: mudou, gravou
+        d = Config.load(tmp_path / "c.yaml")
+        assert d.catch.hp_threshold == 0.25
+        assert d.catch.balls == ["Great Ball", "Ultra Ball"] and d.shiny.ball_order == "best"
+        # o bot registrou uma captura: o seletor reflete sem apagar nada
+        app.cfg.catch.owned = ["rattata"]
+        app._sync_owned()
+        assert app.fields["catch.owned"].get() == ["rattata"]
+        # toda opção do config aparece no HUD (e só as que existem)
+        hidden = {"hud_geometry", "vision.url"}
+        keys = {f"{s}.{k}" if isinstance(v, dict) else s
+                for s, v in _to_plain(app.cfg).items() for k in (v if isinstance(v, dict) else [None])}
+        assert set(app.fields) == keys - hidden
+    finally:
+        app.destroy()
+
+
+@needs_display
+def test_rn052_select_dialog_filters_toggles_and_keeps_unknown():
+    import tkinter as tk
+
+    from hpro.pokemon_catalog import pokemon_catalog
+    from hpro.ui import theme
+    from hpro.ui.select_dialog import SelectDialog
+    root = again(tk.Tk)
+    theme.apply(root)
+    try:
+        d = SelectDialog(root, "t", pokemon_catalog(), ["pikachu", "Legacy X"], multi=True)
+        d.query.set("pidg")
+        assert d.visible[:3] == ["pidgeot", "pidgeotto", "pidgey"]
+        d._choose(2)
+        assert "pidgey" in d.selected
+        d.query.set("")
+        assert d.visible[0] == "Legacy X"            # valor antigo fica visível e marcado
+        d._apply()
+        assert d.result[0] == "Legacy X" and set(d.result) == {"Legacy X", "pikachu", "pidgey"}
+        s = SelectDialog(root, "b", [("Poke Ball", "Poke Ball")], [], multi=False, allow_custom=True)
+        s.query.set("Cherish Ball")
+        assert s.visible == ["Cherish Ball"]
+        s._enter()
+        assert s.result == ["Cherish Ball"]
+    finally:
+        root.destroy()
+
+
+@needs_display
+def test_rn053_mouse_wheel_only_changes_a_focused_field(tmp_path, monkeypatch):
+    """Rolar a página por cima de um número/lista não muda o valor; só depois de clicar no campo."""
+    monkeypatch.chdir(tmp_path)
+    from hpro import gui
+    monkeypatch.setattr(gui, "CFG_PATH", tmp_path / "c.yaml")
+    app = open_app(gui)
+    try:
+        app.show_page("limits")
+        app.update()
+        field = app.fields["safety.max_battles"]
+        spin = field.widget.winfo_children()[0]
+        scrolled = []
+        monkeypatch.setattr(app, "scroll_page", lambda d: scrolled.append(d))
+        app.canvas.focus_force()
+        app.update()
+        before = field.get()
+        spin.event_generate("<MouseWheel>", delta=-120)
+        app.update()
+        assert field.get() == before and scrolled == [-120]     # sem foco: rola a página
+        combo = app.fields["learn_moves"].widget
+        old = combo.get()
+        combo.event_generate("<MouseWheel>", delta=-120)
+        app.update()
+        assert combo.get() == old
+        spin.focus_force()
+        app.update()
+        scrolled.clear()
+        spin.event_generate("<MouseWheel>", delta=-120)
+        app.update()
+        assert scrolled == []                                   # com foco: a página não rola
+    finally:
+        app.destroy()
+
+
+@needs_display
+def test_rn117_editor_paints_saves_and_selects_the_map(tmp_path, monkeypatch):
+    import numpy as np
+
+    from hpro.control import photomap
+    monkeypatch.chdir(tmp_path)
+    from hpro import gui
+    from hpro.ui.area_editor import AreaEditor
+    monkeypatch.setattr(gui, "CFG_PATH", tmp_path / "c.yaml")
+    m = photomap.PhotoMap("Rota de teste")
+    m.begin(np.random.default_rng(0).integers(0, 255, (1080, 1920, 3), np.uint8), (960, 525), 70)
+    m.save()
+    app = open_app(gui)
+    try:
+        app.maps.use(m.slug)
+        app.update()
+        app.home.refresh()
+        assert app.home.mini.map is not None and not app.home.mini.map.cells
+        app.maps.edit()                                                    # como pelo botão “Pintar”
+        ed = next(w for w in app.winfo_children() if isinstance(w, AreaEditor))
+        m = ed.map
+        ed.update()
+
+        def at(c):
+            x, y = m.center(c)
+            return {"x": int((x - ed.view[0]) * ed.zoom), "y": int((y - ed.view[1]) * ed.zoom)}
+        ed.canvas.event_generate("<ButtonPress-1>", **at((1, 3)))
+        ed.canvas.event_generate("<B1-Motion>", **at((5, 3)), state=0x100)
+        ed.canvas.event_generate("<ButtonRelease-1>", **at((5, 3)), state=0x100)
+        assert ed.cells == {(x, 3): "walk" for x in range(1, 6)}
+        ed.tool.set("block")
+        ed.canvas.event_generate("<ButtonPress-1>", state=1, **at((1, 4)))
+        ed.canvas.event_generate("<B1-Motion>", **at((2, 5)), state=0x101)
+        ed.canvas.event_generate("<ButtonRelease-1>", **at((2, 5)), state=0x101)
+        assert sum(v == "block" for v in ed.cells.values()) == 4
+        ed.undo_last()
+        assert "block" not in ed.cells.values()
+        green, ed.cells = ed.cells, {(1, 1): "walk"}
+        assert not ed.save() and "2 tiles" in ed.status.cget("text")       # salva, mas diz o que falta
+        ed.cells = green
+        ed.save()
+        assert app.home.mini.map.cells == green                                 # o mapa do painel acompanha
+        ed.save_and_use()
+        assert Config.load(tmp_path / "c.yaml").zone == "rota_de_teste"
+        assert app.fields["zone"].var.get() == "Rota de teste" and app.maps.ready()
+        assert photomap.PhotoMap.load("rota_de_teste").cells == green
+    finally:
+        app.destroy()
+
+
+@needs_display
+def test_rn054_screen_log_is_for_the_player_and_the_file_has_everything(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    from hpro import gui
+    monkeypatch.setattr(gui, "CFG_PATH", tmp_path / "c.yaml")
+    app = open_app(gui)
+    try:
+        app.log("⚔ Zubat Lv12: derrotado")
+        app.trace("3,4 right: blocked em 5,4")
+        app._poll()
+        shown = app.home.txt.get("1.0", "end")
+        assert "Zubat" in shown and "blocked" not in shown
+        assert "blocked" in (tmp_path / "hpro.log").read_text("utf-8")
+    finally:
+        app.destroy()
+
+
+def test_rn056_hud_always_fits_the_monitor():
+    from hpro.ui.window import SIZE, fit
+    two = [(0, 0, 1920, 1032), (1920, 0, 3840, 1032)]
+    w, h, x, y = map(int, fit("1920x1009+487+0", two).replace("x", "+").split("+"))     # 26/12: Iniciar sumiu
+    assert (w, h) == SIZE and x >= 0 and x + w <= 1920 and y + h <= 1032
+    assert fit("1140x800+2100+60", two) == "1140x800+2100+60"          # cabe: não mexe
+    assert fit("1140x800+3000+60", two) == "1140x800+2684+60"          # passava da borda
+    assert fit("1140x800+9000+9000", two).startswith("1140x800+")      # monitor que não existe mais
+    assert fit("860x766+10+10", []) == "1140x800+10+10" and fit("estragado", two) == "1140x800"

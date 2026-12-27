@@ -1,0 +1,212 @@
+"""Zona de caça no HUD: fotografar, marcar andando, abrir o editor e conferir se está pronta."""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from tkinter import messagebox, simpledialog
+
+FRAMES = Path("frames")
+
+
+class MapTools:
+    """Ações do cartão “Zona de caça”. `app` é o HUD (gui.App)."""
+
+    def __init__(self, app):
+        self.app = app
+        self.rec = None                  # MapRecorder em andamento
+
+    def _say(self, text: str) -> None:
+        messagebox.showinfo("hPRO", text, parent=self.app)
+
+    def busy(self) -> bool:
+        """Há uma gravação de verdade em andamento? (uma que parou com erro não conta)"""
+        if self.rec is not None and not self.rec.active:
+            if self.rec.begun:
+                return True              # interrompida no meio: ainda dá para concluir com o que gravou
+            self.rec = None
+        return self.rec is not None
+
+    def close(self) -> None:
+        """HUD fechando no meio de uma gravação: guarda o que já tinha."""
+        rec, self.rec = self.rec, None
+        if rec is not None and rec.stop() and getattr(rec, "trip", None):
+            self._finish_trip(rec)
+        elif rec is not None and rec.begun:
+            rec.finish()
+            self._store(rec.map)
+
+    def _store(self, area) -> bool:
+        try:
+            area.save()
+            return True
+        except OSError as e:
+            self.app.log(f"⚠ não consegui gravar a zona: {e}")
+            return False
+
+    def ready(self) -> bool:
+        """A zona escolhida abre e tem o que caçar? Senão, diz o que falta antes de começar."""
+        from ..control.photomap import PhotoMap
+        from ..control.zone import Zone
+        why = "Escolha a zona de caça na página Caça, ou fotografe um lugar novo."
+        if self.app.cfg.zone:
+            try:
+                Zone(PhotoMap.load(self.app.cfg.zone))
+                return True
+            except ValueError as e:
+                why = str(e)
+        messagebox.showerror("hPRO", why, parent=self.app)
+        return False
+
+    def _walker(self, w):
+        from ..calibration import Calibration
+        from ..control.walker import Walker
+        from ..vision.battle import AnchorFinder
+        calib = Calibration.load()
+        return Walker(w, calib, self.app.trace, quick_battle=AnchorFinder(scale=calib.battle_scale or None).quick)
+
+    def _start(self, area, paint: bool, new: bool) -> None:
+        from ..control.recorder import MapRecorder
+        w = self.app.game()
+        if w:
+            self.rec = MapRecorder(self._walker(w), area, log=self.app.log, paint=paint, new=new)
+            self.rec.start()
+
+    def _free(self) -> bool:
+        if self.app.bot and self.app.bot.running:
+            self._say("Pare o bot antes.")
+        elif self.busy():
+            self._say("Já há uma gravação em andamento: clique em “Concluir”.")
+        else:
+            return True
+        return False
+
+    def new_photo(self) -> None:
+        if not self._free():
+            return
+        from ..control.photomap import PhotoMap, list_areas, slug
+        name = simpledialog.askstring("Fotografar lugar novo", "Nome desta zona (ex.: Route 2 - grama de cima):",
+                                      parent=self.app)
+        if not name or not name.strip():
+            return
+        if slug(name) in list_areas() and not messagebox.askyesno(
+                "hPRO", f"Já existe uma zona “{name.strip()}”. Fotografar de novo apaga a foto e a pintura dela. "
+                        "Continuar?", parent=self.app):
+            return
+        self._start(PhotoMap(name.strip()), paint=False, new=True)
+
+    def _chosen(self):
+        from ..control.photomap import PhotoMap
+        name = self.app.fields["zone"].get()
+        if not name:
+            self._say("Escolha a zona na lista ou fotografe um lugar novo.")
+            return None
+        try:
+            return PhotoMap.load(name)
+        except ValueError as e:
+            messagebox.showerror("hPRO", str(e), parent=self.app)
+            return None
+
+    def mark(self) -> None:
+        if self._free() and (area := self._chosen()) is not None:
+            self._start(area, paint=True, new=False)
+
+    def record_trip(self, kind: str) -> None:
+        """Grava o caminho da zona escolhida até o balcão e de volta."""
+        from ..control.trip import KINDS, folder
+        from ..control.trip_recorder import TripRecorder
+        if not self._free() or (zone := self._chosen()) is None:
+            return
+        if (folder(zone, kind) / "trajeto.json").exists() and not messagebox.askyesno(
+                "hPRO", f"“{zone.name}” já tem um trajeto até o {KINDS[kind]}. O novo fica no lugar dele. Continuar?",
+                parent=self.app):
+            return
+        w = self.app.game()
+        if w:
+            self.rec = TripRecorder(self._walker(w), zone, kind, log=self.app.log)
+            self.rec.start()
+
+    def trips(self, name: str) -> str:
+        """Que trajetos a zona tem, para mostrar na página."""
+        from ..control.photomap import AREAS_DIR, slug
+        from ..control.trip import KINDS
+        have = [t for k, t in KINDS.items() if (AREAS_DIR / slug(name) / "trajetos" / k / "trajeto.json").exists()]
+        return f"Gravados nesta zona: {' e '.join(have)}." if have else "Nenhum trajeto gravado nesta zona ainda."
+
+    def _keep_look(self, rec) -> None:
+        """A última tela da gravação que não serviu: mostra onde ela estava quando não foi reconhecida."""
+        if rec.last_look is None:
+            return
+        import cv2
+        try:
+            FRAMES.mkdir(exist_ok=True)
+            p = FRAMES / f"{time.strftime('%Y%m%d-%H%M%S')}_trajeto.png"
+            p.write_bytes(cv2.imencode(".png", rec.last_look)[1].tobytes())
+            self.app.trace(f"🖼 tela salva em {p}")
+        except OSError as e:
+            self.app.trace(f"⚠ não consegui guardar a tela: {e!r}")
+
+    def _finish_trip(self, rec) -> None:
+        n = rec.finish()
+        why = rec.trip.problem()
+        if why:
+            self.app.log(f"⚠ o trajeto não foi guardado: {why}")
+            self._keep_look(rec)
+            return
+        try:
+            rec.trip.save(rec.zone)
+        except OSError as e:
+            self.app.log(f"⚠ não consegui gravar o trajeto: {e}")
+            return
+        self.app.log(f"✅ trajeto até o {rec.trip.title} guardado em “{rec.zone.name}”: {n} passos, "
+                     f"{len(rec.trip.places)} lugares")
+
+    def finish(self) -> None:
+        rec, self.rec = self.rec, None
+        if rec is None:
+            return
+        if not rec.stop():
+            self.app.log("📷 nada foi gravado" + (f": {rec.error}" if rec.error else ""))
+            return
+        if getattr(rec, "trip", None):
+            self._finish_trip(rec)
+            return
+        n = rec.finish()
+        if not self._store(rec.map):
+            return
+        self.app.log(f"🚶 {n} tiles marcados de verde em “{rec.map.name}”" if rec.paint
+                     else f"📷 “{rec.map.name}” guardado: agora pinte de verde onde ela vai caçar")
+        self.use(rec.map.slug)
+        self.edit(rec.map)
+
+    def use(self, key: str) -> None:
+        f = self.app.fields["zone"]
+        f.refresh()
+        f.set(key)
+        self.app.save()
+        self.app.home.mini.show(key)
+
+    def edit(self, area=None) -> None:
+        if self.app.bot and self.app.bot.running:
+            self._say("Pare o bot antes de mudar a zona.")
+            return
+        area = area or self._chosen()
+        if area is None:
+            return
+        from .area_editor import AreaEditor
+        AreaEditor(self.app, area, where=lambda: self._where_on(area), on_use=self.use, log=self.app.log,
+                   on_save=lambda: self.app.home.mini.show(self.app.cfg.zone))
+
+    def _where_on(self, area):
+        """Tile em que a personagem está agora nesta zona (None = a tela não encaixou na foto)."""
+        w = self.app.game()
+        if not w:
+            return None
+        try:
+            w.focus()
+            time.sleep(0.5)                           # espera o jogo aparecer na frente
+            walker = self._walker(w)
+            walker.photo = area
+            at = walker.observe(w.capture()) if area.same_size(w.capture()) else None
+        finally:
+            self.app.deiconify()
+        return None if at is None else (round(at[0]), round(at[1]))

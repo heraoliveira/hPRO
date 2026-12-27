@@ -1,0 +1,126 @@
+"""Decide o que fazer quando um Pokémon quer aprender um golpe novo (RN-012).
+
+Avalia os 5 golpes (4 atuais + o novo) e mantém os 4 melhores para caçar **para aquele Pokémon**: um de status que ajude
+na captura (sono, ou paralisia) e três de ataque. A força de um ataque é o dano que ele tira, em média, de todas as
+espécies: conta o atributo que ele usa (Atk. ou Sp. Atk.) e a defesa que ele enfrenta.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import lru_cache
+from itertools import combinations
+
+import numpy as np
+
+from ..gamedata import FALSE_SWIPE_MOVES, Move, get_data
+from .damage import HITS, attack_guard
+
+# golpes que atrapalham (recuo, dano em si, precisam de turno de carga)
+PENALTY = {"self-destruct": 0.1, "explosion": 0.1, "hyper-beam": 0.5, "giga-impact": 0.5,
+           "solar-beam": 0.6, "sky-attack": 0.5, "focus-punch": 0.4, "dream-eater": 0.3,
+           "double-edge": 0.8, "take-down": 0.85, "submission": 0.8, "struggle": 0.0}
+RESERVE = (1.0, 0.15, 0.05)      # contra cada espécie vale o melhor golpe; o 2º e o 3º contam um pouco (PP, variedade)
+WORTH = 1.03                     # trocar um golpe por menos de 3% de ganho não vale
+
+
+@dataclass(frozen=True)
+class Learner:
+    """Quem vai aprender: os tipos e os dois atributos de ataque."""
+    types: tuple[str, ...] = ()
+    atk: float = 1.0
+    spa: float = 1.0
+    real: bool = False               # lidos na ficha dele (já com natureza, IV e EV), e não a média da espécie
+
+    @classmethod
+    def of(cls, pokemon: str | None, attack: tuple[int, int] | None = None) -> Learner:
+        d = get_data()
+        base = d.pokemon.get(pokemon or "", {})
+        if attack and min(attack) > 0:
+            return cls(tuple(d.types_of(pokemon)), *map(float, attack), True)
+        # na média, cada um tem 2 × base + 31 de IV: a mesma conta do jogo, sem o nível, que não muda a comparação
+        atk, spa = (2 * base.get(k, 0) + 31 for k in ("atk", "spa"))
+        return cls(tuple(d.types_of(pokemon)), float(atk), float(spa))
+
+    def __str__(self) -> str:
+        if self.atk == self.spa:
+            return "Atk. e Sp. Atk. iguais"
+        best = "Atk." if self.atk > self.spa else "Sp. Atk."
+        return f"melhor em {best}" + (f" ({max(self.atk, self.spa):.0f} contra {min(self.atk, self.spa):.0f})"
+                                      if self.real else "")
+
+
+@lru_cache(maxsize=1)
+def _targets() -> tuple[np.ndarray, np.ndarray, np.ndarray, list[list[str]]]:
+    """Todas as espécies, com 31 de IV: (HP, Def, Sp. Def, tipos)."""
+    mons = [p for p in get_data().pokemon.values() if "def" in p]
+    hp, dfn, spd = (np.array([2.0 * p[k] + 31 for p in mons]) for k in ("hp", "def", "spd"))
+    return hp + 110, dfn, spd, [p["types"] for p in mons]          # + 110: a parte do HP que não depende da base
+
+
+@lru_cache(maxsize=64)
+def _effect(move_type: str) -> np.ndarray:
+    d = get_data()
+    return np.array([d.effectiveness(move_type, t) for t in _targets()[3]])
+
+
+def strength(m: Move, who: Learner) -> np.ndarray:
+    """O dano esperado do golpe contra cada espécie, numa mesma escala para golpes físicos e especiais."""
+    hp, dfn, spd, _ = _targets()
+    if not m.is_damaging:
+        return np.zeros(len(hp))
+    hit, guard = attack_guard(m)
+    power = m.power * sum(HITS.get(m.name, (1, 1))) / 2 * (m.accuracy / 100) * PENALTY.get(m.name, 1.0)
+    power *= (1.5 if m.type in who.types else 1.0) * (1.1 if m.priority > 0 else 1.0)
+    effect = _effect(m.type)
+    if m.name in FALSE_SWIPE_MOVES:                      # nunca derruba: vale por um bom ataque na captura
+        power, effect = max(power, 90.0), np.ones(len(hp))
+    # Foul Play usa o Atk. do adversário: para quem aprende, vale um meio-termo
+    mine = {"spa": who.spa, "foe": (who.atk * who.spa) ** 0.5}.get(hit, who.atk)
+    return power * mine / (dfn if guard == "def" else spd) * effect / hp
+
+
+def set_value(moves: list[Move], who: Learner) -> tuple[int, float, float]:
+    """Compara nesta ordem: ataques (até três), o melhor status para captura, e o dano médio do conjunto."""
+    attacks = [m for m in moves if m.is_damaging]
+    status = max((get_data().status_value(m.name, []) for m in moves if not m.is_damaging), default=0.0)
+    total = 0.0
+    if attacks:
+        best = -np.sort(-np.stack([strength(m, who) for m in attacks]), axis=0)
+        total = sum(w * float(row.mean()) for w, row in zip(RESERVE, best, strict=False))
+    return min(3, len(attacks)), status, total
+
+
+def worth_forgetting(pokemon: str | None, old: str, new: str, attack: tuple[int, int] | None = None) -> bool:
+    """O golpe novo vale mais que o que vai embora? (quando os outros três não estão à vista)"""
+    d = get_data()
+    a, b = d.find_move(old), d.find_move(new)
+    if a is None or b is None:
+        return False
+    who = Learner.of(pokemon, attack)
+    if a.is_damaging and b.is_damaging:
+        return float(strength(b, who).mean()) > WORTH * float(strength(a, who).mean())
+    helps = [d.status_value(m.name, []) for m in (a, b)]
+    if a.is_damaging:                                    # não troca um ataque por um status
+        return False
+    return b.is_damaging and not helps[0] or helps[1] > helps[0]
+
+
+def choose_forget(pokemon: str | None, current: list[str], new: str,
+                  attack: tuple[int, int] | None = None) -> tuple[str | None, str]:
+    """Retorna (golpe a esquecer ou None p/ não aprender, explicação). `attack`: (Atk., Sp. Atk.) da ficha dele."""
+    d = get_data()
+    cur = [d.find_move(x) for x in current]
+    nm = d.find_move(new)
+    if nm is None or any(c is None for c in cur):
+        return None, "não reconheci todos os golpes — mantendo os atuais"
+    who = Learner.of(pokemon, attack)
+    pool = cur + [nm]
+    values = {keep: set_value([pool[i] for i in keep], who) for keep in combinations(range(5), 4)}
+    now = values[0, 1, 2, 3]
+    keep = max(values, key=lambda k: values[k])
+    best = values[keep]
+    kind = {"physical": " (usa Atk.)", "special": " (usa Sp. Atk.)"}.get(nm.category, "")
+    if keep == (0, 1, 2, 3) or best[:2] == now[:2] and best[2] < WORTH * now[2]:
+        return None, f"{nm.name}{kind} não melhora o conjunto; {who}"
+    drop = next(i for i in range(4) if i not in keep)
+    return cur[drop].name, f"troca {cur[drop].name} por {nm.name}{kind}; {who}"

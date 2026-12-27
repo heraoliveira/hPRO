@@ -1,0 +1,252 @@
+"""Encontro raro que o título e o chat não contam: janela de aviso e desenho diferente (RN-024).
+
+26/12: um Metapod de Natal, com a pokébola de “já capturado” e o título “Wild Metapod”, foi derrubado."""
+import cv2
+import numpy as np
+import pytest
+
+from hpro.brain import BattleContext, RuleBrain
+from hpro.config import Config
+from hpro.vision.battle import BattleReader
+from hpro.vision.dialogs import read_dialog
+from hpro.vision.looks import SAME, LookBook, take_look
+
+from .conftest import FIX
+from .test_bot_flow import make_bot
+
+
+def screen(name):
+    img = np.zeros((1080, 1920, 3), np.uint8)
+    img[240:790, 570:1390] = cv2.imread(str(FIX / f"{name}.png"))
+    return img
+
+
+def look(name):
+    img = screen(name)
+    return take_look(img, BattleReader().finder.find(img))
+
+
+def notice(img, *lines, button="OK"):
+    """Uma janela do jogo por cima da tela."""
+    img = img.copy()
+    cv2.rectangle(img, (640, 420), (1280, 660), (60, 55, 55), -1)
+    for i, t in enumerate(lines):
+        cv2.putText(img, t, (665, 470 + 40 * i), cv2.FONT_HERSHEY_DUPLEX, 0.8, (240, 240, 240), 1, cv2.LINE_AA)
+    cv2.putText(img, button, (935, 635), cv2.FONT_HERSHEY_DUPLEX, 0.9, (240, 240, 240), 1, cv2.LINE_AA)
+    return img
+
+
+def test_rn024_christmas_metapod_does_not_look_like_the_usual_one(tmp_path):
+    book = LookBook(tmp_path / "a.json")
+    assert not book.is_odd("metapod", "", look("raro_metapod_natal"))          # sem referência, não inventa
+    book.learn("metapod", "", look("raro_metapod_normal"))
+    again = LookBook(tmp_path / "a.json")                                   # vale depois de fechar e abrir
+    assert again.is_odd("metapod", "", look("raro_metapod_natal"))
+    assert not again.is_odd("metapod", "", look("raro_metapod_normal"))
+
+
+def test_rn024_same_pokemon_by_day_and_by_night_is_the_same():
+    day, night = look("raro_snubbull_dia"), look("raro_snubbull_noite")
+    assert day.likeness(night) > 0.9 and look("raro_metapod_normal").likeness(day) < SAME / 2
+    assert take_look(screen("raro_sem_pokemon"), BattleReader().finder.find(screen("raro_sem_pokemon"))) is None
+
+
+def test_rn024_a_hat_on_the_same_body_is_odd():
+    plain, dressed = look("raro_snubbull_dia"), look("raro_snubbull_dia")
+    ys, xs = np.nonzero(dressed.mask)
+    x0, y0 = int(xs.mean()), int(ys.min())
+    dressed.picture[y0 - 14:y0 + 12, x0 - 20:x0 + 20] = (20, 20, 200)
+    dressed.mask[y0 - 14:y0 + 12, x0 - 20:x0 + 20] = 1
+    assert plain.likeness(dressed) < SAME
+
+
+def test_rn024_rare_seen_first_is_corrected_later(tmp_path):
+    book = LookBook(tmp_path / "a.json")
+    book.learn("metapod", "", look("raro_metapod_natal"))
+    assert book.is_odd("metapod", "", look("raro_metapod_normal"))             # uma vez só: no pior caso, gasta bolas
+    for _ in range(9):
+        book.learn("metapod", "", look("raro_metapod_normal"))
+    assert not book.is_odd("metapod", "", look("raro_metapod_normal"))
+    assert book.is_odd("metapod", "", look("raro_metapod_natal"))
+
+
+def test_rn120_broken_looks_file_starts_over(tmp_path):
+    for text in ("{", "[]", '{"metapod": [{"picture": "x"}]}', '{"metapod": 3}'):
+        (tmp_path / "a.json").write_text(text, "utf-8")
+        assert LookBook(tmp_path / "a.json").known == {}
+
+
+@pytest.fixture
+def bot(tmp_path, monkeypatch):
+    b, logs, _ = make_bot(tmp_path, enabled=False)
+    monkeypatch.setattr("hpro.play.battle.time.sleep", lambda _s: None)
+    b.logs = logs
+    b.battle.start()
+    yield b
+    b.vision.stop()
+
+
+def turn(bot, img):
+    """Primeiro turno com esta tela: o que o bot decide."""
+    bot.win.img = img
+    st = bot.battle.reader.read(img, want_moves=False)
+    st.caught, st.encounter = True, "wild"
+    assert not bot.battle._settle_rare(st)
+    return st, bot.battle.brain.decide(st, bot.battle.ctx)
+
+
+def test_rn024_rare_is_caught_even_with_the_already_caught_ball(bot):
+    bot.battle.looks.learn("metapod", "♀", look("raro_metapod_normal"))
+    bot.cfg.catch.catch_uncaught = True
+    bot.cfg.battle.run_from = ["metapod"]
+    st, act = turn(bot, screen("raro_metapod_natal"))
+    assert st.enemy == "metapod" and st.form == "Raro" and act.kind == "ball" and act.item == "shiny"
+    assert any("desenho diferente" in m for m in bot.logs)
+
+
+def test_rn024_usual_look_is_an_ordinary_encounter(bot):
+    bot.battle.looks.learn("metapod", "♀", look("raro_metapod_normal"))
+    st, act = turn(bot, screen("raro_metapod_normal"))
+    assert not st.form and act.kind != "ball" and bot.battle.looks.known["metapod♀"][0].count == 2
+
+
+@pytest.mark.ocr
+@pytest.mark.parametrize(("lines", "form"), [
+    (("You have encountered a", "rare Pokemon!"), "Raro"), (("You encountered a", "Christmas Metapod!"), "Christmas")])
+def test_rn024_game_notice_marks_the_battle_and_is_closed(bot, monkeypatch, lines, form):
+    plain = screen("raro_metapod_natal")
+    bot.win.img = notice(plain, *lines)
+    clicks = []
+
+    def click(x, y, jitter=2):
+        clicks.append((x, y))
+        bot.win.img = plain
+    monkeypatch.setattr(bot.win, "click", click)
+    assert bot.battle._notice() and len(clicks) == 1 and abs(clicks[0][0] - 955) < 25 and abs(clicks[0][1] - 625) < 20
+    st, act = turn(bot, plain)
+    assert st.form == form and act.item == "shiny" and not bot.paused
+    assert list(bot.frames_dir.glob("*_raro.png")) and "metapod" not in bot.battle.looks.known     # raro não ensina
+
+
+@pytest.mark.ocr
+@pytest.mark.parametrize("lines,hers", [(("Are you there?", "Rare check"), True), (("Your bag is full.",), False)])
+def test_rn138_other_notices_in_battle(bot, monkeypatch, lines, hers):
+    clicks = []
+    monkeypatch.setattr(bot.dialogs, "_click", lambda pt: clicks.append(pt) or True)
+    bot.win.img = notice(screen("raro_metapod_normal"), *lines)
+    assert bot.battle._notice() and bool(clicks) is not hers and bot.paused is hers
+
+
+@pytest.mark.ocr
+def test_rn024_ordinary_battle_has_no_notice():
+    for name in ("raro_metapod_natal", "raro_metapod_normal", "raro_snubbull_dia", "raro_sem_pokemon"):
+        assert read_dialog(screen(name)) is None
+
+
+def test_rn024_form_rule_can_be_turned_off(bot):
+    cfg = Config()
+    cfg.shiny.forms = False
+    st = bot.battle.reader.read(screen("raro_metapod_natal"), want_moves=False)
+    st.form, st.caught = "Raro", True
+    assert RuleBrain(cfg).decide(st, bot.battle.ctx).item != "shiny"
+
+
+# ---------------------------------------------------------------- o que passava despercebido
+def test_rn024_a_misread_wild_is_not_a_special_form():
+    """27/12: “WWild Ledyba” virou a forma “Wwild” e um Ledyba comum gastou bola."""
+    from hpro.gamedata import get_data
+    from hpro.vision.battle import split_form
+    find = get_data().find_pokemon
+    assert split_form("Wwild Ledyba", find)[1] == "" and split_form("Wiild Ledyba", find)[1] == ""
+    assert split_form("Christmas Ledyba", find) == ("Ledyba", "Christmas")
+
+
+def test_rn024_another_window_size_proves_nothing():
+    """27/12: dois Rattatas comuns viraram “raros” e gastaram bolas: a referência era de uma janela menor."""
+    book = LookBook(FIX / "aparencias_rattata.json")
+    book._save = lambda: None
+    old, now = book.known.pop("antiga")[0], book.known.pop("agora")[0]
+    assert old.likeness(now) < SAME                                         # era isto que enganava
+    book.known["rattata"] = [old]
+    assert not book.is_odd("rattata", "♂", now) and book.likeness("rattata", "♂", now) is None
+    book.learn("rattata", "♂", now)
+    assert book.likeness("rattata", "♂", now) == 1.0 and not book.is_odd("rattata", "♂", now)
+
+
+def test_rn024_half_a_pixel_aside_is_the_same_drawing():
+    """27/12, 13:23: outro Rattata comum, meio ponto ao lado da referência, na mesma janela, dava 0,68."""
+    book = LookBook(FIX / "aparencias_rattata.json")
+    book._save = lambda: None
+    now, aside = book.known["agora"][0], book.known["meio_ponto"][0]
+    assert now.likeness(aside) > 0.9
+    book.known = {"rattata♀": [now]}
+    assert not book.is_odd("rattata", "♀", aside)
+
+
+def test_rn024_the_other_sex_is_not_a_rare(tmp_path):
+    book = LookBook(tmp_path / "a.json")
+    male, female = look("raro_metapod_normal"), look("raro_metapod_natal")  # dois desenhos bem diferentes
+    for _ in range(9):
+        book.learn("metapod", "♂", look("raro_metapod_normal"))
+    assert not book.is_odd("metapod", "♀", female)                          # a primeira fêmea só ensina
+    assert book.is_odd("metapod", "♂", female) and not book.is_odd("metapod", "♂", male)
+    old = LookBook(tmp_path / "b.json")                                     # guardado antes, sem o sexo
+    old.learn("metapod", "", male)
+    assert not old.is_odd("metapod", "♀", female) and old.likeness("metapod", "♂", male) == 1.0
+
+
+def test_rn024_a_drawing_seen_often_is_just_another_normal_one(tmp_path):
+    book = LookBook(tmp_path / "a.json")
+    for _ in range(4):
+        book.learn("metapod", "♂", look("raro_metapod_normal"))
+    assert book.is_odd("metapod", "♂", look("raro_metapod_natal"))
+    book.learn("metapod", "♂", look("raro_metapod_natal"))
+    assert not book.is_odd("metapod", "♂", look("raro_metapod_natal"))      # 1 em 5: não é raro
+
+
+@pytest.mark.parametrize("name, sex", [("raro_metapod_normal", "♀"), ("raro_snubbull_dia", "♀")])
+def test_rn024_reads_the_sex_mark(name, sex):
+    from hpro.vision import layout as L
+    from hpro.vision.battle import crop, sex_mark
+    img = screen(name)
+    assert sex_mark(crop(img, BattleReader().finder.find(img).rect(L.ENEMY_LABEL))) == sex
+
+
+def test_rn024_unnamed_announcement_counts_only_for_this_battle(bot):
+    import time
+
+    from hpro.chat import anonymous_encounter
+    at = lambda t: time.strftime("[%H:%M:%S]", time.localtime(t))  # noqa: E731
+    now = time.time()
+    rares = bot.rares
+    rares.reader.anonymous = [anonymous_encounter(f"{at(now - 1)} A player encountered a Christmas Metapod."),
+                            anonymous_encounter(f"{at(now - 400)} A player encountered a Christmas Pidgey.")]
+    rares._announced()
+    assert rares.unnamed_rare("metapod", now) == "Christmas"
+    assert not rares.unnamed_rare("pidgey", now) and not rares.unnamed_rare("zubat", now)
+    assert anonymous_encounter("[10:00:00] Fulana encountered a Christmas Metapod.") == ("", "")
+
+
+def test_rn024_a_hidden_drawing_is_looked_at_again(bot, monkeypatch):
+    bot.battle.looks.learn("metapod", "♀", look("raro_metapod_normal"))
+    seen = [None, None, look("raro_metapod_natal"), look("raro_metapod_natal")]
+    monkeypatch.setattr("hpro.play.battle.take_look", lambda *_a: seen.pop(0))
+    st, _ = turn(bot, screen("raro_metapod_natal"))
+    assert st.form == "Raro" and not seen
+
+
+# ---------------------------------------------------------------- registro
+def test_rn140_every_encounter_is_kept(bot):
+    bot.battle.looks.learn("metapod", "♀", look("raro_metapod_normal"))
+    for name, result in (("raro_metapod_normal", "derrotado"), ("raro_metapod_natal", "capturado")):
+        bot.battle.ctx = BattleContext(started=1.0)
+        turn(bot, screen(name))
+        bot.battle.ctx.enemy, bot.battle.ctx.result = "metapod", result
+        bot.battle.end()
+    album = bot.battle.album
+    rare, usual = album.rows()
+    assert rare["sinais"] == "Raro" and rare["resultado"] == "capturado" and float(rare["parecido"]) < 0.5
+    assert not usual["sinais"] and float(usual["parecido"]) > 0.9
+    assert (album.folder / usual["imagem"]).stat().st_size < 40_000
+    text = album.page().read_text("utf-8")
+    assert "Metapod" in text and "✨ Raro" in text and "Raros, diferentes ou vistos pela 1ª vez (1)" in text

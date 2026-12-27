@@ -1,0 +1,269 @@
+"""Ir ao Pokécenter e ao Pokémart pelo trajeto que ela gravou, e voltar à caça (RN-135)."""
+from __future__ import annotations
+
+import time
+
+import numpy as np
+
+from ..control import trip as tr
+from ..control.photomap import PhotoMap
+from ..control.zone import DIRS
+from ..vision.hud import party_hp
+from .part import Part
+
+AGAIN_S = 600                     # foi e não resolveu: só tenta de novo depois disso
+GIVE_UP_S = 90.0                  # sem avançar no trajeto há esse tempo: chama a jogadora
+
+
+class Trips(Part):
+    def __init__(self, bot):
+        super().__init__(bot)
+        self.trip: tr.Trip | None = None         # o que está sendo feito agora
+        self._home: PhotoMap | None = None       # a foto da caça, para quando voltar
+        self._known: dict[str, tr.Trip | None] = {}
+        self._i = 0
+        self._did = 0                            # quantas ações deste trecho já fez (não repete depois de uma pausa)
+        self._faced = False                      # já está de frente para o balcão
+        self._want = ""
+        self._not_before: dict[str, float] = {}
+        self._moved_at = 0.0
+
+    # ------------------------------------------------------------ quando
+    def restart(self, home: PhotoMap) -> None:
+        """Começou a caçar nesta zona: só valem os trajetos dela."""
+        self.trip, self._home, self._want, self._known, self._not_before = None, home, "", {}, {}
+        for kind in tr.KINDS:
+            try:
+                self._known[kind] = tr.load(home, kind)
+            except ValueError as e:
+                self.log(f"⚠ {e}")
+                self._known[kind] = None
+        have = [t.title for t in self._known.values() if t]
+        if have and self.cfg.trips.enabled:
+            self.log(f"👣 trajetos desta zona: {' e '.join(have)}")
+
+    def ready(self, kind: str) -> bool:
+        return bool(self.cfg.trips.enabled and self._known.get(kind) and not self.trip
+                    and time.time() >= self._not_before.get(kind, 0.0))
+
+    def ask(self, kind: str, why: str) -> bool:
+        """Precisa ir. True = vai assim que estiver no mapa; False = não há trajeto (ou acabou de tentar)."""
+        if self._want or not self.ready(kind):
+            return bool(self._want or self.trip)
+        self._want = kind
+        self.log(f"👣 {why}: vou ao {tr.KINDS[kind]} pelo trajeto gravado")
+        return True
+
+    def balls_left(self, n: int) -> None:
+        if n < self.cfg.trips.balls_below:
+            self.ask("pokemart", f"restam {n} Pokébolas" if n else "acabaram as Pokébolas")
+
+    # ------------------------------------------------------------ andar
+    def step(self, img: np.ndarray) -> bool:
+        """No mapa. True = está em viagem (a caça espera)."""
+        if not self.trip:
+            if not self._want and self.bot.team.tired(party_hp(img)):
+                self.ask("pokecenter", "ninguém da equipe está em condições de lutar")
+            if not self._want:
+                return False
+            self.trip, self._want = self._known[self._want], ""
+            self._enter(0)
+        self.stats.state = f"indo ao {self.trip.title}" if not self._done_acts() else "voltando à zona de caça"
+        leg = self.trip.legs[self._i]
+        w = self.bot.walker
+        if not leg.path or (w.fix and w.cell == leg.path[-1]):
+            self._arrived(leg)
+            return True
+        r = w.step()
+        if r.moved or r.battle:
+            self._moved_at = time.time()
+        if r.battle or w.fix and w.cell == leg.path[-1]:
+            return True
+        if r.trouble:
+            self._trouble(r.trouble)
+        return True
+
+    def _done_acts(self) -> bool:
+        return not any(k.counter for k in self.trip.legs[self._i:])
+
+    def _enter(self, i: int) -> None:
+        self._i, self._did, self._faced, self._moved_at = i, 0, False, time.time()
+        leg, w = self.trip.legs[i], self.bot.walker
+        self._place(leg.place)
+        if leg.path:
+            also = {c for k in self.trip.legs if k.place == leg.place for c in k.path}
+            w.zone = tr.Track(w.photo, leg.path, also)
+        self.trace(f"trajeto: trecho {i + 1} de {len(self.trip.legs)} (lugar {leg.place + 1}, {len(leg.path)} tiles)")
+
+    def _place(self, place: int) -> None:
+        w, photo = self.bot.walker, self.trip.places[place]
+        w.release()
+        if w.photo is not photo:
+            w.flush()
+            w.photo = photo
+            w.fix = w._last = w._jump = None
+        w.walls.clear()
+
+    def _arrived(self, leg: tr.Leg) -> None:
+        if leg.acts and not self._act(leg):
+            return
+        if self._i + 1 >= len(self.trip.legs):
+            self._finish()
+            return
+        if leg.exit and not self._leave(leg.exit, self.trip.legs[self._i + 1].place):
+            return
+        self._enter(self._i + 1)
+
+    def _finish(self) -> None:
+        kind, title = self.trip.kind, self.trip.title
+        self.trip = None
+        self.bot.walker.flush()
+        self.bot.walker.set_map(self._home)
+        self.bot.battle.no_items_until = {"hp": 0.0, "pp": 0.0}
+        self.bot.cure.forget()
+        self._not_before[kind] = time.time() + AGAIN_S
+        self.bot.recovery.found()
+        self.log(f"✅ voltei do {title}: continuando a caça")
+
+    # ------------------------------------------------------------ no balcão
+    def _act(self, leg: tr.Leg) -> bool:
+        """Repete o que ela fez. False = parou no meio (batalha, pausa, ou a tela não é a da gravação)."""
+        w = self.bot.walker
+        w.release()
+        if leg.facing in DIRS and not self._faced:
+            self._faced = True
+            self._tap(leg.facing)                     # de frente para quem atende
+            time.sleep(0.4)
+        for a in leg.acts[self._did:]:
+            self.bot.wait(min(8.0, max(0.5, a.wait)))
+            if self.bot.should_stop():
+                return False
+            if a.key:
+                self._tap(a.key)
+                self._did += 1
+                continue
+            t_end = time.time() + 8.0
+            while (img := self.grab()) is None or not tr.looks_same(img, a):
+                if self.bot.should_stop():
+                    return False                      # ela pausou: não é defeito da tela, continua daqui depois
+                if time.time() > t_end:
+                    self._fail(f"a tela do {self.trip.title} não está como na gravação", img)
+                    return False
+                time.sleep(0.3)
+            self.win.click(*a.at)
+            self._did += 1
+        return self.trip.kind != "pokecenter" or not leg.counter or self._healed()
+
+    def _tap(self, key: str) -> None:
+        self.win.hold(key, 0.07)
+
+    def _healed(self) -> bool:
+        """A equipe está cheia? Se a conversa andou mais devagar que na gravação, insiste um pouco."""
+        for _ in range(12):
+            time.sleep(1.2)
+            img = self.grab()
+            hps = [] if img is None else [h for h in party_hp(img) if h is not None]
+            if hps and min(hps) >= tr.FULL:
+                self.bot.team.forget()
+                self.bot.team.drained.clear()
+                self.log("💚 equipe curada")
+                return True
+            if self.bot.should_stop():
+                return False
+            self._tap("space")
+        self._fail("falei no balcão, mas a equipe não foi curada", img)
+        return False
+
+    # ------------------------------------------------------------ portas
+    def _leave(self, key: str, place: int) -> bool:
+        """Sai pelo lado gravado e espera o lugar seguinte aparecer."""
+        w = self.bot.walker
+        here, there = w.photo, self.trip.places[place]
+        for _ in range(4):
+            if self._is_at(there):
+                return True
+            w._press(key)
+            try:
+                for _ in range(6):
+                    time.sleep(0.15)
+                    img = self.grab()
+                    if img is None or self.bot.should_stop():
+                        return False
+                    if w.quick_battle(img):
+                        return False
+                    if here.locate(img, w.find_player(img, near=False)) is None:
+                        break                         # já não é mais o mesmo lugar
+            finally:
+                w.release()
+            t_end = time.time() + 6.0
+            while time.time() < t_end:
+                if self._is_at(there):
+                    return True
+                if self.bot.should_stop() or self._is_at(here):
+                    break
+                time.sleep(0.4)
+        if self.bot.should_stop():
+            return False
+        self._fail("não consegui passar para o lugar seguinte do trajeto", self.grab())
+        return False
+
+    def _is_at(self, photo: PhotoMap) -> bool:
+        img = self.grab()
+        return img is not None and photo.locate(img, self.bot.walker.find_player(img, near=False)) is not None
+
+    # ------------------------------------------------------------ quando algo sai errado
+    def _trouble(self, kind: str) -> None:
+        self.trace(f"trajeto: {kind}")
+        img = self.grab()
+        if kind == "size" or time.time() - self._moved_at > GIVE_UP_S:
+            self._fail("a janela do jogo está num tamanho diferente do da gravação" if kind == "size" else
+                       "não consigo seguir o trajeto gravado", img)
+            return
+        if self.bot.dialogs.check():
+            return
+        if kind == "stuck":
+            self._tap("space")                       # sobrou uma conversa aberta
+            time.sleep(0.6)
+        elif kind == "lost" and img is not None:
+            self._find(img)
+        self.bot.walker.reset()
+        time.sleep(0.5)
+
+    def _find(self, img: np.ndarray) -> bool:
+        """Está em outro lugar do trajeto? (passou da porta, ou desmaiou e acordou no Pokécenter)"""
+        pos = self.bot.walker.find_player(img, near=False)
+        here = self.trip.legs[self._i].place
+        for p, photo in enumerate(self.trip.places):
+            if p == here or photo.locate(img, pos) is None:
+                continue
+            ks = [i for i, k in enumerate(self.trip.legs) if k.place == p]
+            hps = [h for h in party_hp(img) if h is not None]
+            cured = self.trip.kind != "pokecenter" or (hps and min(hps) >= tr.FULL)
+            later = [i for i in ks if i > self._i] if self._done_acts() or not cured else ks[-1:]
+            self._enter((later or ks)[0])
+            return True
+        return False
+
+    def rescue(self) -> bool:
+        """A caça não reconhece onde ela está: talvez seja um dos lugares do trajeto. True = volta por ele."""
+        if self.trip or not self.cfg.trips.enabled or (img := self.grab()) is None:
+            return False
+        w = self.bot.walker
+        for t in filter(None, self._known.values()):
+            self.trip, self._i = t, 0
+            old = w.photo, w.zone
+            if self._find(img):
+                self.log(f"👣 ela está no caminho do {t.title}: sigo o trajeto gravado de volta à caça")
+                return True
+            w.photo, w.zone = old
+            self.trip = None
+        return False
+
+    def _fail(self, why: str, img) -> None:
+        kind = self.trip.kind
+        self.trip = None
+        self._not_before[kind] = time.time() + AGAIN_S
+        self.bot.walker.release()
+        self.bot.walker.set_map(self._home)
+        self.save_debug(img, "trajeto")
+        self.attention_pause(f"{why}: leve-a de volta à zona de caça e clique em Retomar", img)

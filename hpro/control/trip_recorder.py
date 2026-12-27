@@ -1,0 +1,269 @@
+"""Grava um trajeto enquanto a jogadora anda: cada tile, cada troca de lugar e o que ela faz parada (RN-135).
+
+Batalha no caminho não faz parte do trajeto: as teclas dela não são gravadas e o lugar continua o mesmo (RN-149)."""
+from __future__ import annotations
+
+import time
+
+import numpy as np
+
+from ..vision.hud import hud_scale, party_hp, place_tag, same_tag
+from .photomap import Cell, PhotoMap
+from .recorder import MapRecorder, fill
+from .trip import FULL, KINDS, Act, Leg, Trip, patch, straighten
+from .winapi import InputWatch
+from .zone import DIRS
+
+ACT_KEYS = ("space", "enter", "esc", "backspace", *"0123456789")
+ARROWS = {**{k: k for k in DIRS}, "w": "up", "a": "left", "s": "down", "d": "right"}
+LOST = 6                          # olhadas seguidas sem se reconhecer: mudou de lugar (porta, outro mapa)
+SURE = 0.7                        # com outro nome de lugar na tela, só um encaixe bom vale como o mapa de antes
+UNDO_S = 2.5                      # “lugar novo” seguido de batalha: era só a janela dela abrindo
+
+
+class TripRecorder(MapRecorder):
+    def __init__(self, walker, zone: PhotoMap, kind: str, log=print, interval: float = 0.12, watch=None):
+        # uma cópia da foto da zona: a gravação a aumenta sem mexer na da caça
+        super().__init__(walker, PhotoMap.load(zone.slug, zone.folder), log, new=False, interval=interval)
+        self.zone, self.trip = zone, Trip(kind, [self.map], [Leg(0)])
+        win = walker.win
+        self.watch = watch or InputWatch((*ACT_KEYS, *ARROWS),
+                                         lambda: win.client_rect() if self._front() else None)
+        self._dir, self._dir_at = "", 0.0        # última seta apertada
+        self._act_at = 0.0
+        self._other_at = 0.0                     # último clique ou tecla que não anda: pode ter aberto uma janela
+        self._before: np.ndarray | None = None   # a tela da olhada anterior: como estava antes do clique
+        self.last_look: np.ndarray | None = None # a última tela do mapa, sem batalha
+        self._seen = 0.0                         # última vez em que se reconheceu
+        self._talk_from = 0.0                    # as teclas de antes disto ainda eram da batalha
+        self.tags: dict[int, list[np.ndarray]] = {}          # {lugar: nomes que o jogo mostrou nele}
+        self._spots: list[tuple[float, float]] = []          # por onde passou neste trecho, com fração de tile
+        self._open: set[int] = set()             # eixos em que ainda não sei onde os tiles do lugar novo começam
+        self._undo: tuple | None = None
+
+    # ------------------------------------------------------------ começo e fim
+    def _begin(self) -> bool:
+        if not super()._begin():
+            return False
+        if not self.path:
+            return self._fail("comece dentro da zona de caça, num lugar que está na foto dela")
+        self.log(f"👣 gravando o trajeto: vá até o {KINDS[self.trip.kind]}, faça o que precisa no balcão, volte à "
+                 "zona de caça e clique em “Concluir gravação”")
+        self.watch.start()
+        return True
+
+    def stop(self) -> bool:
+        got = super().stop()
+        self.watch.stop()
+        return got
+
+    def finish(self) -> int:
+        """Fecha o trajeto. Devolve quantos passos ele tem."""
+        self._arrive()
+        self._close()
+        self.trip.legs = [k for k in self.trip.legs if k.path]
+        served = [k for k in self.trip.legs if k.counter]
+        for k in served:                             # uma só: a última cura, ou a conversa mais longa (a compra)
+            k.counter = k is (served[-1] if self.trip.kind == "pokecenter" else max(served, key=lambda s: len(s.acts)))
+        for k in self.trip.legs:
+            k.path = straighten(fill(k.path))
+            if k.acts and time.time() - self._act_at < 1.0 and k is self.trip.legs[-1]:
+                k.acts.pop()                     # o clique que a trouxe de volta ao hPRO
+        self.trace("trajeto: " + " · ".join(f"lugar {k.place + 1}, {len(k.path)} passos" + (
+            f", {len(k.acts)} ações{' no balcão' if k.counter else ''}" if k.acts else "") for k in self.trip.legs))
+        return self.trip.tiles()
+
+    def _arrive(self) -> None:
+        """Clicou em Concluir assim que chegou: confere com calma se ela já está de volta à zona."""
+        if self.leg.place == 0 or self.last_look is None or not any(k.counter for k in self.trip.legs):
+            return
+        pos = self.walker.find_player(self.last_look, near=False)
+        fix = self.trip.places[0].locate(self.last_look, pos)
+        if fix is not None and self._may_be(0, self.last_look, fix.score):
+            at = self.trip.places[0].world(fix, pos)
+            self._go(0)
+            self.path = [(round(at[0]), round(at[1]))]
+
+    # ------------------------------------------------------------ andando
+    @property
+    def leg(self) -> Leg:
+        return self.trip.legs[-1]
+
+    def _close(self) -> None:
+        self.leg.path = list(self.path)
+
+    def _next(self, place: int) -> None:
+        self._close()
+        self.trip.legs.append(Leg(place))
+        self.path, self._spots = [], []
+
+    def tick(self) -> None:
+        n, w = len(self.path), self.walker
+        super().tick()
+        if not self.begun or not self._front():
+            self._before = None
+            self.watch.take()
+            return
+        img = w.img if w.img is not None else w.win.capture()
+        if self.fighting:
+            self._battle()
+            return
+        tag = place_tag(img)
+        if self.at is not None and tag is not None and not self._known(self.leg.place, tag):
+            if w.fix.score >= SURE:              # a pé, de um lugar para o vizinho: o mapa continua o mesmo
+                self.tags.setdefault(self.leg.place, []).append(tag)
+            else:                                # outro mapa, parecido com este (duas cavernas)
+                del self.path[n:]
+                self._waiting.clear()
+                self.at, w.fix, self.lost = None, None, LOST
+        moved = self.at is not None and len(self.path) > n
+        if moved and self.leg.acts:              # voltou a andar: a conversa acabou
+            self.leg.counter = self._served(img)
+            if self.leg.counter:
+                self.log("✅ atendimento gravado: agora leve-a de volta à zona de caça")
+            c = self.path.pop()
+            self._next(self.leg.place)
+            self.path = [c]
+        self._inputs(img)
+        if self.at is not None:
+            self._seen = time.time()
+            self._align(self.at)
+        elif self.calm() and self._walked_out(tag) and (
+                self.lost == LOST or self.lost > LOST and self.lost % 3 == 0):
+            self._elsewhere(img)
+        self._before = self.last_look = img
+
+    def _walked_out(self, tag: np.ndarray | None) -> bool:
+        """Saiu andando do lugar? Se o último comando foi outro (loja, mochila, conversa), é uma janela que tampa o
+        mapa, a não ser que o nome do lugar tenha mudado."""
+        if tag is not None and not self._known(self.leg.place, tag):
+            return True
+        return self._dir_at > self._seen - 4.0 and self._other_at < max(self._seen - 2.0, self._dir_at)
+
+    def _battle(self) -> None:
+        """Batalha no caminho: nada dela é do trajeto, nem as teclas apertadas enquanto a janela abria."""
+        now = time.time()
+        self.watch.take()
+        self._talk_from = now + 1.5
+        self.leg.acts = [a for a in self.leg.acts if a.when < now - UNDO_S]
+        self._before = None
+        self.lost = 0
+        if self._undo and now - self._undo[0] < UNDO_S:
+            _, path, spots, axes, fix = self._undo
+            self.trip.legs.pop()
+            self.trip.places.pop()
+            self.tags.pop(len(self.trip.places), None)
+            self.leg.exit = ""
+            self.path, self._spots, self._open = path, spots, axes
+            self.map = self.walker.photo = self.trip.places[self.leg.place]
+            self.walker.fix, self.walker._last = None, fix
+            self.trace("trajeto: não era outro lugar, era a batalha abrindo")
+        self._undo = None
+
+    def _align(self, at: tuple[float, float]) -> None:
+        """Lugar novo visto no meio de um passo: descobre onde os tiles começam. No eixo em que ela não está
+        andando (ou parada, nos dois), ela está sempre no centro de um tile."""
+        before = self._spots[-1] if self._spots else None
+        self._spots.append(at)
+        if not self._open or before is None:
+            return
+        w, moved = self.walker, [0.0, 0.0]
+        for k in tuple(self._open):
+            if abs(at[k] - before[k]) < 0.02:
+                moved[k] = at[k] - round(at[k])
+                self._open.discard(k)
+        if max(map(abs, moved)) < 0.03:
+            return
+        m = self.map
+        m.origin = (m.origin[0] + moved[0] * m.tile, m.origin[1] + moved[1] * m.tile)
+        self._waiting = [(t, i, p, x - moved[0] * m.tile, y - moved[1] * m.tile, s)
+                         for t, i, p, x, y, s in self._waiting]
+        self._spots = [(x - moved[0], y - moved[1]) for x, y in self._spots]
+        self.path = []
+        for x, y in self._spots:
+            c: Cell = (round(x), round(y))
+            if max(abs(x - c[0]), abs(y - c[1])) <= 0.3 and (not self.path or self.path[-1] != c):
+                self.path.append(c)
+        w.doubt()
+
+    def _known(self, place: int, tag: np.ndarray) -> bool:
+        """O nome que o jogo mostra agora já apareceu neste lugar? (o primeiro que aparece é o dele)"""
+        have = self.tags.setdefault(place, [])
+        if not have:
+            have.append(tag)
+        return any(same_tag(t, tag) for t in have)
+
+    def _may_be(self, place: int, img: np.ndarray, score: float) -> bool:
+        """Este encaixe serve? Com outro nome de lugar na tela, só se for bom: duas cavernas se parecem."""
+        tag, have = place_tag(img), self.tags.get(place)
+        return score >= SURE or tag is None or not have or any(same_tag(t, tag) for t in have)
+
+    def _served(self, img: np.ndarray) -> bool:
+        """A conversa foi a do balcão? No Pokécenter, a equipe sai dela cheia."""
+        if self.leg.place == 0:
+            return False
+        hps = [h for h in party_hp(img) if h is not None]
+        return self.trip.kind != "pokecenter" or bool(hps) and min(hps) >= FULL
+
+    def _inputs(self, img: np.ndarray) -> None:
+        for t, key, at in self.watch.take():
+            if key in ARROWS:
+                self._dir, self._dir_at = ARROWS[key], t
+                continue
+            self._other_at = t
+            # clique solto (mexer na mochila, no chat) não é do trajeto: vale o que vem depois de falar com alguém
+            if t < self._talk_from or not self.path or (not key and not self.leg.acts):
+                continue
+            wait = min(8.0, t - self._act_at) if self.leg.acts else 0.5
+            look = None if key else patch(self._before if self._before is not None else img, at)
+            self.leg.acts.append(Act(key, at, wait, look, t))
+            self.leg.facing = self._dir
+            self._act_at = t
+
+    def _elsewhere(self, img: np.ndarray) -> None:
+        """Não é mais o mesmo lugar: volta a um já visto, ou começa a foto de um novo. Pode ser andando: quem já
+        entra correndo não para para ser reconhecida."""
+        w = self.walker
+        if hud_scale(img) is None and self.trip.places[0].same_size(img) and img.mean() < 25:
+            return                               # tela preta entre um lugar e outro
+        again = w.win.capture()
+        if again is None or w.quick_battle(again):
+            return
+        light = [float(i[::8, ::8].mean()) for i in (self._before, img, again) if i is not None]
+        if max(light) - min(light) > 4 and self.lost < 40:
+            return                               # ainda aparecendo
+        pos = w.find_player(again, near=False)
+        for i, p in enumerate(self.trip.places):
+            fix = p.locate(again, pos)
+            if fix is not None and self._may_be(i, again, fix.score):
+                if i != self.leg.place:
+                    self._go(i)
+                return
+        new = PhotoMap(f"lugar-{len(self.trip.places)}")
+        new.begin(again, pos, w.calib.tile_for(again))
+        if new.locate(again, pos) is None:
+            if self.lost in (42, 201):
+                self.log("⚠ este lugar tem poucos detalhes para eu me localizar: ande um pouco")
+            return
+        self.trip.places.append(new)
+        self._undo = (time.time(), self.path, self._spots, self._open, w._last)
+        self._go(len(self.trip.places) - 1)
+        self._open = {0, 1}
+
+    def _go(self, place: int) -> None:
+        self.leg.exit = self._dir
+        self._next(place)
+        w = self.walker
+        self.map = w.photo = self.trip.places[place]
+        w.fix = w._last = w._jump = None
+        self._waiting.clear()
+        self._open = set()
+        self.lost, self._warned = 0, False
+        self.trace(f"trajeto: lugar {place + 1}")
+        if place == 0 and any(k.counter for k in self.trip.legs):
+            self.log("✅ de volta à zona de caça: já pode clicar em “Concluir gravação”")
+        else:
+            self.log("📍 entrou em outro lugar: anotado")
+
+    def trace(self, text: str) -> None:
+        self.walker.trace(text)

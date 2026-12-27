@@ -1,0 +1,462 @@
+# Regras de negócio do hPRO
+
+Fonte única das regras do bot. Convenções (as mesmas do HDeck):
+
+- Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
+  só fica o que vale hoje. O próximo código livre é o **RN-151**.
+- Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
+  `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
+  inexistente e código repetido quebram o build.
+- Origem: **D** = decisão da dona do projeto · **J** = comportamento do jogo · **P** = decisão de projeto.
+
+Faixas: 01x batalha · 02x captura · 03x catálogo · 05x HUD · 06x pausas e limites · 07x IA local · 08x configuração ·
+10x a 14x zona, movimento, uso do PC, janelas do jogo, robustez e atualização.
+
+---
+
+## Batalha
+
+### RN-010 — Golpe de maior dano esperado (P)
+Fora da captura, o bot usa o golpe com PP de maior dano esperado (poder × efetividade × STAB × precisão × o quanto o
+golpe combina com o Atk. ou Sp. Atk. dele e com a defesa do adversário, RN-012). Golpe sem efeito no alvo nunca é usado.
+
+### RN-011 — PP acabou (D)
+Sem golpe de dano com PP: usa Ether/Elixir/Leppa (o menor que resolve) se `battle.use_pp_items`.
+Sem item: troca de Pokémon (RN-015). Sem ninguém para entrar: foge e pausa — é um dos poucos casos em que continuar é inviável.
+Só conta como “sem PP” golpe de dano com PP zerado. Adversário imune: foge sem pausar. Nome de golpe que o
+OCR não entendeu: lê de novo até 4 vezes e, se não der, usa esse golpe.
+
+### RN-012 — Golpe novo (P)
+`learn_moves`: `smart` busca **três ataques e um golpe de status**: no máximo um de status, e só o que ajuda a capturar
+(sono; depois, paralisia). Sem nenhum desses, quatro ataques. A força de um ataque é o dano que ele tira, em média, de todas as espécies: poder,
+precisão, tipo (e o bônus de ser do mesmo tipo), o atributo que ele usa **naquele Pokémon** (Atk. ou Sp. Atk.) e a defesa
+que enfrenta. Os atributos são os da ficha dele (RN-134), já com nível, natureza, IV e EV; sem a ficha, a média da
+espécie. Vale o melhor golpe do conjunto contra cada espécie, e só troca com pelo menos 3% de ganho.
+`skip` nunca aprende; `pause` pausa para a jogadora decidir.
+
+### RN-013 — Batalha contra treinador ou jogador (D)
+Convite de batalha de outro jogador é recusado (RN-130). Batalha que não é selvagem, como a de um treinador no caminho,
+é lutada até o fim, sem jogar bola e sem tentar fugir.
+
+### RN-014 — Cura com item (D)
+Com o HP do ativo abaixo de `battle.potion_hp`, usa a menor poção/berry que cobre o que falta, no
+máximo `battle.hp_items_per_battle` por batalha. Se o selvagem está quase caindo
+(15%) e há golpe que termina, ataca em vez de curar. Mochila sem cura → não tenta
+de novo nesta batalha. Fora da batalha, 1º da equipe quase sem HP e sem cura → pausa.
+(Para ir ao Pokécenter: RN-135.)
+
+### RN-015 — Quem não aguenta mais sai (D)
+Com `battle.switch_weak`, o ativo sem PP de dano, ou com HP abaixo de `battle.switch_hp`, e sem item na mochila que
+resolva, dá lugar a quem combina melhor com o adversário, entre os que têm HP e PP e não saíram nesta batalha: HP × o que
+o melhor golpe dele tira ÷ o que ele sofre dos tipos do adversário e dos ataques que o adversário já mostrou. Também sai
+antes de cair, se o próximo golpe pode derrubar e quem entra combina tão bem ou melhor. Quem ficou sem PP só volta a
+ser escolhido depois de recuperar. Se quem entrou não tem golpe que sirva, entra o próximo. O adversário quase caindo é
+terminado antes. Mochila sem cura só é aberta de novo depois de 10 minutos. Pausa só quando não sobra ninguém.
+Quando o ativo desmaia, quem entra é escolhido do mesmo jeito.
+**Entre as batalhas**, se o 1º da equipe está assim, o bot arrasta no painel o mais saudável para o lugar dele: trocar já
+dentro da batalha custa um turno e um golpe. A barra do mapa sai uns pontos acima da da batalha, então o limite ali tem 6
+pontos de folga. Se o arrasto não funcionar, espera 10 minutos para tentar de novo e troca na
+batalha. Quem tem golpe de sono só vai para a frente se não houver outro (RN-134).
+
+### RN-142 — Status da equipe curado depois da batalha (D)
+Opcional (`battle.cure_status`, desligado por padrão). Depois de cada batalha, uma olhada no painel da equipe: o selo em
+cima do nome diz quem está paralisado, envenenado, dormindo, queimado ou congelado. Se houver alguém, o bot abre a
+mochila na aba dos remédios, usa o item e fecha. Primeiro o que cura só aquele status (Cheri, Pecha, Chesto, Rawst e
+Aspear Berry, Antidote, Paralyze Heal, Awakening, Burn Heal, Ice Heal), depois os que curam tudo (Heal Powder, Lava
+Cookie, Lum Berry, Full Heal, Full Restore). Confere pelo selo se curou. Sem item, ou se ele não fez efeito, só tenta de
+novo aquele status em 30 minutos ou depois do Pokémart. Desmaiado fica de fora.
+
+### RN-148 — Primeiro golpe sem espera à toa (D)
+A mensagem “Go Ponyta!” fica na tela com os golpes já liberados. No 1º turno, frase inteira e botões acesos bastam para
+jogar; nos outros, uma mensagem parada por 3 segundos (6 depois de um golpe dela, porque o jogo ainda conta o efeito e a
+Exp.). A janela de raro é lida enquanto os golpes abrem. Nada disso pula a conferência dos raros (RN-024).
+
+## Captura
+
+### RN-020 — Como capturar (P)
+Vale para qualquer alvo: raro, ainda não capturado ou da lista. A cada turno, nesta ordem:
+1. **Enfraquecer**, só até `catch.hp_threshold` e só com golpe que não derruba nem no pior caso. A conta usa os dois
+   níveis, atributos, tipos e STAB (`brain/damage.py`); em raros conta também o acerto crítico. Se qualquer golpe pode
+   derrubar, depois de 6 golpes assim, ou se não deu para ler os níveis (duas leituras iguais), não ataca. False Swipe serve sempre.
+2. **Status** (`catch.use_status`; em raros, sempre): sono, ou paralisia. Se outro da equipe tem um melhor, ele entra
+   (RN-134). Até 5 tentativas.
+3. **Bola**. Com o alvo dormindo vai direto para ela. No máximo `catch.max_balls` por batalha.
+
+### RN-021 — Já capturado é o que o jogo diz (D, J)
+A **pokébola pequena sob o nível** do selvagem é a regra absoluta: com ela, a espécie já foi capturada;
+sem ela, não. Vale a leitura feita com a batalha pronta (botões à mostra) e igual em 2 leituras
+seguidas — com a janela ainda abrindo a marca não aparece. Até lá vale a lista “Pokémon que já tenho”.
+A decisão do turno usa sempre a marca confirmada, mesmo quando a tela é relida no meio dele.
+A cada encontro selvagem a lista é corrigida pela marca do jogo (tirar uma espécie pede 3 leituras
+seguidas de “não capturado”).
+
+### RN-022 — Lista de capturados se mantém sozinha (D)
+Toda captura feita pelo bot entra em `catch.owned` e é gravada na hora (sem esperar o fim da sessão).
+Durante a caça o HUD não deixa editar essa lista, para não apagar um registro automático.
+O fim da batalha é lido da mensagem inteira do jogo (“Success!” também é captura): frase ainda sendo
+escrita não conta. Fim que não deu para ler: se jogou bola, conta como provável captura (a marca do próximo encontro
+corrige); se não, como derrotado. Exp. ganha logo depois de uma bola, sem ninguém ter atacado, é captura certa: a frase
+“Success!” às vezes passa rápido demais para ser lida.
+
+### RN-023 — Alvos e fugas (D)
+`catch.targets` são sempre capturados. `catch.catch_uncaught` captura qualquer espécie ainda não
+capturada (RN-021). `battle.run_from` sempre foge; `battle.run_from_all_others` foge de tudo que não
+for capturar. Captura vence fuga.
+
+### RN-024 — Shiny e formas raras (D)
+Shiny é sempre capturado (`shiny.always_catch`, ignora fugas) com as bolas do shiny e nunca é derrubado.
+**Nenhum golpe sai antes de conferir os sinais**: a janela de “Pokémon raro” que o jogo abre (o bot fecha no Ok), o
+desenho dele diferente do normal da espécie (o bot aprende o normal na primeira vez que a vê e exige duas olhadas
+iguais; só compara desenhos do mesmo sexo e com a janela da batalha no mesmo tamanho: sem um assim, aprende e não conclui
+nada; um desenho que aparece mais de 1 vez a cada 8 é outro normal), o “S” dourado à esquerda do nome (pelo menos duas
+leituras com a batalha pronta), a palavra “Shiny” no título e o anúncio no chat (“Fulana encountered a
+Shiny Zubat”, com o nome dela; ou “A player encountered…” com a mesma espécie, no segundo em que a batalha abriu; na
+primeira leitura da sessão, só se a espécie bater). Qualquer sinal vale: na dúvida é shiny. A pokébola de “já capturado” é da espécie, não da forma: não muda nada aqui.
+Forma de evento (“Christmas Dunsparce”, ou desenho diferente) vale como shiny se `shiny.forms`. Com `shiny.pause_instead`, pausa
+para a jogadora capturar. A tela de todo encontro raro fica guardada em `frames/`.
+
+### RN-140 — Registro dos encontros (D)
+De cada encontro fica uma imagem pequena em `frames/encontros/` e uma linha em `encontros.csv`: espécie, nível, quanto o
+desenho se parece com o normal, sinais de raro, título lido e resultado. Ficam por 3 dias (RN-119). Em
+**Caça → Shiny → Ver os encontros guardados**, uma página mostra primeiro os raros, os diferentes e os vistos pela 1ª vez.
+
+### RN-025 — Selvagem só com certeza (P)
+Título da batalha ambíguo não é tratado como selvagem (nada de capturar ou fugir do Pokémon de outro
+treinador).
+
+### RN-026 — Qual pokébola jogar (D, J)
+Só existem as 19 bolas do jogo: Pokéball, Premier, Great, Ultra, Friend, Luxury, Level,
+Lure, Moon, Love, Fast, Nest, Net, Dive, Repeat, Quick, Cherish, Beast e Master. Captura e shiny têm cada
+um a sua lista de bolas permitidas (várias) e uma ordem:
+- **pior primeiro**: a de menor valor que houver na mochila (guarda as boas);
+- **melhor primeiro**: a de maior multiplicador neste encontro (Quick 5× no 1º turno, Net 3,5× em
+  Inseto/Água, Repeat 3,5× se já capturado, Nest/Level pelo nível, Lure, Moon, Beast…); condição que o bot
+  não consegue ler (Dive, Fast, Love) conta 1×; empate fica com a de menor valor.
+
+Lista vazia = qualquer bola da mochila, menos Master, Cherish e Beast (essas só se marcadas; a Beast
+também vale sozinha contra Ultra Beast). Sem bola permitida na mochila: foge (shiny: pausa).
+
+### RN-027 — A mochila é lida inteira (P)
+A primeira linha da lista de itens (onde fica a Pokéball) entra no recorte do OCR; bolas são
+reconhecidas com ou sem acento e espaço (“Pokéball”, “Poke Ball”).
+
+## Catálogo de Pokémon
+
+### RN-030 — Só espécies do jogo (D, J)
+Os seletores listam as espécies que existem no jogo: Pokédex nacional 1–809 (gerações 1 a 7). O
+reconhecimento por OCR continua usando a base inteira.
+
+### RN-031 — Nada some sozinho (P)
+Valores antigos fora do catálogo continuam na configuração, marcados com ⚠ no seletor, até a pessoa
+remover.
+
+### RN-032 — Sem limite de quantidade (D)
+Não há limite de espécies nas listas (alvos, capturados, fugas); o resumo do botão não trunca a lista.
+
+## Zona e movimento (um só)
+
+### RN-111 — Posição pela foto do mapa (D)
+A posição sai do encaixe da tela do jogo na foto da zona: não soma passos e não usa IA. O que se compara é o
+desenho, não o brilho: foto tirada à noite, com lampiões acesos, vale de dia e vice-versa. Tela que não
+encaixa, ou que encaixa quase igual em dois lugares, não dá posição — o bot não chuta. Em caverna, onde o chão se repete a
+cada tile, quem desempata são os pontos marcantes (pedras, escadas): o lugar certo reúne pelo menos o triplo dos vizinhos.
+
+Atrás de uma copa a personagem some da tela: um detalhe parecido do cenário só passa por ela se estiver onde ela pode ter
+ido parar; mais longe, só com semelhança alta.
+
+### RN-112 — Cada zona é guardada e melhora sozinha (D)
+Foto e pintura ficam em `calib/areas/<nome>/` e aparecem na lista pelo nome que a jogadora deu. O tile 0,0 é
+onde ela estava na primeira foto. Caçando perto da borda da foto, a parte nova entra nela.
+
+### RN-113 — Caça onde foi pintado (D)
+A personagem caça nos tiles verdes e pode começar em qualquer lugar da foto. É preciso haver pelo menos 2
+tiles verdes seguidos. Passagem em que ela bate sem sair do lugar fica evitada por 1 minuto. Aprender o visual
+da personagem dá um passo para cada lado: na caça só acontece se os quatro lados forem verdes.
+
+### RN-124 — Marcar andando (D)
+“Marcar andando” pinta de verde cada tile por onde a jogadora passa, e a foto cresce junto. Só entra na foto
+a tela com o jogo na frente das outras janelas e fora de batalha.
+
+### RN-121 — A tecla é solta pelo que se vê (D)
+Andando, a posição é medida na foto do mapa a cada olhada e a tecla é solta, ou trocada na esquina, quando a
+personagem **entra** no último tile do trecho: o jogo sempre termina esse passo. Conta onde ela está agora (a
+última posição vista mais o que andou desde aquela captura), não onde estava na foto. Se a próxima olhada
+chegaria tarde, a tecla é solta na hora prevista e o bot confere onde ela parou antes de seguir: com o PC
+lento ela anda em trechos com paradas, mas não passa do ponto.
+
+### RN-122 — Linhas compridas (D)
+A zona é percorrida pelos trechos retos mais compridos, dando preferência ao que está há mais tempo sem
+visita. Passo de 1 tile só onde a forma da zona obriga.
+
+### RN-123 — Vermelho se evita, mas não prende (D)
+Vermelho nunca entra no caminho de quem está no verde. Só é atravessado para chegar ao verde quando ela começa
+cercada por ele. Partes de verde que não se encostam são zonas separadas: ela fica na parte em que está.
+
+### RN-126 — O verde é uma cerca (D)
+De dentro do verde, nenhum caminho planejado passa fora dele, nem com passagem fechada: assim ela não chega à
+troca de mapa. Se aparecer fora, a tecla é solta na hora e o próximo caminho é a volta mais curta ao verde. Parede
+só é anotada na segunda batida seguida no mesmo lugar. Posição muito longe da anterior precisa de duas olhadas
+iguais para valer.
+
+### RN-102 — Batalha e tecla de parar soltam a tecla na hora (D)
+Durante a caminhada o bot confere a batalha a cada quarto de segundo, também ao parar (o mapa continua visível
+atrás da janela da batalha), e a tecla de parar a cada olhada; nos dois casos solta a tecla imediatamente.
+
+### RN-114 — Travou: resolve sozinho, sem pausar (D)
+Tela não reconhecida ou personagem que não sai do lugar **não pausam** o bot. Ele solta a tecla e tenta, nesta
+ordem: olhar de novo; esquecer as passagens barradas; fechar diálogo conhecido;
+perguntar à IA local (RN-076); esperar um pouco e repetir. Depois de 3 minutos assim apita e avisa no topo, mas
+continua tentando, e volta a caçar sozinho quando se reconhece. Só pausa o que depende dela: janela em tamanho
+diferente do da foto, nenhum caminho até o verde, ou visual da personagem ainda não aprendido.
+
+### RN-147 — Aprende os lugares difíceis de cada zona (D)
+Uma passagem que barrou em 3 ocasiões diferentes não é mais tentada. Uma curva em que ela virou um tile antes ou depois 2
+vezes passa a ser feita parando para conferir a posição. Fica guardado com o mapa (`aprendido.json`); pintar a zona de
+novo recomeça. Se as passagens guardadas fecharem todos os caminhos, elas são esquecidas.
+
+## Dividir o PC com ela
+
+### RN-125 — Nos cliques reais, o PC é da jogadora (D)
+Neste modo o bot usa o teclado e o mouse de verdade do Windows, que só chegam à janela ativa. Se a jogadora abre outra janela, a tecla é solta e o bot espera, sem tomar a frente e sem ler a tela.
+Volta quando o jogo volta para a frente ou depois de `window.share_wait_s` segundos sem ninguém mexer no PC
+(0 = só quando ela voltar). Iniciar e Retomar trazem o jogo para a frente na hora.
+
+### RN-127 — Cliques injetados ou reais, ela escolhe (D)
+Dois modos (`window.input`). **Injetados** (padrão): o PC é dela, e nada do que o bot faz aparece. Os comandos vão só
+para a janela do jogo e a tela é lida da própria janela, mesmo com outras por cima. O ponteiro, o teclado e a janela
+ativa são dela. As batalhas são jogadas pelo teclado (RN-137); sobram os cliques em itens, fichas da equipe, avisos e
+balcões. Como o jogo confere onde está o ponteiro ao clicar, a janela dele desliza por um ou dois décimos de segundo até
+o botão ficar debaixo do ponteiro: **transparente**, no fundo de todas as outras, com um retrato vivo no lugar dela.
+Depois volta ao lugar e à ordem de antes. Um clique dela nesse instante cai na janela dela. Se o ponteiro está rápido
+demais para acompanhar, o bot tenta na próxima olhada. Depois de cada jogada confere se o jogo reagiu: a que não pegou
+não conta como turno nem como falta de bola. Janela minimizada não tem imagem: o bot espera. **Reais**: vale a RN-125.
+
+### RN-136 — Entradas íntegras (D)
+Mouse e teclado saem por um lugar só (`control/win.py` e `control/background.py`). Tudo o que é apertado é solto, mesmo
+com erro no meio; ao parar, ao fechar o HUD ou num erro, o que o bot segurava é solto. Depois de Parar, nada mais é
+apertado. Um ponto fora da janela do jogo como ela é agora não é clicado, e no modo real nada é apertado se ela trocou
+de janela no meio. Numa pausa no balcão, o trajeto continua da ação em que parou.
+
+### RN-137 — Batalha pelo teclado (D, J)
+No modo injetado a batalha é jogada pelas teclas do próprio jogo: 1 golpes, 2 equipe, 3 itens, 4 fugir; com os golpes ou
+a equipe abertos, 1 a 6 escolhem da lista e 7 volta. Como o mesmo número muda de sentido, o bot confere antes se o painel
+está aberto. Tecla que não faz efeito vira um clique; depois de três seguidas, passa a clicar.
+
+### RN-128 — Reabrir o jogo de tempos em tempos (D)
+Opcional (`reopen.enabled`, desligado por padrão). Num momento sorteado entre 30 min e 1h30, sorteado de novo a cada vez,
+o bot fecha o jogo, espera de 6 a 15 segundos, abre, clica no servidor escolhido e volta a caçar. Nunca em batalha
+nem pausado, nem no meio de um trajeto. Usa só o login que o próprio jogo lembra, com até 4 tentativas.
+Se não chegar ao mapa, pausa e avisa. O jogo pode abrir tomando a frente: a janela que ela usava volta na hora.
+
+### RN-129 — Pouca CPU, e IA só na dúvida (D)
+O OCR roda numa thread que dorme entre as leituras, no tamanho que o texto pede. O que não mudou na tela não é lido de
+novo: chat igual, mensagem ainda sendo escrita e rótulos da batalha enquanto há mensagem. Andando, a tela é olhada menos
+vezes no meio de um trecho comprido. A IA local só carrega numa dúvida e sai da placa de vídeo depois de 2 min sem uso.
+
+## Janelas do jogo
+
+### RN-130 — Responder às janelas do jogo (D)
+Depois de cada batalha, e sempre que parece haver uma janela aberta no mapa, o bot lê o meio da tela e responde na
+hora. **Aprender golpe**: decide uma vez (RN-012) e confirma a própria decisão no “Are you sure…”, seja de esquecer um
+golpe ou de não aprender. **Evolução** (`evolve`): deixa evoluir, não deixa ou pausa; o aviso “has evolved” é fechado
+no Ok, mesmo aberto por cima de outra janela.
+**Convite de outro jogador** (batalha, troca, amizade, grupo; `safety.decline_invites`, ligado): recusa no No e segue
+caçando, também no meio de uma batalha. Desligado: pausa e a jogadora escolhe. Aviso de encontro raro: RN-024.
+Outra pergunta com Yes e No: RN-138. Pergunta que só a jogadora sabe responder,
+ou algo para digitar: pausa e avisa.
+
+### RN-131 — Tela de batalha que não entende (P)
+Sem botões, golpes nem mensagem que reconheça, o bot espera: quase sempre é animação. Com 3 segundos fecha a mochila
+esquecida aberta, com 6 procura uma janela do jogo por cima (RN-130) e com 20 a IA decide (RN-141).
+
+### RN-141 — Batalha parada: a IA decide (D)
+Sem jogada nem mensagem nova por 20 segundos, a IA local olha a tela e escolhe o próximo passo de uma lista fechada: trocar
+de Pokémon, atacar, fechar a lista aberta, responder à janela, fugir ou esperar. O bot só faz o que é possível naquela hora;
+sem IA, tenta na ordem mais provável o que ainda não tentou. Um raro não é atacado nem abandonado assim. Depois de 6
+tentativas pausa, avisa e volta sozinho no tempo da RN-061. O que só a jogadora sabe responder fica com ela.
+Pokémon que desmaia é trocado assim que a lista abre, mesmo com a mensagem ainda na tela (RN-015).
+
+### RN-138 — A IA responde às janelas desconhecidas (D)
+Pergunta com Yes e No que o bot não conhece: a IA local lê a janela e escolhe, e a caça segue. O Yes só vale com
+confiança e quando não há nada a gastar, perder ou abandonar; sem IA, sem resposta em 25 s ou na dúvida, é No. A tela
+fica guardada em `frames/` e a resposta aparece no registro. Aviso só com “Ok” é fechado no Ok; caixa de opções sem Yes e No, no Esc.
+Janela que não fecha pausa e volta sozinha depois do tempo da RN-061.
+
+### RN-139 — Ver a janela na hora, sem gastar mais (D)
+Uma janela com No e Yes é reconhecida pela cor dos dois botões, na imagem que o bot já capturou: ~0,4 ms, sem OCR, IA ou
+captura a mais. Andando, olha 4 vezes por segundo, junto com a batalha; na batalha, a cada olhada e enquanto espera uma
+jogada. Só então lê o texto. Se não entendeu o texto (a janela ainda abrindo), fica parado e lê de
+novo; depois de 4 leituras, não era uma pergunta: espera 25 segundos para olhar de novo.
+
+## Robustez
+
+### RN-118 — Tropeço não encerra a caça (P)
+Um erro inesperado solta a tecla, vai para o registro e o bot segue; 5 erros em um minuto param o bot.
+Batalha sem ação nem mensagem nova: RN-141.
+
+### RN-133 — O HUD do jogo tem qualquer tamanho (D)
+O bot descobre sozinho o tamanho do HUD (Options → GUI Scale), pelos selos “HP” do painel da equipe, e ajusta tudo o que
+lê e clica: equipe, chat, batalha, mochila e avisos. Vale mudar no meio da caça. O zoom do cenário (“Game Zoom”) é outra
+coisa: o mapa fotografado só serve no zoom em que foi feito.
+
+### RN-134 — Conhecer a equipe (D)
+Ao começar, e quando a equipe muda (outro Pokémon ou ordem, golpe novo, evolução, todos curados), o bot abre a ficha de
+cada um no mapa, anota golpes, PP, Atk. e Sp. Atk. e fecha. É assim que sabe quem adormece, em qualquer lugar da equipe: na captura
+entra o de maior chance de adormecer aquele alvo (Sleep Powder não pega em planta). Na batalha, o PP do ativo é
+atualizado pelo painel de golpes. A ficha é lida onde estiver, mesmo por cima do painel da equipe, e é fechada antes de abrir
+a próxima. Fichas que não abrem: segue sem elas e tenta de novo em 10 minutos.
+
+### RN-135 — Trajetos até o Pokécenter e o Pokémart (D, J)
+A jogadora leva a personagem uma vez, da zona de caça ao balcão e de volta, e o bot repete. O trajeto **pertence à zona
+em que começou**: outra zona precisa do seu. Não é vídeo: `trajeto.json` tem cada tile, na ordem, as saídas (portas) e as
+teclas e cliques do balcão; as fotos servem só para saber onde ela está. Voltas à toa são retiradas.
+- **Quando**: Pokécenter, se o 1º não aguenta lutar, não há item que resolva e só sobrou quem adormece (RN-134), ou
+  ninguém; Pokémart, com menos de `trips.balls_below` Pokébolas. Fora da batalha. Se foi e não resolveu, só vai de novo
+  depois de 10 minutos.
+- **Como**: de onde estiver, vai ao passo mais próximo e segue os gravados. No caminho, foge do que não é para capturar.
+  Alguém na frente: contorna, de preferência por onde já se sabe que passa.
+- **No balcão**: repete as teclas e os cliques. Só clica se a tela em volta estiver como na gravação. No Pokécenter
+  confere o HP da equipe; se não encheu, chama a jogadora.
+- **90 segundos sem avançar**: para o trajeto e chama a jogadora.
+- **Desmaiou** e acordou num lugar do trajeto: volta por ele.
+- Conversa no meio do caminho é repetida, mas não conta como balcão: no Pokécenter, balcão é onde a equipe ficou
+  cheia. Gravação sem o balcão, ou sem a volta, não é guardada.
+
+### RN-149 — Batalha no meio de uma gravação (D)
+Ao fotografar um lugar ou gravar um trajeto, batalha não atrapalha. Uma tela só entra na foto se nenhuma batalha abrir até
+0,8 s depois dela, e nada entra até 1 s depois do fim. As teclas da batalha não viram ações do trajeto, e a janela dela
+abrindo não conta como lugar novo. Troca de lugar é vista pelo cenário **e** pelo nome que o jogo mostra sob o relógio
+(comparado como desenho, sem OCR): duas cavernas parecidas não se confundem. Quem entra correndo não precisa parar. O
+registro avisa quando o balcão e a volta foram reconhecidos; se ela clica em Concluir assim que chega, a chegada é
+conferida na última tela. Gravação que não serviu deixa a última tela em `frames/`.
+
+### RN-150 — Opções valem na hora (D)
+Toda opção mudada no HUD vale durante a caça, sem Parar e Iniciar: as de batalha e captura, já na jogada seguinte. Trocar
+a zona, o modo de jogar ou a IA local vale entre uma batalha e outra. A lista “Já tenho” é a exceção: durante a caça
+quem a atualiza é o bot (RN-022).
+
+### RN-132 — Sem a imagem do jogo, espera (P)
+Tela bloqueada, aviso de administrador do Windows ou jogo fechado: o Windows não entrega a imagem. Isso não é erro nem
+batalha travada. O bot espera e continua assim que a imagem volta; se a janela do jogo não existe mais, pausa e avisa.
+
+### RN-119 — Telas de diagnóstico têm limite (P)
+Imagens de encontros e telas de diagnóstico ficam 3 dias em `frames/`, no máximo 60 telas de cada tipo; das de shiny,
+as 100 mais recentes, sem prazo. Tudo junto não passa de 1 GB: acima disso as mais antigas saem antes. A limpeza roda de
+hora em hora durante a caça. Nada é guardado em vídeo. O `hpro.log` com mais de 3 MB vira `hpro.log.1` ao abrir o hPRO.
+
+### RN-120 — Arquivo estragado não impede de abrir (P)
+Configuração, calibração e mapas são gravados inteiros ou não são gravados. `config.yaml` ilegível vira
+`config.estragado-<data>.yaml` e o HUD abre com o padrão, avisando. Só um valor que não serve: ele volta ao padrão, o
+resto fica, e o aviso diz qual foi. Um número pela metade num campo do HUD não é gravado.
+
+### RN-144 — O hPRO só mexe no jogo, e nada sai do PC (P)
+A janela do jogo é reconhecida pelo título **e pelo programa** escolhido em Ajustes: pasta ou página com o mesmo nome nunca
+é clicada nem fechada. As telas vão só para o Ollama do endereço configurado (o do próprio PC), direto, sem o proxy do
+Windows. Se ela ligar o aviso no celular, sai também o texto do aviso, e só ele (RN-145). Configuração, mapas, registro e telas ficam fora do GitHub. O hPRO não pede nem guarda senha, e só olha o
+que ela aperta gravando um trajeto, com o jogo na frente e só as teclas do jogo (a de parar vale sempre).
+
+### RN-145 — Aviso no celular, pelo Telegram (D)
+Desligado por padrão (`notify.enabled`), em Avisos e limites. Quem manda é um robô criado por ela no BotFather; o hPRO usa
+a chave do robô, nunca a conta, a senha ou o código dela. Para ligar, ela cola a chave e toca em Começar na conversa que
+abre: um código no endereço garante que é ela, e o robô só escreve para essa conversa. Avisa de raro (e de como terminou)
+e de caça parada, seja uma pausa que precisa dela, o limite atingido ou erros seguidos; parar pelo botão ou pela tecla não
+avisa. A chave fica em `calib/telegram.dat`, cifrada pelo Windows, fora do `config.yaml`, do registro e do GitHub. Mandar
+não segura a caça; sem internet, tenta 3 vezes e desiste.
+
+### RN-146 — Rendimento da sessão (D)
+O Painel mostra batalhas por hora, Exp. (total, por hora e de cada Pokémon) e dinheiro, somando o que o jogo anuncia nas
+mensagens; o que não deu para ler fica de fora. Tempo em pausa não conta. Ao parar, o resumo vai para o registro e, com
+pelo menos 10 minutos, uma linha para `frames/sessoes.csv` (as 500 mais recentes): é de onde sai a média de cada zona.
+
+## HUD
+
+### RN-117 — Editor da zona (D)
+Janela própria: pintar (arrastar, ou Shift + arrastar para retângulo), vermelho, apagar, desfazer e ver onde a
+personagem está. “Salvar e usar” só escolhe a zona se der para caçar nela; senão, salva e diz o que falta.
+
+### RN-050 — Pokébolas por lista (D)
+Em todo campo de pokébola (captura e shiny) as bolas são marcadas num seletor pesquisável de várias
+opções, só com as bolas do jogo e uma dica do bônus de cada uma, mais a ordem (pior/melhor primeiro).
+Configs antigos de uma bola só viram a lista nova.
+
+### RN-051 — Campos com significado (D)
+Valores 0–1 aparecem em %, opções fechadas aparecem com rótulos legíveis e o config guarda o valor
+técnico; números têm limites.
+
+### RN-052 — Cada opção aparece uma vez e se salva sozinha (D)
+Páginas: Painel (o que está acontecendo, números, mapa ao vivo e registro), Caça, Batalha, Avisos e limites,
+Ajustes. Toda opção do `config.yaml` está no HUD uma única vez (menos
+a posição da janela e o endereço do Ollama) e é gravada assim que muda. O que é técnico ou tem um valor certo é
+constante no código, não opção. O seletor de Pokémon é pesquisável e de seleção múltipla.
+
+### RN-054 — Registro para quem joga (D)
+O registro do HUD mostra encontros e resultado, capturas, bolas, itens, golpes aprendidos e avisos. Coordenadas,
+passos, leituras, mensagens da batalha e tempos vão só para o `hpro.log`.
+
+### RN-053 — Rolar a página não muda campos (D)
+A roda do mouse só altera um número ou lista depois que você clica no campo; sem foco, rolar por cima
+dele rola a página.
+
+### RN-055 — Aviso não tira o teclado dela (D)
+Quando o bot precisa dela, o HUD aparece por cima das outras janelas e apita, mas não vira a janela ativa: o que ela
+está digitando ou jogando continua onde estava. Se ela está num jogo ou vídeo em tela cheia no mesmo monitor, o HUD não
+aparece por cima: apita e pisca na barra de tarefas.
+
+### RN-056 — O HUD cabe no monitor (D)
+A posição guardada é corrigida para o HUD abrir inteiro num monitor que existe, com os botões de comando à vista.
+
+### RN-143 — Atualizar pelo HUD (D)
+Um botão no pé da barra lateral, acima da tecla de parar. Ao abrir, o hPRO vê se há versão nova no GitHub; a cada 5 segundos,
+se a pasta já recebeu uma. Havendo, o botão muda para “Atualizar para X”. O clique baixa a versão publicada, instala as
+bibliotecas se elas mudaram, confere **à parte** se a versão nova abre e só então fecha e abre o hPRO, no mesmo lugar. Se
+estava caçando, espera acabar a batalha, o trajeto ou a janela do jogo em que está mexendo e volta a caçar sozinho; se estava pausado ou parado, abre parado. Um
+segundo clique enquanto espera desiste. Gravação, pintura ou seletor aberto: espera fechar. Se a versão nova não abrir,
+volta para a anterior e nada fecha. Arquivo do programa mudado nesta pasta não é sobrescrito: avisa e não atualiza.
+
+## Pausas e limites
+
+### RN-061 — Volta sozinho depois do aviso (D)
+Depois de uma pausa com aviso, o bot retoma sozinho em `safety.attention_resume_min` minutos
+(padrão 30; 0 = só manual). Retomar pelo HUD também vale. Só volta com ela o que é escolha dela ou precisa das mãos dela:
+golpe e evolução no modo “pausa”, raro no modo “pausa”, outro jogador na batalha, janela que só ela sabe responder, jogo
+fechado ou fora do mapa. Pausa pedida por ela também espera.
+
+### RN-063 — Limites da sessão (D)
+Com `safety.max_battles` ou `safety.max_minutes` (0 = sem limite), o bot termina a batalha em que está e para sozinho.
+
+## IA local
+
+### RN-070 — Modelo escolhido pela pessoa (D)
+Padrão `qwen2.5vl:7b`; o bot nunca troca de modelo sozinho. Modelo ausente → erro que diz o
+`ollama pull` certo.
+
+### RN-071 — A IA lê, as regras conferem (D)
+A resposta da IA é validada localmente (esquema, confiança mínima); ela complementa o OCR só quando
+confiante, e conflito vira “incerto” no registro. Quem decide são as regras.
+
+### RN-072 — Na batalha, a IA só entra na dúvida (P)
+Consulta no máximo uma vez por encontro, e só se a espécie ou o tipo de encontro não foi lido. Resultado que
+chega depois do fim da batalha é descartado.
+
+### RN-073 — IA fora do ar não para o bot (D)
+Ollama fechado ou lento → o bot segue só com as regras, sem travar. Abrir o Ollama não atrasa o início da caça.
+
+### RN-074 — Memória (D)
+Ao parar o bot ou fechar o HUD, o modelo é descarregado.
+
+### RN-075 — Prioridade da fila (P)
+Pergunta > impasse > resgate > batalha.
+
+### RN-076 — Resgate pela IA: rótulo fechado, saída segura (D)
+Travada (RN-114), a IA escolhe **um** rótulo de uma lista fechada e o bot aplica a saída fixa dele: menu do jogo
+→ Esc; caixa de texto sem pergunta → Espaço; batalha → procura a janela em outro tamanho; mapa, carregando ou
+“não sei” → espera e tenta de novo; por aperto, pergunta no máximo 3 vezes. Caixa de opções → Esc. Janela para digitar algo → pausa e avisa. Tela de entrada: reabre o jogo, se
+`reopen.enabled`. Com menos de 50% de confiança, não faz nada.
+
+## Configuração
+
+### RN-080 — Config antigo continua abrindo (P)
+Chaves que não existem mais são ignoradas e saem do arquivo quando ele é gravado.
+
+### RN-081 — Exemplo igual ao código (P)
+`config.example.yaml` é exatamente o `Config()` padrão, sem chaves velhas.

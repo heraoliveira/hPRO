@@ -1,0 +1,262 @@
+"""A equipe: que golpes cada um tem, quem está em condições de lutar e quem vai na frente (RN-015, RN-134)."""
+from __future__ import annotations
+
+import time
+
+import cv2
+import numpy as np
+
+from ..brain import Mate
+from ..gamedata import PARALYZE_MOVES, SLEEP_MOVES, get_data
+from ..vision.battle import MoveSlot
+from ..vision.hud import SLOTS, hud_scale, name_box, party_hp, slot_box
+from ..vision.summary import Summary, read_attack, read_summary
+from .part import Part
+
+RETRY_S = 600                     # não conseguiu ler as fichas ou mudar a ordem: só tenta de novo depois disso
+_SHIFTS = sorted(((y, x) for y in range(-2, 3) for x in range(-2, 3)), key=lambda s: abs(s[0]) + abs(s[1]))
+HELPFUL = SLEEP_MOVES | PARALYZE_MOVES
+
+
+def _name(img: np.ndarray) -> np.ndarray:
+    """O nome como máscara de letras, sempre do mesmo tamanho: o cartão é translúcido e o cenário passa atrás."""
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    return (cv2.resize(gray, (120, 26), interpolation=cv2.INTER_AREA) > 125).astype(np.uint8)
+
+
+def _same(a: np.ndarray, b: np.ndarray) -> bool:
+    """As letras de um caem em cima das do outro, com até dois pontos de desvio: a cada linha do painel elas caem um
+    pouco diferente."""
+    k = np.ones((3, 3), np.uint8)
+    near_a, near_b, total = cv2.dilate(a, k), cv2.dilate(b, k), max(1, int(a.sum()) + int(b.sum()))
+    for dy, dx in _SHIFTS:
+        lost = (a & (1 - np.roll(near_b, (dy, dx), (0, 1)))).sum() + (np.roll(b, (dy, dx), (0, 1)) & (1 - near_a)).sum()
+        if float(lost) <= 0.1 * total:
+            return True
+    return False
+
+
+class Team(Part):
+    def __init__(self, bot):
+        super().__init__(bot)
+        self.moves: list[dict[str, int | None]] = [{} for _ in range(SLOTS)]       # {golpe: PP}; {} = não sei
+        self.attack: list[tuple[str, tuple[int, int]] | None] = [None] * SLOTS       # (espécie, (Atk., Sp. Atk.))
+        self.drained: set[int] = set()   # lugares sem PP de dano, até recuperar
+        self._names: list[np.ndarray] | None = None      # os nomes no painel quando as fichas foram lidas
+        self._changed = 0                # olhadas seguidas com nomes diferentes: uma só pode ser engano
+        self._card_at: tuple[float, float] | None = None      # onde a ficha abre
+        self._looked_at = 0.0
+        self._lowest = 1.0               # HP do mais fraco na olhada anterior
+        self._not_before = 0.0
+        self._no_order_before = 0.0
+
+    # ------------------------------------------------------------ saber
+    def helpers(self) -> dict[int, list[str]]:
+        """Quem pode adormecer ou paralisar: {lugar: golpes com PP}."""
+        out = {i: [n for n, pp in m.items() if n in HELPFUL and pp != 0] for i, m in enumerate(self.moves)}
+        return {i: names for i, names in out.items() if names}
+
+    def mates(self) -> dict[int, Mate]:
+        """{lugar: o que a ficha diz} de quem já foi lido."""
+        return {i: Mate(a[0], [n for n, pp in self.moves[i].items() if n[0] != "?" and pp != 0], a[1])
+                for i, a in enumerate(self.attack) if a}
+
+    def attack_of(self, pokemon: str | None, moves: list[str]) -> tuple[int, int] | None:
+        """(Atk., Sp. Atk.) lidos na ficha deste Pokémon. Com dois iguais na equipe, vale o que tem estes golpes."""
+        same = [(len(set(moves) & set(self.moves[i])), -i) for i, a in enumerate(self.attack) if a and a[0] == pokemon]
+        return self.attack[-max(same)[1]][1] if same else None
+
+    def seen(self, slot: int, moves: list[MoveSlot]) -> None:
+        """Os golpes do ativo, lidos na batalha."""
+        now = {m.move.name: m.pp for m in moves if m.move}
+        if len(now) < len(self.moves[slot]):         # leitura pela metade: só atualiza o que veio
+            self.moves[slot].update({k: v for k, v in now.items() if k in self.moves[slot]})
+        elif now:
+            self.moves[slot] = now
+        self._judge(slot)
+
+    def look(self, img: np.ndarray) -> bool:
+        """No mapa: lê a equipe se ela mudou e acerta quem vai na frente. True = mexeu na tela."""
+        now = time.time()
+        if now - self._looked_at < 2.0 and self.bot.battle.ended_at < self._looked_at:
+            return False
+        self._looked_at = now
+        hps = [hp for hp in party_hp(img) if hp is not None]
+        if hps:
+            if min(hps) > 0.97 and self._lowest < 0.9:       # todos cheios de uma vez: passou no Pokémon Center
+                self.forget()
+            self._lowest = min(hps)
+        if self.due(img):
+            self.bot.walker.reset()
+            self.study(img)
+            return True
+        return self.arrange(img)
+
+    def attacked(self, slot: int) -> None:
+        """Atacou de novo quem estava sem PP: item, ou a equipe foi curada (pelo jogo ou por ela)."""
+        if slot in self.drained:
+            self.drained.clear()
+            self.forget()
+
+    def _judge(self, slot: int) -> None:
+        """Sem PP em todos os golpes de dano?"""
+        data = get_data()
+        left = [pp for n, pp in self.moves[slot].items() if n[0] == "?" or data.moves[n]["category"] != "status"]
+        if self.moves[slot] and all(pp == 0 for pp in left):
+            self.drained.add(slot)
+        elif any(left):
+            self.drained.discard(slot)
+
+    def forget(self) -> None:
+        """Alguém aprendeu um golpe ou evoluiu: lê as fichas de novo quando der."""
+        self._names, self._not_before = None, 0.0
+
+    # ------------------------------------------------------------ ler as fichas
+    def _panel(self, img: np.ndarray) -> list[np.ndarray] | None:
+        """Os nomes no painel, só o texto: muda quando ela troca alguém de lugar."""
+        s = hud_scale(img)
+        if s is None:
+            return None
+        out = []
+        for i, hp in enumerate(party_hp(img)):
+            x1, y1, x2, y2 = name_box(i, s)
+            if hp is not None:
+                out.append(_name(img[y1:y2, x1:x2]))
+        return out
+
+    def due(self, img: np.ndarray) -> bool:
+        """A equipe mudou desde a última leitura?"""
+        if time.time() < self._not_before:
+            return False
+        now = self._panel(img)
+        if not now:
+            return False
+        old = self._names
+        if old is None:
+            return True
+        same = len(old) == len(now) and all(_same(a, b) for a, b in zip(old, now, strict=True))
+        self._changed = 0 if same else self._changed + 1
+        return self._changed >= 2
+
+    def study(self, img: np.ndarray) -> None:
+        """Abre a ficha de cada um, anota golpes e PP e fecha. Uns 10 segundos, só quando a equipe muda."""
+        self.stats.state = "conhecendo a equipe"
+        s, hps, names = hud_scale(img), party_hp(img), self._panel(img)
+        self.moves, self.attack = [{} for _ in range(SLOTS)], [None] * SLOTS
+        self.drained.clear()
+        read = 0
+        for i, hp in enumerate(hps):
+            if hp is None or self.bot.should_stop():
+                break
+            x1, y1, x2, y2 = slot_box(i, s)
+            for _ in range(2):                       # um clique que o jogo não viu não deixa ninguém sem ler
+                self.win.click((x1 + x2) // 2, (y1 + y2) // 2)
+                card = self._card(True)
+                if card is not None or self.bot.should_stop():
+                    break
+            if card is None:
+                self.trace(f"⚠ a ficha do {i + 1}º da equipe não abriu")
+                continue
+            self.moves[i] = card.moves
+            self.attack[i] = (card.pokemon, card.attack) if card.pokemon and card.attack else None
+            self._judge(i)
+            read += 1
+            self.win.click(*card.close)
+            if self._card(False) is not None:
+                self.trace("⚠ a ficha não fechou: tento de novo")
+                self.win.click(*card.close)
+                self._card(False)
+        if not read:
+            self._not_before = time.time() + RETRY_S
+            return
+        self._names, self._changed = names, 0
+        data = get_data()
+        best = max(((data.status_value(n, []), -i, n) for i, names in self.helpers().items() for n in names),
+                   default=(0.0, 0, ""))
+        self.log("👥 equipe lida: " + (f"nas capturas entra o {-best[1] + 1}º, com {best[2].replace('-', ' ').title()}"
+                                       if best[2] in SLEEP_MOVES else
+                                       "ninguém tem golpe de sono (Hypnosis ajudaria nas capturas)"))
+
+    def _card(self, opened: bool) -> Summary | None:
+        """Espera a ficha abrir (ou fechar) e devolve o que está na tela."""
+        card = None
+        last = 7 if self._card_at else 2             # sem saber onde ela abre, cada olhada lê a tela toda (~3 s)
+        for look in range(last + 1):
+            time.sleep(0.25)
+            img = self.grab()
+            if img is None:
+                continue
+            card = read_summary(img, self._card_at) if self._card_at else None
+            if card is None and opened and (not self._card_at or look == last):
+                card = read_summary(img)             # não sei onde ela abre, ou ela foi arrastada
+            if card is not None:
+                self._card_at = card.at
+            if (card is not None) is opened:
+                if card is not None:
+                    card.pokemon, card.attack = read_attack(img, card)
+                break
+        return card
+
+    # ------------------------------------------------------------ quem vai na frente
+    def leader(self, hps: list[float | None]) -> int | None:
+        """Quem deve ir para o 1º lugar. None = o atual serve, ou ninguém é melhor.
+
+        Quem adormece fica guardado para as capturas, se houver outro."""
+        b = self.cfg.battle
+        if not b.switch_weak or not self._weak_front(hps):
+            return None
+        sleepy = self._sleepy()
+        fit = [(i not in sleepy, hp, -i) for i, hp in enumerate(hps) if i and self._fit(i, hp)]
+        return -max(fit)[2] if fit else None
+
+    def _sleepy(self) -> set[int]:
+        return {i for i, n in self.helpers().items() if SLEEP_MOVES & set(n)}
+
+    def _fit(self, i: int, hp: float | None) -> bool:
+        return hp is not None and hp >= max(self.cfg.battle.switch_hp, 0.12) and i not in self.drained
+
+    def _weak_front(self, hps: list[float | None]) -> bool:
+        """O 1º não aguenta outra batalha, e a mochila não resolve."""
+        b, items = self.cfg.battle, self.bot.battle.no_items
+        if not hps or hps[0] is None:
+            return False
+        # a barra do mapa sai uns pontos acima da da batalha: sem a folga, ele ficava na frente e era trocado toda vez
+        if hps[0] < b.switch_hp + 0.06 and (not b.use_hp_items or items("hp")):
+            return True
+        return 0 in self.drained and (not b.use_pp_items or items("pp"))
+
+    def tired(self, hps: list[float | None]) -> bool:
+        """Ninguém mais aguenta caçar: hora do Pokécenter. Quem adormece fica de fora da conta (é das capturas)."""
+        return self._weak_front(hps) and not any(self._fit(i, hp) for i, hp in enumerate(hps)
+                                                 if i and i not in self._sleepy())
+
+    def arrange(self, img: np.ndarray) -> bool:
+        """Põe na frente quem está em condições, arrastando no painel. True = mexeu na ordem."""
+        if time.time() < self._no_order_before:
+            return False
+        hps = party_hp(img)
+        best = self.leader(hps)
+        before = self._panel(img)
+        if best is None or not before or best >= len(before):
+            return False
+        s = hud_scale(img)
+        spots = [((x1 + x2) // 2, (y1 + y2) // 2) for x1, y1, x2, y2 in (slot_box(best, s), slot_box(0, s))]
+        self.win.drag(*spots)
+        for _ in range(10):                          # o servidor às vezes demora a confirmar
+            time.sleep(0.4)
+            img = self.grab()
+            after = None if img is None else self._panel(img)
+            done = bool(after) and len(after) == len(before) and _same(after[0], before[best])
+            if done:
+                break
+        if not done:
+            self._no_order_before = time.time() + RETRY_S
+            self.trace("⚠ a ordem da equipe não mudou: na batalha eu troco")
+            return False
+        why = "sem PP" if 0 in self.drained else f"com {hps[0]:.0%} de HP"
+        self.log(f"🔁 o 1º da equipe está {why}: pus o {best + 1}º na frente")
+        for known in (self.moves, self.attack):
+            known[0], known[best] = known[best], known[0]
+        self.drained = {best if i == 0 else 0 if i == best else i for i in self.drained}
+        self._names = after
+        return True

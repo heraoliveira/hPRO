@@ -1,0 +1,5 @@
+numpy>=1.26,<3
+opencv-python>=4.9,<6
+mss>=9.0,<11
+PyYAML>=6.0,<7
+rapidocr_onnxruntime>=1.4,<2

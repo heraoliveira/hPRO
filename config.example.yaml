@@ -1,0 +1,54 @@
+zone: ''
+window:
+  exe_path: ''
+  input: background
+  share_wait_s: 30
+reopen:
+  enabled: false
+  server: gold
+catch:
+  enabled: true
+  targets: []
+  catch_uncaught: false
+  owned: []
+  balls: []
+  ball_order: worst
+  hp_threshold: 0.35
+  use_status: true
+  max_balls: 15
+battle:
+  run_from: []
+  run_from_all_others: false
+  use_hp_items: true
+  potion_hp: 0.35
+  hp_items_per_battle: 2
+  use_pp_items: true
+  cure_status: false
+  switch_weak: true
+  switch_hp: 0.3
+shiny:
+  always_catch: true
+  forms: true
+  pause_instead: false
+  balls: []
+  ball_order: best
+trips:
+  enabled: true
+  balls_below: 5
+safety:
+  max_battles: 0
+  max_minutes: 0
+  decline_invites: true
+  attention_resume_min: 30.0
+vision:
+  enabled: false
+  model: qwen2.5vl:7b
+  url: http://127.0.0.1:11434
+notify:
+  enabled: false
+  rare: true
+  needs: true
+learn_moves: smart
+evolve: 'yes'
+hud_geometry: ''
+hotkey_stop: F8
