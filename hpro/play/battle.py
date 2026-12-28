@@ -103,10 +103,20 @@ class Battle(Part):
         """O jogo fechou no meio: não há resultado para contar."""
         if self.active:
             self.trace(f"batalha vs {self.ctx.enemy or '?'} interrompida: o jogo fechou")
+            self._note_find("o jogo fechou no meio")
             self.vision.worker.cancel("battle")
         self.active = False
         self.ended_at = time.time()
         self.forget_timers()
+
+    def _note_find(self, result: str) -> None:
+        """Raro (como quer que acabe) ou captura: fica anotado para ela consultar (RN-146)."""
+        c = self.ctx
+        if c.shiny_alerted or "capturado" in result:
+            try:
+                self.bot.finds.add(c.enemy or "", c.level, c.rare_kind if c.shiny_alerted else "", result)
+            except OSError as e:                      # aberto no Excel, disco cheio
+                self.trace(f"⚠ não consegui anotar o achado: {e!r}")
 
     def end(self) -> None:
         self.active = False
@@ -116,6 +126,7 @@ class Battle(Part):
         if not result:
             # não deu para ler o fim: a marca do próximo encontro corrige a lista se não foi captura (RN-021)
             result = "provavelmente capturado" if self.ctx.balls_thrown else "derrotado"
+        self._note_find(result)
         if "capturado" in result:
             self.stats.caught += 1
             if enemy != "?" and enemy not in self.cfg.catch.owned:
@@ -362,7 +373,7 @@ class Battle(Part):
             self._levels(st)
         self._see_team()
         c = self.ctx
-        before = (c.balls_thrown, c.status_tries, c.weaken_turns)
+        before = (c.balls_thrown, c.status_tries, c.weaken_turns, c.spared, c.spare_hp, c.spare_stuck)
         self.bot.team.seen(c.active_slot, st.moves)
         c.helpers, c.mates = self.bot.team.helpers(), self.bot.team.mates()
         st.own_attack = self.bot.team.attack_of(st.own, [m.move.name for m in st.moves if m.move])
@@ -376,7 +387,7 @@ class Battle(Part):
                 c.last_act = act.kind
                 self.progress_at = time.time()
         else:                                        # o jogo não viu o clique: a jogada não conta
-            c.balls_thrown, c.status_tries, c.weaken_turns = before
+            c.balls_thrown, c.status_tries, c.weaken_turns, c.spared, c.spare_hp, c.spare_stuck = before
             self.trace("   o clique não pegou: tento de novo")
             if not self._notice() and act.kind == "attack":      # uma janela por cima, como um convite, não conta
                 self._refuse((c.active_slot, act.index))
@@ -400,7 +411,8 @@ class Battle(Part):
             if new is None:
                 break
             st.enemy_level, st.own_level = new.enemy_level, new.own_level
-        if c.own_level and st.own:                   # nível não cai: menor que o já visto é leitura errada
+        # nível não cai: menor que o já visto é leitura errada (com dois da espécie, pode ser só o outro)
+        if c.own_level and st.own and not self.bot.team.twins(st.own):
             c.own_level = self._own_levels[st.own] = max(c.own_level, self._own_levels.get(st.own, 0))
         st.enemy_level, st.own_level = c.level, c.own_level
 
@@ -525,6 +537,7 @@ class Battle(Part):
         if self.ctx.shiny_alerted:
             return
         self.ctx.shiny_alerted = True
+        self.ctx.rare_kind = "Shiny" if st.shiny else st.form or "Raro"
         self.stats.shinies += 1
         self.bot.tell("rare", f"✨ Apareceu um {'SHINY' if st.shiny else st.form or 'raro'}: "
                               f"{(st.enemy or '?').replace('-', ' ').title()}")
@@ -731,6 +744,7 @@ class Battle(Part):
         slots = [] if img is None else party_slots(img, a)
         if act.index >= len(slots) or not slots[act.index]["bright"]:      # apagado: o jogo não deixa entrar
             self.ctx.left.add(act.index)
+            self.ctx.may_return.discard(act.index)
             self.choose("fight", a)
             return False
         if not self.choose("party", a, act.index):
@@ -742,6 +756,7 @@ class Battle(Part):
     def _entered(self, slot: int) -> None:
         """Outro em campo: o nome e os golpes do anterior não valem mais."""
         self.ctx.left.add(self.ctx.active_slot)
+        self.ctx.may_return.discard(slot)            # já voltou: é uma vez só
         self.ctx.active_slot, self.ctx.own, self.ctx.own_level = slot, None, None
         self.ctx.used_moves.clear()
         self.ctx.unread_turns = 0

@@ -58,6 +58,16 @@ class Trips(Part):
         self.log(f"👣 {why}: vou ao {tr.KINDS[kind]} pelo trajeto gravado")
         return True
 
+    def request(self, kind: str) -> str:
+        """Ela mandou ir agora. '' = vai; senão, por que não."""
+        if self.trip or self._want:
+            return "já estou a caminho"
+        if not self.cfg.trips.enabled or not self._known.get(kind):
+            return f"não há trajeto do {tr.KINDS[kind]} gravado nesta zona, ou os trajetos estão desligados"
+        self._not_before.pop(kind, None)
+        self.ask(kind, "você pediu")
+        return ""
+
     def balls_left(self, n: int) -> None:
         if n < self.cfg.trips.balls_below:
             self.ask("pokemart", f"restam {n} Pokébolas" if n else "acabaram as Pokébolas")

@@ -48,6 +48,7 @@ notify:
   enabled: false
   rare: true
   needs: true
+  commands: true             # obedecer ao que você manda na conversa com o robô
 learn_moves: smart
 evolve: 'yes'
 hud_geometry: ''

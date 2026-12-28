@@ -44,18 +44,23 @@ class MapTools:
             return False
 
     def ready(self) -> bool:
-        """A zona escolhida abre e tem o que caçar? Senão, diz o que falta antes de começar."""
+        """Dá para caçar na zona escolhida? Senão, diz o que falta antes de começar."""
+        why = self.why_not()
+        if why:
+            messagebox.showerror("hPRO", why, parent=self.app)
+        return not why
+
+    def why_not(self) -> str:
+        """O que falta para a zona escolhida servir ('' = nada)."""
         from ..control.photomap import PhotoMap
         from ..control.zone import Zone
-        why = "Escolha a zona de caça na página Caça, ou fotografe um lugar novo."
-        if self.app.cfg.zone:
-            try:
-                Zone(PhotoMap.load(self.app.cfg.zone))
-                return True
-            except ValueError as e:
-                why = str(e)
-        messagebox.showerror("hPRO", why, parent=self.app)
-        return False
+        if not self.app.cfg.zone:
+            return "Escolha a zona de caça na página Caça, ou fotografe um lugar novo."
+        try:
+            Zone(PhotoMap.load(self.app.cfg.zone))
+        except ValueError as e:
+            return str(e)
+        return ""
 
     def _walker(self, w):
         from ..calibration import Calibration

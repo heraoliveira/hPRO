@@ -103,6 +103,7 @@ class NotifyCfg:
     enabled: bool = False
     rare: bool = True                 # apareceu um shiny ou raro, e como terminou
     needs: bool = True                # a caça parou ou está esperando por ela
+    commands: bool = True             # obedecer ao que ela manda na conversa com o robô (RN-158)
 
 
 @dataclass

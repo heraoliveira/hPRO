@@ -21,6 +21,7 @@ class UpdateButton:
         self.ready = False                       # tudo na pasta: falta só reabrir
         self._done: tuple[str, str] | None = None        # (versão, erro) que a thread deixou
         self._looked = 0.0
+        self.answer = None                       # quem pediu de longe e espera saber no que deu (RN-158)
         self.widget = ttk.Button(parent, style="Side.TButton", takefocus=False, command=self.click)
         self.widget.pack(fill="x", pady=(0, 10))
         self.refresh()
@@ -73,6 +74,12 @@ class UpdateButton:
             style="SideAccent.TButton" if self.found else "Side.TButton")
 
     def _finished(self, version: str, error: str) -> None:
+        if error != "quiet" and self.answer is not None:
+            tell, self.answer = self.answer, None
+            tell(f"⬆ Não atualizei: {error}." if error else
+                 f"⬆ Versão {version} baixada. Reabro assim que a batalha acabar e aviso aqui."
+                 if newer(version, self.updater.running) else
+                 f"✅ Você já está na versão mais nova ({self.updater.running}).")
         if error == "quiet":
             if version and newer(version, self.updater.running):
                 self.found = version

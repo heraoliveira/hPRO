@@ -11,6 +11,7 @@ import subprocess
 import threading
 import time
 import tkinter as tk
+from collections import deque
 from pathlib import Path
 from tkinter import messagebox, ttk
 
@@ -19,6 +20,7 @@ from .bot import Bot
 from .config import Config
 from .play.album import Album
 from .pokemon_catalog import normalize_selected_pokemon
+from .remote import Remote
 from .telegram import Telegram
 from .ui import theme
 from .ui.fields import INPUTS
@@ -57,6 +59,8 @@ class App(tk.Tk):
         self._typed = 0.0                # última tecla num campo: espera terminar de digitar para gravar
         self.bind_all("<Key>", lambda _e: setattr(self, "_typed", time.time()), add="+")
         self.telegram = Telegram(self.trace)
+        self.recent: deque[str] = deque(maxlen=15)   # as últimas linhas do registro, para o Telegram
+        self.remote = Remote(self)
         self._alert_shown = ""
         self.reopen_hunting: bool | None = None      # fechou para atualizar: abre de novo (e volta a caçar?)
         self._build()
@@ -320,7 +324,9 @@ class App(tk.Tk):
     # ------------------------------------------------------------ ações
     def log(self, msg: str) -> None:
         """O que interessa a quem joga: aparece no HUD (e fica no arquivo)."""
-        self.logq.put(f"[{time.strftime('%H:%M:%S')}] {msg}")
+        line = f"[{time.strftime('%H:%M:%S')}] {msg}"
+        self.logq.put(line)
+        self.recent.append(line)
         self.trace(msg)
 
     def trace(self, msg: str) -> None:
@@ -343,11 +349,27 @@ class App(tk.Tk):
             return
         if not self.maps.ready():
             return
+        self._hunt()
+
+    def _hunt(self, open_game: bool = False) -> None:
         if self.cfg.window.input == "real" and self.covers_game():
             self.iconify()
         self.bot = Bot(self.cfg, log=self.log, trace=self.trace, persist=lambda: self.cfg.save(CFG_PATH),
                        tell=self.telegram.post)
-        self.bot.start()
+        self.bot.start(open_game)
+
+    def start_from_afar(self) -> str:
+        """Iniciar pelo celular: nenhuma janela de aviso, que ficaria aberta sem ninguém para fechar. '' = começou."""
+        if self.maps.busy():
+            return "há uma gravação de mapa aberta no hPRO"
+        if len(self._values()) < len(self.fields):
+            return "há um número pela metade nas opções do hPRO"
+        if not self.save():
+            return "não consegui gravar as opções"
+        why = self.maps.why_not()
+        if not why:
+            self._hunt(open_game=True)
+        return why
 
     def toggle_pause(self) -> None:
         if not self.bot or not self.bot.running:
@@ -508,6 +530,7 @@ class App(tk.Tk):
             self._show_alert(bot.alert if bot.running else "")
         self.home.refresh()
         self.pages.telegram.refresh()
+        self.remote.tick()
         put(self.lbl_key, text=f"Parar a qualquer hora: {self.cfg.hotkey_stop}")
         self._update_pill()
         self.after(400, self._poll)
@@ -572,6 +595,7 @@ class App(tk.Tk):
 
     def _on_close(self) -> None:
         self.pages.telegram.close()
+        self.remote.close()
         try:
             self._read_form()
             big = self.state() == "zoomed"
@@ -623,6 +647,7 @@ def main(hunt: bool = False) -> None:
         raise
     if hunt:
         app.after(1500, app.start)
+    app.remote.start()
     app.mainloop()
     if app.reopen_hunting is not None:
         update.reopen(str(CFG_PATH), app.reopen_hunting)

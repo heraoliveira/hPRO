@@ -5,11 +5,18 @@ import time
 
 from ..ai.question import decide, make_question_job
 from ..brain.moves import choose_forget, worth_forgetting
+from ..gamedata import get_data
 from ..vision.battle import crop
 from ..vision.dialogs import LearnMoveDialog, QuestionDialog, asks_yes_no, dialog_window, read_dialog
 from ..vision.hud import zoom
 from ..vision.motion import same_picture
 from .part import Part
+
+
+def _keeper(move: str) -> bool:
+    """False Swipe: entra sempre, então não é recusado por uma leitura incompleta (RN-157)."""
+    m = get_data().find_move(move)
+    return m is not None and m.name == "false-swipe"
 
 
 class Dialogs(Part):
@@ -95,7 +102,7 @@ class Dialogs(Part):
         if not new or not d.skip:
             return self._wait(img, "um golpe novo")
         if self._pick is None or self._pick[0] != new:
-            if mode == "smart" and len(d.forget) < 4 and self._tries < 4:
+            if mode == "smart" and len(d.forget) < 4 and (self._tries < 4 or not d.forget and _keeper(new)):
                 time.sleep(0.4)                     # leitura incompleta: olha de novo antes de decidir
                 return True
             forget, why = self._choose(d)
@@ -108,7 +115,7 @@ class Dialogs(Part):
         who, cur = d.pokemon or self.bot.battle.ctx.own, list(d.forget)
         if self.cfg.learn_moves == "skip":
             return None, "não aprende (opção em Batalha)"
-        if len(cur) < 4:
+        if len(cur) < 4 and not _keeper(d.new_move):
             return None, "não li os quatro golpes: fica com os atuais"
         return choose_forget(who, cur, d.new_move, self.bot.team.attack_of(who, cur))
 

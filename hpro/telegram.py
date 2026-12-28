@@ -1,6 +1,7 @@
 """Avisos no celular pelo Telegram, por um robô que é só dela (RN-145).
 
-Só sai texto curto, para a conversa dela com o robô: nenhuma tela, nenhuma senha. O hPRO não entra na conta dela:
+Só sai texto curto, para a conversa dela com o robô: nenhuma tela, nenhuma senha. Na volta, só vale o que ela mesma
+escreve nessa conversa (os comandos estão em remote.py, RN-158). O hPRO não entra na conta dela:
 usa a chave do robô, que o BotFather entrega e que só manda no próprio robô. A chave fica em calib/telegram.dat,
 cifrada pelo Windows para o usuário dela, e nunca aparece no registro."""
 from __future__ import annotations
@@ -19,6 +20,7 @@ from . import calibration
 from .files import read_text, write_atomic
 
 API = "https://api.telegram.org"
+LONGEST = 3500                    # o Telegram aceita 4096 por mensagem
 PAIR_S = 300                      # quanto tempo espera ela tocar em Começar
 _KEY = re.compile(r"\d{5,}:[A-Za-z0-9_-]{30,}")
 
@@ -43,6 +45,7 @@ class Telegram:
         self._open = opener or urllib.request.urlopen       # injetável nos testes
         self.path = path or calibration.CALIB_DIR / "telegram.dat"
         self.key, self.chat, self.robot = "", 0, ""
+        self.greeted = ""                                    # a versão que já se apresentou na conversa
         self._pending = ("", "", "")                         # (chave, robô, código) à espera do Começar
         self._load()
 
@@ -70,21 +73,24 @@ class Telegram:
                 msg = u.get("message") or {}
                 if msg.get("text", "") == f"/start {code}" and msg.get("chat", {}).get("type") == "private":
                     self._call(key, "getUpdates", offset=after, timeout=0)        # dá o recado como recebido
-                    self.key, self.chat, self.robot = key, msg["chat"]["id"], robot
+                    self.key, self.chat, self.robot, self.greeted = key, msg["chat"]["id"], robot, ""
                     self._save()
                     return
         raise TelegramError("não vi você tocar em Começar no robô: tente de novo")
 
     def forget(self) -> None:
-        self.key, self.chat, self.robot = "", 0, ""
+        self.key, self.chat, self.robot, self.greeted = "", 0, "", ""
         self.path.unlink(missing_ok=True)
 
     # ------------------------------------------------------------ avisar
-    def send(self, text: str) -> None:
+    def send(self, text: str, buttons: list[list[str]] | None = None) -> None:
         """Manda agora. TelegramError se não der."""
         if not self.ready:
             raise TelegramError("o Telegram ainda não está ligado")
-        self._call(self.key, "sendMessage", chat_id=self.chat, text=text[:1000])
+        more = {}
+        if buttons:
+            more["reply_markup"] = {"keyboard": buttons, "resize_keyboard": True, "is_persistent": True}
+        self._call(self.key, "sendMessage", chat_id=self.chat, text=text[:LONGEST], **more)
 
     def post(self, text: str) -> None:
         """Manda sem fazer a caça esperar; sem internet, tenta mais duas vezes."""
@@ -102,14 +108,37 @@ class Telegram:
                     return
                 time.sleep(max(wait, min(e.wait, 60.0)))
 
+    # ------------------------------------------------------------ ouvir
+    def hear(self, after: int, wait: int = 0) -> tuple[int, list[str]]:
+        """O que ela escreveu desde `after`: (de onde seguir, textos). Espera até `wait` segundos.
+
+        Mensagem de qualquer outra pessoa ou grupo é jogada fora sem resposta."""
+        key, chat, said = self.key, self.chat, []
+        for u in self._call(key, "getUpdates", _limit=wait + 15, offset=after, timeout=wait,
+                            allowed_updates=["message"]):
+            after = max(after, u["update_id"] + 1)
+            msg = u.get("message") or {}
+            where, who = msg.get("chat") or {}, msg.get("from") or {}
+            if where.get("type") == "private" and where.get("id") == chat == who.get("id") and msg.get("text"):
+                said.append(str(msg["text"])[:200])
+        return (after, said) if key == self.key and chat == self.chat else (0, [])
+
+    def greet(self, version: str, text: str, buttons: list[list[str]], commands: dict[str, str]) -> None:
+        """Uma vez por versão: diz que está no ar, com os botões e a lista de comandos em dia."""
+        self._call(self.key, "setMyCommands", commands=[{"command": k, "description": v} for k, v in commands.items()],
+                   scope={"type": "chat", "chat_id": self.chat})
+        self.send(text, buttons)
+        self.greeted = version
+        self._save()
+
     # ------------------------------------------------------------ por dentro
-    def _call(self, key: str, method: str, **data):
+    def _call(self, key: str, method: str, _limit: int = 20, **data):
         """O endereço leva a chave: nenhum erro sai daqui com ele."""
         body = json.dumps(data).encode()
         req = urllib.request.Request(f"{API}/bot{key}/{method}", body, {"Content-Type": "application/json"})
         said, code = {}, 0
         try:
-            with self._open(req, timeout=20) as r:
+            with self._open(req, timeout=_limit) as r:
                 said = json.loads(r.read())
         except urllib.error.HTTPError as e:
             code = e.code
@@ -133,13 +162,15 @@ class Telegram:
         try:
             raw = json.loads(_unlock(base64.b64decode(read_text(self.path))))
             self.key, self.chat, self.robot = str(raw["key"]), int(raw["chat"]), str(raw["robot"])
+            self.greeted = str(raw.get("greeted", ""))
         except FileNotFoundError:
             pass
         except Exception:  # noqa: BLE001 - de outro PC ou estragado: é só ligar de novo
             self.trace("⚠ não consegui abrir a ligação com o Telegram: ligue de novo em Avisos")
 
     def _save(self) -> None:
-        raw = json.dumps({"key": self.key, "chat": self.chat, "robot": self.robot}).encode()
+        raw = json.dumps({"key": self.key, "chat": self.chat, "robot": self.robot,
+                          "greeted": self.greeted}).encode()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(self.path, base64.b64encode(_lock(raw)))
 

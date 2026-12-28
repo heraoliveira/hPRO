@@ -35,6 +35,11 @@ class Move:
     def is_damaging(self) -> bool:
         return self.category != "status" and self.power > 0
 
+    @property
+    def can_ko(self) -> bool:
+        """Serve para vencer uma batalha? False Swipe tira HP, mas nunca derruba: é golpe de captura (RN-157)."""
+        return self.is_damaging and self.name not in FALSE_SWIPE_MOVES
+
 
 def slug(text: str) -> str:
     """'Thunder Shock' -> 'thunder-shock'; "Farfetch'd" -> 'farfetchd'."""

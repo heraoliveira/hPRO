@@ -25,7 +25,7 @@ from .control.winapi import idle_seconds, key_pressed
 from .play.battle import Battle
 from .play.cure import Cure
 from .play.dialogs import Dialogs
-from .play.ledger import Ledger
+from .play.ledger import Finds, Ledger
 from .play.ledger import lines as summary
 from .play.part import Stats
 from .play.rares import Rares
@@ -67,6 +67,7 @@ class Bot:
         self.rares = Rares(self)
         self.recovery = Recovery(self)
         self.ledger = Ledger(self.frames_dir / "sessoes.csv")
+        self.finds = Finds(self.frames_dir / "achados.csv")
         self.walker = Walker(self.win, self.calib, self.trace, quick_battle=self._interrupted,
                              should_stop=self.should_stop)
         self.alert = ""                  # motivo da última pausa que precisa da usuária (o HUD mostra)
@@ -78,6 +79,8 @@ class Bot:
         self._blind_since = 0.0          # desde quando o Windows não entrega a imagem do jogo
         self._blind_said = False
         self._reopen_at = 0.0            # quando fechar e abrir o jogo (0 = ainda não sorteado)
+        self._reopen_asked = False       # ela pediu para reabrir agora
+        self._open_game = False          # começar abrindo o jogo, se ele estiver fechado
         self._out = False                # o jogo fechou, ou ainda não voltou ao mapa depois de reaberto (RN-153)
         self._fails = 0                  # tentativas seguidas de voltar ao mapa que não deram certo
         self._again_at = self._back_at = 0.0     # quando tentar de novo; quando voltou da última vez
@@ -136,7 +139,8 @@ class Bot:
                 self.log("sigo na zona de antes")
 
     # ------------------------------------------------------------ controle
-    def start(self) -> None:
+    def start(self, open_game: bool = False) -> None:
+        """`open_game`: com o jogo fechado, abre e entra, em vez de só avisar (ela está longe do PC, RN-158)."""
         if self._thread and self._thread.is_alive():
             self._pause.clear()
             return
@@ -144,7 +148,7 @@ class Bot:
         self._pause.clear()
         self._resting = False
         self._take_front = True
-        self._reopen_at = 0.0
+        self._reopen_at, self._reopen_asked, self._open_game = 0.0, False, open_game
         self._out, self._fails, self._again_at, self._back_at = False, 0, 0.0, 0.0
         self._blind_since, self._blind_said = 0.0, False
         self._in_use = self._fixed()
@@ -233,6 +237,21 @@ class Bot:
         self.recovery.restart()
         self.battle.progress_at = time.time()
 
+    def hold(self) -> None:
+        """Pausa que não volta sozinha: só quando ela mandar."""
+        if not self.paused:
+            self.pause("pelo Telegram")
+        self.resume_at = self._alert_at = 0.0
+        self._resting = False
+
+    def ask_reopen(self) -> None:
+        self._reopen_asked = True
+
+    @property
+    def reopens_in(self) -> float:
+        """Minutos até a próxima reabertura programada; 0 = não há."""
+        return max(0.0, (self._reopen_at - time.time()) / 60) if self._reopen_at and self.cfg.reopen.enabled else 0.0
+
     def join(self, seconds: float) -> None:
         if self._thread:
             self._thread.join(timeout=seconds)
@@ -268,7 +287,8 @@ class Bot:
     # ------------------------------------------------------------ laço
     def _run(self) -> None:
         try:
-            if not self.win.find():
+            self._out = self._open_game and not self.win.find()
+            if not self._out and not self.win.find():
                 self.log("❌ Janela do jogo não encontrada (título contém "
                          f"'{self.cfg.window.title}'). Abra o jogo e entre na conta.")
                 return
@@ -497,8 +517,11 @@ class Bot:
             if not self.battle.active:
                 if self._reopen_due():
                     t0, r = time.time(), self.cfg.reopen
-                    self.reopen_game("fechando o jogo para ele não ficar lento",
-                                     closed_s=60 * random.uniform(r.min_closed, r.max_closed))
+                    if self._reopen_asked:
+                        self.reopen_game("fechando e abrindo o jogo, como você pediu")
+                    else:
+                        self.reopen_game("fechando o jogo para ele não ficar lento",
+                                         closed_s=60 * random.uniform(r.min_closed, r.max_closed))
                     self.stats.waited += time.time() - t0            # fechado, não conta no rendimento por hora
                 else:
                     self._walk()
@@ -544,15 +567,16 @@ class Bot:
     # ------------------------------------------------------------ reabrir o jogo
     def _reopen_due(self) -> bool:
         """Chegou a hora sorteada? Só no mapa, sem batalha acabando de fechar."""
-        r = self.cfg.reopen
+        r, now = self.cfg.reopen, time.time()
+        busy = self.trips.trip or self.dialogs.due or now - self.battle.ended_at <= 4
+        if self._reopen_asked:
+            return not busy
         if not r.enabled:
             self._reopen_at = 0.0
             return False
-        now = time.time()
         if not self._reopen_at:
             self._reopen_at = now + 60 * random.uniform(r.min_minutes, r.max_minutes)
             self.trace(f"próxima reabertura do jogo em {(self._reopen_at - now) / 60:.0f} min")
-        busy = self.trips.trip or self.dialogs.due or now - self.battle.ended_at <= 4
         return now >= self._reopen_at and not busy
 
     def _game_out(self) -> bool:
@@ -634,7 +658,7 @@ class Bot:
         self._out = True                           # até chegar ao mapa
         self.stats.state = "jogo fechado" if closed_s else "reabrindo o jogo"
         self.walker.reset()
-        self._reopen_at = 0.0
+        self._reopen_at, self._reopen_asked = 0.0, False
 
         def opening() -> None:
             self.stats.state = "reabrindo o jogo"

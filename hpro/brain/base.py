@@ -39,6 +39,10 @@ class BattleContext:
     last_act: str = ""        # a última jogada que o jogo aceitou
     status_tries: int = 0
     weaken_turns: int = 0
+    spared: int = 0           # False Swipes já usados
+    spare_hp: float | None = None     # HP do selvagem antes do último; None = o efeito já foi visto
+    spare_stuck: int = 0      # quantos seguidos não mexeram na barra
+    may_return: set = field(default_factory=set)  # saiu para o False Swipe entrar: pode voltar para dar o status
     used_moves: dict[int, int] = field(default_factory=dict)  # PP gasto por slot (quando o OCR falha)
     refused: dict = field(default_factory=dict)  # {(lugar da equipe, golpe): vezes em que ele não saiu ou falhou}
     move_now: tuple | None = None     # (lugar, golpe) do último ataque
@@ -52,11 +56,12 @@ class BattleContext:
     no_pp_items: bool = False
     no_balls: bool = False    # nenhuma bola permitida na mochila (não tenta de novo nesta batalha)
     shiny_alerted: bool = False
+    rare_kind: str = ""       # “Shiny”, “Christmas”… como foi anunciado a ela
     hp_seen: list = field(default_factory=list)   # HP do selvagem antes de cada decisão
     last_hit: float = 0.0     # quanto o último golpe de enfraquecer tirou
     team: list = field(default_factory=list)     # HP (0..1) de cada um da equipe; None = lugar vazio
     drained: set = field(default_factory=set)    # lugares da equipe sem PP de dano (vale para a sessão toda)
-    helpers: dict = field(default_factory=dict)  # {lugar: golpes de sono ou paralisia com PP} dos outros da equipe
+    helpers: dict = field(default_factory=dict)  # {lugar: golpes de captura com PP} da equipe
     mates: dict = field(default_factory=dict)    # {lugar: Mate}
     enemy_hits: set = field(default_factory=set)  # tipos dos ataques que o adversário já usou
     own_seen: tuple = (0, None)                  # (lugar, HP) do ativo na decisão anterior

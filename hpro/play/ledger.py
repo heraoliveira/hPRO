@@ -46,6 +46,32 @@ def lines(stats, usual: float = 0.0) -> tuple[str, str]:
     return first, "  ·  ".join(f"{name.replace('-', ' ').title()} {big(n)}" for name, n in who[:8])
 
 
+class Finds:
+    """Os raros que apareceram, com o fim de cada um, e o que foi capturado: frames/achados.csv."""
+    FIELDS = ("quando", "especie", "nivel", "raro", "resultado")
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def add(self, species: str, level: int | None, rare: str, result: str) -> None:
+        new = (time.strftime("%Y-%m-%d %H:%M"), species, level or "", rare, result)
+        rows = [*self.rows(), dict(zip(self.FIELDS, new, strict=True))][-KEEP:]
+        out = io.StringIO()
+        w = csv.DictWriter(out, self.FIELDS, extrasaction="ignore", lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(self.path, out.getvalue())
+
+    def rows(self) -> list[dict]:
+        """Do mais antigo para o mais novo."""
+        try:
+            return [r for r in csv.DictReader(io.StringIO(read_text(self.path))) if all(r.get(k) is not None
+                                                                                        for k in self.FIELDS)]
+        except (OSError, csv.Error, UnicodeDecodeError):
+            return []
+
+
 class Ledger:
     """Uma linha por sessão em frames/sessoes.csv."""
 

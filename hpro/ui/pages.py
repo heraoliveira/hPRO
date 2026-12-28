@@ -193,10 +193,12 @@ class OptionPages:
                   NumberField(c, 0, 600, 5, float, "min"), "0 = só volta quando você mandar")
 
         c = self._card(p, "Aviso no celular", "Uma mensagem no seu Telegram, mandada por um robô que é só seu. Vai "
-                                              "só o texto do aviso: nenhuma tela sai do PC.")
+                                              "só texto: nenhuma tela sai do PC.")
         self._check(c, "Avisar no Telegram", "notify.enabled")
         self._check(c, "Quando aparecer um shiny ou raro", "notify.rare", "e como terminou a batalha com ele")
         self._check(c, "Quando a caça parar ou precisar de mim", "notify.needs")
+        self._check(c, "Obedecer aos meus comandos", "notify.commands",
+                    "de qualquer lugar: ver como está a caça, pausar, iniciar… Escreva  ajuda  para o robô")
         self.telegram = TelegramCard(self.app, c, self.app.telegram)
 
     def _page_setup(self, p) -> None:

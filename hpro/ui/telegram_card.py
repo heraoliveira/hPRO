@@ -78,7 +78,8 @@ class TelegramCard:
             self.busy = "A chave está certa. Agora clique em Começar na conversa que abriu…"
             self.tg.wait_start(lambda: self._stop)
             self._linked = True
-            self.tg.send("✅ hPRO ligado. É por aqui que eu aviso quando aparecer um raro ou eu precisar de você.")
+            self.tg.send("✅ hPRO ligado. É por aqui que eu aviso quando aparecer um raro ou eu precisar de você, "
+                         "e que você me dá ordens: escreva  ajuda.")
             return "Ligado! Mandei um aviso de teste: confira no celular."
         self._work("Conferindo a chave…", job)
 

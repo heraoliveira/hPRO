@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from ..brain import Mate
-from ..gamedata import PARALYZE_MOVES, SLEEP_MOVES, get_data
+from ..gamedata import FALSE_SWIPE_MOVES, PARALYZE_MOVES, SLEEP_MOVES, get_data
 from ..vision.battle import MoveSlot
 from ..vision.hud import SLOTS, hud_scale, name_box, party_hp, slot_box
 from ..vision.summary import Summary, read_attack, read_summary
@@ -16,7 +16,7 @@ from .part import Part
 HURTS = 20                        # dano esperado (poder × tipo × precisão) abaixo disso quase não tira HP
 RETRY_S = 600                     # não conseguiu ler as fichas ou mudar a ordem: só tenta de novo depois disso
 _SHIFTS = sorted(((y, x) for y in range(-2, 3) for x in range(-2, 3)), key=lambda s: abs(s[0]) + abs(s[1]))
-HELPFUL = SLEEP_MOVES | PARALYZE_MOVES
+HELPFUL = SLEEP_MOVES | PARALYZE_MOVES | FALSE_SWIPE_MOVES
 
 
 def _name(img: np.ndarray) -> np.ndarray:
@@ -53,7 +53,7 @@ class Team(Part):
 
     # ------------------------------------------------------------ saber
     def helpers(self) -> dict[int, list[str]]:
-        """Quem pode adormecer ou paralisar: {lugar: golpes com PP}."""
+        """Quem ajuda na captura (sono, paralisia, False Swipe): {lugar: golpes com PP}."""
         out = {i: [n for n, pp in m.items() if n in HELPFUL and pp != 0] for i, m in enumerate(self.moves)}
         return {i: names for i, names in out.items() if names}
 
@@ -61,6 +61,10 @@ class Team(Part):
         """{lugar: o que a ficha diz} de quem já foi lido."""
         return {i: Mate(a[0], [n for n, pp in self.moves[i].items() if n[0] != "?" and pp != 0], a[1])
                 for i, a in enumerate(self.attack) if a}
+
+    def twins(self, pokemon: str) -> bool:
+        """Há dois desta espécie na equipe?"""
+        return sum(1 for a in self.attack if a and a[0] == pokemon) > 1
 
     def attack_of(self, pokemon: str | None, moves: list[str]) -> tuple[int, int] | None:
         """(Atk., Sp. Atk.) lidos na ficha deste Pokémon. Com dois iguais na equipe, vale o que tem estes golpes."""
@@ -103,7 +107,8 @@ class Team(Part):
     def _judge(self, slot: int) -> None:
         """Sem PP em todos os golpes de dano?"""
         data = get_data()
-        left = [pp for n, pp in self.moves[slot].items() if n[0] == "?" or data.moves[n]["category"] != "status"]
+        left = [pp for n, pp in self.moves[slot].items()
+                if n[0] == "?" or data.moves[n]["category"] != "status" and n not in FALSE_SWIPE_MOVES]
         if self.moves[slot] and all(pp == 0 for pp in left):
             self.drained.add(slot)
         elif any(left):

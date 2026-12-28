@@ -3,11 +3,13 @@ from __future__ import annotations
 
 from ..config import Config
 from ..gamedata import FALSE_SWIPE_MOVES, SLEEP_MOVES, Move, get_data, slug
+from ..items import estimate_max_hp
 from ..vision.battle import BattleState, MoveSlot
 from .base import Action, BattleContext, Mate
 from .damage import CRITICAL, PENALTY, damage, fitness
 
 ALIVE = 0.12                      # com menos HP que isso, quem entra cai no primeiro golpe
+SPARES = 8                        # False Swipes por captura, no máximo
 REFUSED = 2                       # o jogo não aceitou o golpe tantas vezes: não insiste nele nesta batalha
 
 
@@ -43,7 +45,7 @@ class RuleBrain:
         return self._damage(m.move, state.own, state.own_attack, state.enemy)
 
     def _damage(self, mv: Move | None, own: str | None, attack: tuple[int, int] | None, enemy: str | None) -> float:
-        if not mv or not mv.is_damaging:
+        if not mv or not mv.can_ko:                          # False Swipe não vence batalha (RN-157)
             return 0.0
         eff = self.data.effectiveness(mv.type, self.data.types_of(enemy))
         stab = 1.5 if mv.type in self.data.types_of(own) else 1.0
@@ -185,14 +187,14 @@ class RuleBrain:
                 if ctx.unread_turns <= 4 or not unread:
                     return Action("wait", reason="golpes não lidos")
                 return Action("attack", index=unread[0].index, reason=f"golpe não reconhecido: {unread[0].text}")
-            empty = [m for m in state.moves if m.move and m.move.is_damaging and m.pp == 0
+            empty = [m for m in state.moves if m.move and m.move.can_ko and m.pp == 0
                      and self._eff_ok(m, state)]
             if empty and b.use_pp_items and not ctx.no_pp_items:
                 best = max(empty, key=lambda m: self.expected_damage(m, state))
                 return Action("restore_pp", index=best.index,
                               reason=f"{best.move.name} sem PP ({len(empty)} golpe(s) vazio(s))")
             # “nada serve contra este” não é “acabou o PP”: com Spark sobrando, só o Sandslash é problema (RN-011)
-            spent = not any(m.move.is_damaging and m.pp != 0 for m in state.moves if m.move)
+            spent = not any(m.move.can_ko and m.pp != 0 for m in state.moves if m.move)
             why = "sem PP" if spent else f"nenhum golpe com PP serve contra {state.enemy or 'este'}"
             swap = self._swap(ctx, why, no_pp=spent, enemy=state.enemy, to_hit=True) if empty or ctx.left else None
             if swap:
@@ -228,19 +230,23 @@ class RuleBrain:
             or self._ball(state, ctx, shiny)
 
     def _weaken(self, state: BattleState, ctx: BattleContext, moves: list[MoveSlot], shiny: bool) -> Action | None:
-        """1) Tira HP, mas só com golpe que não derruba nem no pior caso. Sem a certeza, não ataca.
+        """1) False Swipe até sobrar 1 de HP, de quem estiver em campo ou de outro da equipe (RN-157). Sem ele, tira HP
+        só com golpe que não derruba nem no pior caso; sem a certeza, não ataca.
 
         Em raro, só False Swipe: a conta depende de números lidos na tela, e um errado custou um Arbok de Natal."""
         hp = state.enemy_hp if state.enemy_hp is not None else 1.0
         if ctx.hp_seen and ctx.weaken_turns:
             ctx.last_hit = max(ctx.last_hit, ctx.hp_seen[-1] - hp)
         ctx.hp_seen.append(hp)
-        if hp <= self.cfg.catch.hp_threshold or ctx.weaken_turns >= 6 or state.enemy_status == "slp":
+        if self._can_go_lower(state, ctx, hp):
+            for m in moves:
+                if m.move and m.move.name in FALSE_SWIPE_MOVES and self._eff_ok(m, state):
+                    ctx.spared, ctx.spare_hp = ctx.spared + 1, hp
+                    return Action("attack", index=m.index, reason=f"False Swipe: deixa com 1 de HP ({hp:.0%})")
+            if swap := self._bring_false_swipe(state, ctx):
+                return swap
+        if ctx.spared or hp <= self.cfg.catch.hp_threshold or ctx.weaken_turns >= 6 or state.enemy_status == "slp":
             return None                              # dormindo, cada turno conta: vai direto para a bola
-        for m in moves:
-            if m.move and m.move.name in FALSE_SWIPE_MOVES and self._eff_ok(m, state):
-                ctx.weaken_turns += 1
-                return Action("attack", index=m.index, reason="false swipe")
         if shiny:
             if not ctx.no_attack_said:
                 ctx.no_attack_said = True
@@ -269,6 +275,28 @@ class RuleBrain:
         d, m = max(safe, key=lambda t: t[0])
         return Action("attack", index=m.index, reason=f"enfraquecer sem derrubar ({hp:.0%}, tira ~{d:.0%})")
 
+    def _can_go_lower(self, state: BattleState, ctx: BattleContext, hp: float) -> bool:
+        """Ainda há o que o False Swipe tirar? Não, com 1 de HP: pela conta do HP dele, ou porque dois seguidos não
+        mexeram na barra (o primeiro pode ter falhado)."""
+        if ctx.spare_hp is not None:
+            ctx.spare_stuck = ctx.spare_stuck + 1 if ctx.spare_hp - hp < 0.01 else 0
+            ctx.spare_hp = None
+        base = self.data.pokemon.get(state.enemy or "", {}).get("hp")
+        most = estimate_max_hp(state.enemy, state.enemy_level, base) if state.enemy_level and base else 0
+        return hp > max(0.03, 1.5 / most if most else 0.0) and ctx.spare_stuck < 2 and ctx.spared < SPARES
+
+    def _bring_false_swipe(self, state: BattleState, ctx: BattleContext) -> Action | None:
+        """Outro da equipe tem False Swipe: entra, bate, e quem saiu pode voltar uma vez para adormecer (RN-157)."""
+        types = self.data.types_of(state.enemy)
+        for i, names in ctx.helpers.items():
+            spare = [self.data.find_move(n) for n in names if n in FALSE_SWIPE_MOVES]
+            if (spare and i != ctx.active_slot and i not in ctx.left and i < len(ctx.team)
+                    and (ctx.team[i] or 0.0) >= max(0.2, self.cfg.battle.switch_hp)
+                    and self.data.effectiveness(spare[0].type, types) > 0):
+                ctx.may_return.add(ctx.active_slot)
+                return Action("switch", index=i, reason=f"captura: entra o {i + 1}º da equipe, que tem False Swipe")
+        return None
+
     def _status(self, state: BattleState, ctx: BattleContext, moves: list[MoveSlot], shiny: bool) -> Action | None:
         """2) Sono é o que mais ajuda; depois, paralisia. Se outro da equipe tem um melhor, ele entra."""
         if not (self.cfg.catch.use_status or shiny) or state.enemy_status or ctx.status_tries >= 5:
@@ -277,7 +305,7 @@ class RuleBrain:
         mine = [(self.data.status_value(m.move.name, types), m) for m in moves if m.move and not m.move.is_damaging]
         value, best = max(mine, key=lambda t: t[0], default=(0.0, None))
         others = [(max(self.data.status_value(n, types) for n in names), -i) for i, names in ctx.helpers.items()
-                  if names and i != ctx.active_slot and i not in ctx.left
+                  if names and i != ctx.active_slot and (i not in ctx.left or i in ctx.may_return)
                   and i < len(ctx.team) and (ctx.team[i] or 0.0) >= max(0.2, self.cfg.battle.switch_hp)]
         theirs, slot = max(others, default=(0.0, 0))
         if theirs >= value + 60:                     # sono em vez de paralisia (ou de nada): vale o turno da troca

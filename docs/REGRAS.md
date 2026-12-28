@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-157**.
+  só fica o que vale hoje. O próximo código livre é o **RN-159**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -37,6 +37,15 @@ precisão, tipo (e o bônus de ser do mesmo tipo), o atributo que ele usa **naqu
 que enfrenta. Os atributos são os da ficha dele (RN-134), já com nível, natureza, IV e EV; sem a ficha, a média da
 espécie. Vale o melhor golpe do conjunto contra cada espécie, e só troca com pelo menos 3% de ganho.
 `skip` nunca aprende; `pause` pausa para a jogadora decidir.
+
+### RN-157 — False Swipe nunca sai (P)
+Quebra a RN-012: é golpe, mas conta como status. Quando aparece, é sempre aprendido, e nenhum golpe o tira depois. O status
+que ajuda na captura fica: o conjunto é False Swipe, sono (ou paralisia) e dois ataques; sem status útil, três ataques.
+Entra mesmo que a leitura dos golpes atuais venha incompleta, saindo o pior dos que foram lidos. `skip` e `pause` valem
+também para ele. Fora da captura não é usado, porque nunca derruba: quem só tem False Swipe com PP está sem PP (RN-011).
+Em toda captura, rara ou não, a ordem é: False Swipe até sobrar 1 de HP (passa do `catch.hp_threshold`), sono ou
+paralisia, bola. Se quem tem False Swipe é outro da equipe, ele entra (RN-134), e quem saiu pode voltar uma vez para dar o
+status. Para quando a barra mostra 1 de HP, quando dois seguidos não mexem nela, ou depois de 8.
 
 ### RN-013 — Batalha contra treinador ou jogador (D)
 Convite de batalha de outro jogador é recusado (RN-130). Batalha que não é selvagem, como a de um treinador no caminho,
@@ -84,7 +93,7 @@ Vale para qualquer alvo: raro, ainda não capturado ou da lista. A cada turno, n
    níveis, atributos, tipos, STAB e o acerto crítico (`brain/damage.py`). Se qualquer golpe pode derrubar, depois de 6
    golpes assim, ou se não deu para ler os níveis (duas leituras iguais, terminadas no número; o nível de um da equipe
    nunca cai), não ataca. **Em raros, nenhum golpe que tira HP**, por mais segura que a conta pareça: só status e bola.
-   False Swipe serve sempre.
+   False Swipe serve sempre e vem antes dos outros (RN-157).
 2. **Status** (`catch.use_status`; em raros, sempre): sono, ou paralisia. Se outro da equipe tem um melhor, ele entra
    (RN-134). Até 5 tentativas.
 3. **Bola**. Com o alvo dormindo vai direto para ela. No máximo `catch.max_balls` por batalha.
@@ -398,7 +407,7 @@ resto fica, e o aviso diz qual foi. Um número pela metade num campo do HUD não
 ### RN-144 — O hPRO só mexe no jogo, e nada sai do PC (P)
 A janela do jogo é reconhecida pelo título **e pelo programa** escolhido em Ajustes: pasta ou página com o mesmo nome nunca
 é clicada nem fechada. As telas vão só para o Ollama do endereço configurado (o do próprio PC), direto, sem o proxy do
-Windows. Se ela ligar o aviso no celular, sai também o texto do aviso, e só ele (RN-145). Configuração, mapas, registro e telas ficam fora do GitHub. O hPRO não pede nem guarda senha, e só olha o
+Windows. Se ela ligar o Telegram, sai também o texto dos avisos (RN-145) e das respostas ao que ela pede (RN-158), e só texto. Configuração, mapas, registro e telas ficam fora do GitHub. O hPRO não pede nem guarda senha, e só olha o
 que ela aperta gravando um trajeto, com o jogo na frente e só as teclas do jogo (a de parar vale sempre).
 
 ### RN-145 — Aviso no celular, pelo Telegram (D)
@@ -409,10 +418,19 @@ e de caça parada, seja uma pausa que precisa dela, o limite atingido ou erros s
 avisa. A chave fica em `calib/telegram.dat`, cifrada pelo Windows, fora do `config.yaml`, do registro e do GitHub. Mandar
 não segura a caça; sem internet, tenta 3 vezes e desiste.
 
+### RN-158 — Comandos pelo celular (D)
+Com o Telegram ligado, o hPRO obedece ao que ela escreve ou toca na conversa com o robô (`notify.commands`, ligado): status,
+raros, capturas, últimas linhas, alvos; pausar, continuar (começa, se estava parado, e abre o jogo se ele fechou), parar,
+curar, reabrir o jogo, marcar e desmarcar alvo, atualizar. Vale só mensagem dela, na conversa particular com que o hPRO foi
+ligado; qualquer outra é jogada fora sem resposta. Cada ordem vale uma vez, e a que chegou com o hPRO fechado ou sem
+internet não é cumprida: ele diz isso e pede de novo. Pausa pedida por ela não volta sozinha. Nada abre janela de aviso no
+PC. As ordens ficam no registro. Uma vez por versão, o robô se apresenta com os botões. O hPRO precisa estar aberto no PC.
+
 ### RN-146 — Rendimento da sessão (D)
 O Painel mostra batalhas por hora, Exp. (total, por hora e de cada Pokémon) e dinheiro, somando o que o jogo anuncia nas
 mensagens; o que não deu para ler fica de fora. Tempo em pausa não conta. Ao parar, o resumo vai para o registro e, com
 pelo menos 10 minutos, uma linha para `frames/sessoes.csv` (as 500 mais recentes): é de onde sai a média de cada zona.
+Cada raro, com o fim que teve, e cada captura vão para `frames/achados.csv`, também com 500 linhas.
 
 ## HUD
 
