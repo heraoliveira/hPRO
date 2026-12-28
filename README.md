@@ -85,7 +85,7 @@ caçar. Usa o Git instalado no Windows, com o acesso ao GitHub que ele já tem.
 ### Reabrir o jogo
 
 Aberto por horas, o jogo fica lento. Em **Ajustes → Reabrir o jogo**, o bot fecha e abre o jogo sozinho num momento
-sorteado entre 30 min e 1h30, entra no servidor escolhido e volta a caçar. Deixe “Remember Password” marcado na entrada do
+sorteado entre 30 min e 1h30: deixa fechado de 1 a 5 minutos, abre, entra no servidor escolhido e volta a caçar. Deixe “Remember Password” marcado na entrada do
 jogo.
 
 Se o jogo fechar sozinho ou congelar durante a caça, o bot fecha o que sobrou, abre de novo, entra e continua, com ou sem essa opção. Se não conseguir,

@@ -34,6 +34,8 @@ class ReopenCfg:
     server: str = "gold"              # gold | silver: o botão da tela de entrada
     min_minutes: ClassVar[int] = 30   # cada vez num momento sorteado entre os dois
     max_minutes: ClassVar[int] = 90
+    min_closed: ClassVar[int] = 1     # e fica fechado um tempo sorteado entre estes dois (minutos)
+    max_closed: ClassVar[int] = 5
 
 
 @dataclass

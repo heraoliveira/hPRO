@@ -270,7 +270,7 @@ def test_rn128_random_moment_between_one_and_two_hours(bot, monkeypatch):
 
 def test_rn128_never_in_the_middle_of_a_battle(bot, monkeypatch):
     done = []
-    monkeypatch.setattr(bot, "reopen_game", lambda *_a: done.append(1))
+    monkeypatch.setattr(bot, "reopen_game", lambda *_a, **k: done.append(k["closed_s"]))
     monkeypatch.setattr(bot, "_reopen_due", lambda: True)
     monkeypatch.setattr(bot.rares, "check", lambda: None)
     monkeypatch.setattr(bot.battle.reader.finder, "find", lambda _i: None)
@@ -278,8 +278,9 @@ def test_rn128_never_in_the_middle_of_a_battle(bot, monkeypatch):
     bot._tick()
     assert not done
     bot.battle.active = False
-    bot._tick()
-    assert done
+    for _ in range(60):
+        bot._tick()
+    assert all(60 <= s <= 300 for s in done) and max(done) - min(done) > 60      # de 1 a 5 min, sorteado de novo
 
 
 class Client(FakeWin):
@@ -340,6 +341,76 @@ def test_rn128_closes_opens_enters_and_gives_her_window_back(client):
     assert w.inputs == [("click", 1030, 759)] and w.returned == [7]
 
 
+def test_rn128_stays_closed_then_opens_enters_and_goes_on(client):
+    w, r = client()
+    launch, at, said = r.launch, [], []
+
+    def opened():
+        at.append(r.clock())
+        launch()
+    r.launch = opened
+    w.front_window = lambda: 7 if r.clock() < 100 else 9     # ela trocou de janela enquanto o jogo estava fechado
+    assert r.run(False, 200.0, lambda: said.append(r.clock())) == ""
+    assert 200 <= at[0] < 202 and said == at and w.inputs == [("click", 1030, 759)] and w.img == "mapa"
+    assert w.returned == [9]
+
+
+def test_rn128_while_closed_she_can_open_it_or_stop(client):
+    w, r = client()
+    r.launch = lambda: pytest.fail("abriu uma segunda cópia")
+    sleep = r.sleep
+
+    def she_opens(s):
+        sleep(s)
+        if r.clock() > 90 and not w.open:
+            w.open, w.img = True, LOGIN
+    r.sleep = she_opens
+    assert r.run(False, 280.0) == "" and r.clock() < 110 and w.inputs == [("click", 1030, 759)]
+
+    w, r = client()
+    r.launch = lambda: pytest.fail("abriu depois de parar")
+    t0 = r.clock()
+    r.stopped = lambda: r.clock() > t0 + 30
+    assert r.run(False, 280.0) == "parado" and r.clock() < t0 + 32
+
+
+def test_rn128_the_whole_cycle_goes_back_to_hunting(client, bot, monkeypatch):
+    """Fecha, fica fechado, abre, entra e a caça segue; a próxima reabertura é sorteada de novo."""
+    w, r = client()
+    states, ticks = [], []
+    launch = r.launch
+
+    def opened():
+        states.append(bot.stats.state)
+        launch()
+    r.launch = opened
+    sleep = r.sleep
+
+    def resting(s):
+        states.append(bot.stats.state)
+        sleep(s)
+    r.sleep = resting
+    bot.win = bot.walker.win = w
+    bot.cfg.reopen.enabled = True
+    monkeypatch.setattr("hpro.bot.Reopener", lambda *_a: r)
+    monkeypatch.setattr(bot, "wait", lambda _s: None)
+    monkeypatch.setattr(bot, "_load_zone", lambda: True)
+    monkeypatch.setattr(bot.rares, "check", lambda: None)
+    monkeypatch.setattr(bot.battle.reader.finder, "find", lambda _i: None)
+    monkeypatch.setattr(bot, "_reopen_due", lambda: not ticks and not states)
+
+    def walk():
+        ticks.append(bot.out)
+        if len(ticks) == 3:
+            bot.stop("fim")
+    monkeypatch.setattr(bot, "_walk", walk)
+    bot._run()
+    assert ticks == [False] * 3 and r.clock() >= 60 and not bot._pause.is_set() and not bot.alert
+    assert states[0] == "jogo fechado" and states[-1] == "reabrindo o jogo"
+    assert any("fica fechado" in m and "abro de novo às" in m for m in bot.lines)
+    assert any("voltando a caçar" in m for m in bot.lines)
+
+
 def test_rn128_forgotten_login_asks_for_her_and_never_types(client):
     w, r = client(accepts=False)
     assert "entre você" in r.run()
@@ -381,7 +452,7 @@ def crashed(bot, monkeypatch):
         def __init__(self, *_a):
             pass
 
-        def run(self, keep=False):
+        def run(self, keep=False, _closed_s=0.0, _opening=None):
             bot.runs.append((now[0], keep))
             why = bot.results.pop(0) if bot.results else ""
             bot.win.alive = not why

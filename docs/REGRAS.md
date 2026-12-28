@@ -250,7 +250,9 @@ está aberto. Tecla que não faz efeito vira um clique; depois de três seguidas
 
 ### RN-128 — Reabrir o jogo de tempos em tempos (D)
 Opcional (`reopen.enabled`, desligado por padrão). Num momento sorteado entre 30 min e 1h30, sorteado de novo a cada vez,
-o bot fecha o jogo, espera de 6 a 15 segundos, abre, clica no servidor escolhido e volta a caçar. Nunca em batalha
+o bot fecha o jogo, deixa fechado de 1 a 5 minutos (também sorteado; o registro diz a hora em que abre), abre, clica no
+servidor escolhido e volta a caçar. O tempo fechado não conta no rendimento por hora. Se ela abrir o jogo antes, continua
+dele; se pausar, abre assim que ela retomar. Nunca em batalha
 nem pausado, nem no meio de um trajeto. Usa só o login que o próprio jogo lembra, com até 4 tentativas.
 Se não chegar ao mapa, continua tentando (RN-153). O jogo pode abrir tomando a frente: a janela que ela usava volta na hora.
 

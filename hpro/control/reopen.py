@@ -48,10 +48,11 @@ class Reopener:
         self.win, self.exe, self.server, self.trace = win, exe, server, trace
         self.stopped, self.clock, self.sleep = stopped, clock, sleep
 
-    def run(self, keep: bool = False) -> str:
+    def run(self, keep: bool = False, closed_s: float = 0.0, opening=lambda: None) -> str:
         """"" = jogo reaberto e no mapa; senão, por que não deu ("parado" = mandaram parar).
 
-        `keep`: se o jogo já está aberto (ela abriu, ou a reabertura parou no meio), continua dele em vez de fechar."""
+        `keep`: se o jogo já está aberto (ela abriu, ou a reabertura parou no meio), continua dele em vez de fechar.
+        `closed_s`: quanto tempo o jogo fica fechado (0 = só o bastante para ele sair). `opening`: avisa que acabou."""
         if not Path(self.exe).is_file():
             return f"{MISSING} em {self.exe}"
         before = self.win.front_window()
@@ -62,9 +63,13 @@ class Reopener:
             return "o jogo não fechou"
         if not is_open and self._launching():     # abriu na tentativa anterior e nunca mostrou a janela
             self.win.process.kill()
-        self._pause(random.uniform(6, 15))
+        self._pause(closed_s or random.uniform(6, 15), bool(closed_s))
         if self.stopped():
             return "parado"
+        opening()
+        before = self.win.front_window()          # a que ela usa agora, e não a de minutos atrás
+        if closed_s and self.win.find():          # ela mesma abriu na espera: uma segunda cópia, nunca
+            return self._enter(before, joined=True)
         try:
             self.launch()
         except OSError as e:
@@ -129,9 +134,15 @@ class Reopener:
         except Elsewhere:                        # ela está mexendo no mouse: tenta na próxima olhada
             self.trace("mouse em uso: o clique fica para depois")
 
-    def _pause(self, seconds: float) -> None:
+    def _pause(self, seconds: float, unless_open: bool = False) -> None:
+        """`unless_open`: acaba antes se o jogo aparecer."""
         t_end = self.clock() + seconds
+        look = self.clock() + 5                   # logo depois de fechar, a janela antiga ainda pode estar saindo
         while self.clock() < t_end and not self.stopped():
+            if unless_open and self.clock() >= look:
+                if self.win.find():
+                    return
+                look = self.clock() + 1
             self.sleep(0.2)
 
 

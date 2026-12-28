@@ -37,7 +37,7 @@ from .vision.hud import party_hp
 
 KEEP_FRAMES = 60                  # telas de diagnóstico guardadas por tipo (as de shiny ficam todas)
 # estados em que há uma janela do jogo aberta por ele: não é hora de fechar o programa
-IN_THE_MIDDLE = ("curando a equipe", "conhecendo a equipe", "respondendo ao jogo", "reabrindo o jogo",
+IN_THE_MIDDLE = ("curando a equipe", "conhecendo a equipe", "respondendo ao jogo", "reabrindo o jogo", "jogo fechado",
                  "esperando para reabrir")
 BLIND_S = 5                       # sem a imagem do jogo por isso tudo: avisa
 AGAIN_MIN = (1, 2, 5, 15, 30)     # não conseguiu reabrir o jogo: espera isso, cada vez mais, e tenta de novo
@@ -496,7 +496,10 @@ class Bot:
                 self.battle.end()
             if not self.battle.active:
                 if self._reopen_due():
-                    self.reopen_game("fechando e abrindo o jogo para ele não ficar lento")
+                    t0, r = time.time(), self.cfg.reopen
+                    self.reopen_game("fechando o jogo para ele não ficar lento",
+                                     closed_s=60 * random.uniform(r.min_closed, r.max_closed))
+                    self.stats.waited += time.time() - t0            # fechado, não conta no rendimento por hora
                 else:
                     self._walk()
             else:
@@ -619,21 +622,29 @@ class Bot:
         self.battle.forget_timers()
         self.battle.progress_at = time.time()
 
-    def reopen_game(self, why_now: str, keep: bool = False) -> None:
+    def reopen_game(self, why_now: str, keep: bool = False, closed_s: float = 0.0) -> None:
         """Fecha o jogo, espera, abre, entra e volta a caçar (RN-128). Com `keep`, continua do que já estiver aberto."""
+        if closed_s:
+            back = time.strftime("%H:%M:%S", time.localtime(time.time() + closed_s))
+            mins = f"{closed_s / 60:.1f}".replace(".", ",")
+            why_now += f": fica fechado {mins} min e abro de novo às {back}"
         self.log(f"🔄 {why_now}")
         if not self._out and time.time() - self._back_at > STEADY_S:
             self._fails = 0
         self._out = True                           # até chegar ao mapa
-        self.stats.state = "reabrindo o jogo"
+        self.stats.state = "jogo fechado" if closed_s else "reabrindo o jogo"
         self.walker.reset()
         self._reopen_at = 0.0
+
+        def opening() -> None:
+            self.stats.state = "reabrindo o jogo"
 
         def stopped() -> bool:
             if not self._stop.is_set() and key_pressed(self.cfg.hotkey_stop):
                 self.stop("tecla de atalho")
             return self._stop.is_set() or self._pause.is_set()
-        why = Reopener(self.win, self.cfg.window.exe_path, self.cfg.reopen.server, self.trace, stopped).run(keep)
+        why = Reopener(self.win, self.cfg.window.exe_path, self.cfg.reopen.server, self.trace, stopped).run(
+            keep, closed_s, opening)
         if why == "parado":
             self._fails = 0
             self.log("reabertura interrompida: ao retomar, continuo de onde o jogo estiver")

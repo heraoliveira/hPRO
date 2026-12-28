@@ -213,9 +213,9 @@ class OptionPages:
         self._row(c, "Tecla para parar", "hotkey_stop", ChoiceField(c, {f"F{i}": f"F{i}" for i in range(1, 13)}, 8))
         self._buttons(c, ("🔍  Testar leitura da tela", self.app.test_read))
 
-        c = self._card(p, "Reabrir o jogo", "Depois de horas aberto o jogo fica lento. O bot fecha, espera uns "
-                                            "segundos, abre, entra e volta a caçar, cada vez num momento sorteado "
-                                            "entre 30 min e 1h30, nunca no meio de uma batalha. Se o jogo fechar "
+        c = self._card(p, "Reabrir o jogo", "Depois de horas aberto o jogo fica lento. Num momento sorteado entre "
+                                            "30 min e 1h30, nunca no meio de uma batalha, o bot fecha o jogo, deixa "
+                                            "fechado de 1 a 5 min, abre, entra e volta a caçar. Se o jogo fechar "
                                             "sozinho ou congelar, o bot abre de novo na hora, com ou sem esta opção.")
         self._check(c, "Fechar e abrir o jogo de tempos em tempos", "reopen.enabled",
                     "deixe “Remember Password” marcado na entrada do jogo")
