@@ -70,7 +70,9 @@ class BattleContext:
     own_level: int | None = None
     # shiny e formas raras (RN-024)
     shiny_votes: list = field(default_factory=list)   # “S” dourado em cada leitura com a tela pronta
-    form: str = ""            # forma especial lida no título ou no chat
+    form: str = ""            # forma especial, já confirmada (título, chat, janela do jogo ou desenho)
+    form_heard: str = ""      # lida no título, ainda por confirmar
+    form_denied: list = field(default_factory=list)   # lidas no título e desmentidas
     notice_checked: bool = False      # já olhou se o jogo abriu a janela de encontro raro
     started: float = 0.0
     likeness: float | None = None     # quanto o desenho se parece com o normal da espécie; None = não deu para comparar

@@ -167,10 +167,16 @@ def message_box_visible(img: np.ndarray) -> bool:
 _PP = re.compile(r"(\d{1,2})\s*/\s*(\d{1,2})")
 
 
+VERSUS = re.compile(r"\s*v\s*s?\s*\.", re.IGNORECASE)
+
+
 def parse_title(title: str) -> tuple[str, bool]:
     """'Jogador VS. Wild Rattata' -> ('Rattata', True). Tolera OCR ruim ('V.  ild Rattata')."""
     t = title.strip()
-    m = re.search(r"\bv\s*s?\s*\.", t, re.IGNORECASE) or re.search(r"\bvs\b", t, re.IGNORECASE)
+    # o nome dela sai muitas vezes colado: “HeraoliveiraVS. Wild”; sem o “VS.”, o “Wild” é que separa os dois lados
+    m = VERSUS.search(t) or re.search(r"\bvs\b", t, re.IGNORECASE)
+    if m is None and (glued := re.search(r"wild\s*(?=\S)", t, re.IGNORECASE)):
+        return t[glued.end():].strip(" .:"), True
     right = t[m.end():] if m else t
     right = right.strip(" .:")
     w = re.match(r"(?:w?\s*[il1|]\s*[il1|]?\s*d)\s+(.+)$", right, re.IGNORECASE)
@@ -362,6 +368,18 @@ class BattleReader:
         reds = [red_fraction(crop(img, self._btn_rect(a, k))) for k in ("fight", "items", "run")]
         return sum(r > 0.12 for r in reds) >= 2
 
+    def confirms_form(self, img: np.ndarray, form: str) -> bool:
+        """O título diz esta forma também lido em outros tamanhos? Um tropeço do OCR não se repete neles."""
+        a = self.finder.find(img)
+        if a is None:
+            return True                              # não deu para conferir: na dúvida, é raro
+        agree = 0
+        for size in (1.25, 1.5, 3.0):
+            raw, wild = parse_title(title := read_line(crop(img, a.rect(L.TITLE)), upscale=fit(a, size)))
+            said = split_form(raw, self.data.find_pokemon)[1] if wild or raw != title.strip(" .:") else ""
+            agree += difflib.SequenceMatcher(None, said.lower(), form.lower()).ratio() >= 0.8
+        return agree >= 2
+
     def read(self, img: np.ndarray, want_moves: bool = True, anchor: Anchor | None = None) -> BattleState:
         """`anchor`: posição da janela, se já foi achada nesta mesma imagem."""
         a = anchor or self.finder.find(img)
@@ -372,7 +390,10 @@ class BattleReader:
         # título -> nome do adversário
         st.title = read_line(crop(img, a.rect(L.TITLE)), upscale=fit(a, 2.0))
         st.enemy_raw, has_wild = parse_title(st.title)
-        st.enemy_raw, st.form = split_form(st.enemy_raw, self.data.find_pokemon)
+        name, form = split_form(st.enemy_raw, self.data.find_pokemon)
+        # sem achar onde acaba o nome dela, o que vem antes da espécie pode ser ele, e não uma forma
+        whole = not has_wild and st.enemy_raw == st.title.strip(" .:")
+        st.enemy_raw, st.form = name, "" if whole else form
         st.enemy = self.data.find_pokemon(st.enemy_raw) if st.enemy_raw else None
         if not st.enemy and st.enemy_raw and " " in st.enemy_raw:
             st.enemy = self.data.find_pokemon(st.enemy_raw.split()[-1])
@@ -389,7 +410,7 @@ class BattleReader:
         st.enemy_level = None if busy else self._level("enemy", img, a, L.ENEMY_LABEL)
         st.enemy_hp = hp_ratio(crop(img, a.rect(L.ENEMY_HP)))
         st.enemy_status = status_badge(crop(img, a.rect(L.ENEMY_STATUS)))
-        st.shiny = gold_mark(crop(img, a.rect(L.SHINY_MARK))) or st.form.lower() == "shiny"
+        st.shiny = gold_mark(crop(img, a.rect(L.SHINY_MARK)))
         st.caught = caught_mark(crop(img, a.rect(L.CAUGHT_MARK)))
         st.own_hp = hp_ratio(crop(img, a.rect(L.OWN_HP)), mine=True)
         if not busy:

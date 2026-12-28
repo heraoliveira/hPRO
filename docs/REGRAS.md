@@ -114,9 +114,10 @@ Shiny é sempre capturado (`shiny.always_catch`, ignora fugas) com as bolas do s
 desenho dele diferente do normal da espécie (o bot aprende o normal na primeira vez que a vê e exige duas olhadas
 iguais; só compara desenhos do mesmo sexo e com a janela da batalha no mesmo tamanho: sem um assim, aprende e não conclui
 nada; um desenho que aparece mais de 1 vez a cada 8 é outro normal), o “S” dourado à esquerda do nome (pelo menos duas
-leituras com a batalha pronta), a palavra “Shiny” no título e o anúncio no chat (“Fulana encountered a
+leituras com a batalha pronta), a palavra “Shiny” no título (depois do “VS.” ou do “Wild”, e igual em outros
+tamanhos de leitura: o nome da jogadora mal lido não é forma especial) e o anúncio no chat (“Fulana encountered a
 Shiny Zubat”, com o nome dela; ou “A player encountered…” com a mesma espécie, no segundo em que a batalha abriu; na
-primeira leitura da sessão, só se a espécie bater). Qualquer sinal vale: na dúvida é shiny. A pokébola de “já capturado” é da espécie, não da forma: não muda nada aqui.
+primeira leitura da sessão, só se a espécie bater). Qualquer sinal confirmado vale; o que não deu para conferir também. A pokébola de “já capturado” é da espécie, não da forma: não muda nada aqui.
 Forma de evento (“Christmas Dunsparce”, ou desenho diferente) vale como shiny se `shiny.forms`. Com `shiny.pause_instead`, pausa
 para a jogadora capturar. A tela de todo encontro raro fica guardada em `frames/`.
 

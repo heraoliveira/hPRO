@@ -161,6 +161,36 @@ def test_rn024_a_misread_wild_is_not_a_special_form():
     assert split_form("Christmas Ledyba", find) == ("Ledyba", "Christmas")
 
 
+def _titled(monkeypatch, bot, text, **sizes):
+    """O título lido vira este texto; `sizes`: outro texto num dos tamanhos em que ele é conferido."""
+    monkeypatch.setattr("hpro.vision.battle.fit", lambda _a, size: size)
+    other = {1.5: sizes.get("small", text), 3.0: sizes.get("big", text)}
+    monkeypatch.setattr("hpro.vision.battle.read_line", lambda _i, upscale=2.0, **_k: other.get(upscale, text))
+
+
+def test_rn024_her_name_is_not_a_special_form(bot, monkeypatch):
+    """28/12, 10:59: “Heraoliveirawild Mankey” numa leitura só, e um Mankey comum gastou bola."""
+    bot.battle.looks.learn("metapod", "♀", look("raro_metapod_normal"))
+    img = screen("raro_metapod_normal")
+    for bad in ("Heraoliveirawild Metapod", "Heraoliveira Metapod", "Heraoliveiraild Metapod"):
+        _titled(monkeypatch, bot, bad)
+        assert bot.battle.reader.read(img, want_moves=False).form == ""
+    bot.battle.ctx.form_heard = "Heraoliveirawild"                 # mesmo que uma leitura escape, ela não se confirma
+    _titled(monkeypatch, bot, "Heraoliveira VS. Wild Metapod")
+    st, act = turn(bot, img)
+    assert not st.form and act.item != "shiny" and bot.battle.ctx.form_denied == ["Heraoliveirawild"]
+
+
+def test_rn024_real_form_in_the_title_is_confirmed_however_it_is_read(bot, monkeypatch):
+    img = screen("raro_metapod_normal")
+    for good in ("Heraoliveira VS. Wild Christmas Metapod", "HeraoliveiraVS.  wild Christmas Metapod",
+                 "HeraoliveiraV.  ild Christmas Metapod", "Heraoliveira VS. Christmas Metapod"):
+        bot.battle.ctx = BattleContext(started=1.0)
+        _titled(monkeypatch, bot, good, small="Heraoliveira VS. Wild Chrlstmas Metapod", big="borrão")
+        st, act = turn(bot, img)
+        assert st.form == "Christmas" and act.item == "shiny", good
+
+
 def test_rn024_another_window_size_proves_nothing():
     """27/12: dois Rattatas comuns viraram “raros” e gastaram bolas: a referência era de uma janela menor."""
     book = LookBook(FIX / "aparencias_rattata.json")

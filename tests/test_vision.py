@@ -97,6 +97,10 @@ def test_learn_move_confirm(fx):
     ("Heraoliveira  V.  ild Rattata", "Rattata", True),   # lido assim no jogo real
     ("Heraoliveira VS.WildFurret", "Furret", True),
     ("Heraoliveira VS. Youngster Bill", "Youngster Bill", False),
+    ("HeraoliveiraVS.  wild Rattata", "Rattata", True),   # nome colado: quase metade das leituras de 27 e 28/12
+    ("Heraoliveira V.wild Mankey", "Mankey", True),
+    ("Heraoliveirawild Mankey", "Mankey", True),          # sem o “VS.”
+    ("HeraoliveiraVSWild Christmas Natu", "Christmas Natu", True),
 ])
 def test_parse_title(title, enemy, wild):
     from hpro.vision.battle import parse_title

@@ -13,6 +13,7 @@ from ..brain import Action, BattleContext, RuleBrain
 from ..brain.rules import REFUSED
 from ..vision import layout as L
 from ..vision.battle import (
+    VERSUS,
     BattleReader,
     BattleState,
     crop,
@@ -191,8 +192,8 @@ class Battle(Part):
             wild = {"wild": "selvagem", "other": "TREINADOR"}.get(st.encounter, "encontro")
             self.trace(f"⚔ {wild}: {st.enemy}{lv}")
         self.ctx.level = self.ctx.level or st.enemy_level
-        if not self.bot.rares.reader.player_name and " vs" in st.title.lower():
-            name = re.split(r"\s+v\s*s?\s*\.", st.title, maxsplit=1, flags=re.I)[0].strip()
+        if not self.bot.rares.reader.player_name and VERSUS.search(st.title):
+            name = VERSUS.split(st.title, maxsplit=1)[0].strip()
             if 3 <= len(name) <= 20 and " " not in name:
                 self.bot.rares.reader.player_name = name
         if st.encounter == "wild":
@@ -501,7 +502,7 @@ class Battle(Part):
         img, c = self.grab(), self.ctx
         if img is None or c.record is not None:
             return
-        signs = [s for s, there in (("“S” dourado", any(c.shiny_votes)), (c.form or st.form, c.form or st.form),
+        signs = [s for s, there in (("“S” dourado", sum(c.shiny_votes) >= 2), (c.form or st.form, c.form or st.form),
                                     (f"chat: {c.announced}", c.announced)) if there]
         view = crop(img, st.anchor.rect(VIEW))
         if view.size:
@@ -540,7 +541,21 @@ class Battle(Part):
         """O “S” dourado só conta com a batalha pronta: na abertura há brilhos na tela."""
         if st.buttons_ready:
             self.ctx.shiny_votes.append(bool(st.shiny))
-        self.ctx.form = self.ctx.form or st.form
+        self.ctx.form_heard = self.ctx.form_heard or st.form
+
+    def _title_form(self, st: BattleState) -> str:
+        """A forma especial lida no título, se ela se confirma. Uma leitura só pode ser engano: em 28/12 o nome da
+        jogadora virou forma, e um Mankey comum gastou bola (RN-024)."""
+        ctx = self.ctx
+        heard, ctx.form_heard = st.form or ctx.form_heard, ""
+        if not heard or heard in ctx.form_denied:
+            return ""
+        img = self.grab()
+        if img is None or self.reader.confirms_form(img, heard):
+            return heard
+        ctx.form_denied.append(heard)
+        self.trace(f"título: “{heard}” foi engano de leitura, não é forma especial")
+        return ""
 
     def _settle_rare(self, st: BattleState) -> None:
         """Antes do 1º golpe: junta “S” dourado, título e chat. Nada ataca antes disto (RN-024)."""
@@ -555,11 +570,22 @@ class Battle(Part):
                 again = self._reread(want_moves=False)
                 if again is not None:
                     votes.append(bool(again.shiny))
-                    ctx.form = ctx.form or again.form
+                    ctx.form_heard = ctx.form_heard or again.form
+            looked = len(votes)
+            for _ in range(3):                       # um “S” visto uma vez só: olha de novo antes de acreditar
+                if sum(votes) != 1:
+                    break
+                time.sleep(0.2)
+                again = self._reread(want_moves=False)
+                if again is not None:
+                    votes.append(bool(again.shiny))
+            if sum(votes) == 1 and len(votes) == looked:      # não deu para olhar: na dúvida, é shiny
+                votes.append(True)
+            ctx.form = ctx.form or self._title_form(st)
             self.bot.rares.finish_reading(1.5)
             self.bot.rares.check()
             ctx.form = ctx.form or self.bot.rares.unnamed_rare(st.enemy, ctx.started)
-            known = any(votes) or ctx.form or st.form or ctx.announced      # raro já confirmado não ensina o normal
+            known = sum(votes) >= 2 or ctx.form or ctx.announced      # raro já confirmado não ensina o normal
             if not known and self._odd_look(st):
                 ctx.form = "Raro"
                 self.log(f"✨ este {st.enemy.replace('-', ' ').title()} tem um desenho diferente do normal")
@@ -569,8 +595,9 @@ class Battle(Part):
         if form and (said == st.enemy or not ctx.announced_old):
             ctx.form = ctx.form or form
             st.enemy = st.enemy or said
-        st.form = st.form or ctx.form
-        st.shiny = any(votes) or st.form.lower() == "shiny"      # na dúvida é shiny: o pior caso é gastar bolas
+        ctx.form = ctx.form or self._title_form(st)
+        st.form = ctx.form
+        st.shiny = sum(votes) >= 2 or st.form.lower() == "shiny"
         if ctx.turns == 0:
             self._record(st)
 

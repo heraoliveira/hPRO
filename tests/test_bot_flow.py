@@ -220,12 +220,15 @@ def test_rn073_ollama_down_or_slow_to_open_does_not_hold_the_bot(tmp_path, fx):
 
 # ---------------------------------------------------------------- shiny
 @pytest.mark.parametrize(("marks", "title", "chat", "rare"), [
-    ([False, False], "", "", False), ([False, True], "", "", True), ([True, True], "", "", True),
+    ([False, False], "", "", False), ([False, True], "", "", False), ([True, True], "", "", True),
     ([False, False], "Christmas", "", True), ([False, False], "", "Christmas Furret", True),
     ([False, False], "", "Shiny Furret", True), ([False, False], "", "Shiny Zubat", True)])
 def test_rn024_nothing_attacks_before_every_shiny_sign_is_checked(tmp_path, fx, marks, title, chat, rare):
+    """[False, True]: um “S” visto uma vez só, que não está mais lá quando ele olha de novo."""
     bot, logs, _ = make_bot(tmp_path, enabled=False)
     st = battle_state(fx)[1]
+    bot.win.img = fx("battle_furret_idle")
+    bot.battle.reader.confirms_form = lambda _img, form: form == title
     bot.battle.start()
     st.buttons_ready, st.shiny, st.form = True, marks[0], title
     bot.battle._rare_vote(st)
