@@ -175,6 +175,19 @@ def program_of(hwnd: int) -> str:
     return PureWindowsPath(path.value).stem.lower() if ok else ""
 
 
+def screen_locked() -> bool:
+    """A tela do Windows está bloqueada (ou é um aviso de administrador)? Aí a imagem do jogo pode parar sozinha."""
+    if not IS_WIN:
+        return False
+    user32.OpenInputDesktop.restype = ctypes.c_void_p
+    desk = user32.OpenInputDesktop(0, False, 0x0001)                     # DESKTOP_READOBJECTS
+    if not desk:
+        return True
+    user32.CloseDesktop(ctypes.c_void_p(desk))
+    front = user32.GetForegroundWindow()
+    return bool(front) and program_of(front) == "lockapp"
+
+
 def cursor() -> tuple[int, int]:
     pt = wintypes.POINT()
     user32.GetCursorPos(ctypes.byref(pt))

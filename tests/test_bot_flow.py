@@ -47,7 +47,10 @@ class FakeWin:
     def click(self, x, y, jitter=2):
         self.inputs.append(("click", x, y))
 
-    front, background, process = True, False, None
+    front, background, process, hwnd = True, False, None, 1
+
+    def hung(self):
+        return False
 
     def exists(self):
         return True

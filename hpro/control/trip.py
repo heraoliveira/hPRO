@@ -22,6 +22,7 @@ from .zone import DIRS, legs
 KINDS = {"pokecenter": "Pokécenter", "pokemart": "Pokémart"}
 FULL = 0.97                            # HP de quem acabou de ser curado
 PATCH = (70, 24)                       # em volta de um clique gravado: o bot só clica se a tela estiver igual ali
+RED = 15.0                             # vermelho é o que não é para caçar, não uma parede: só se for bem mais curto
 UNKNOWN = 6.0                          # um tile por onde ela nunca passou custa como seis dos conhecidos
 
 
@@ -216,9 +217,9 @@ class Track:
                 break
             for key, (dx, dy) in DIRS.items():
                 n = (c[0] + dx, c[1] + dy)
-                if n in self.block or wall(c, key) or not (n in self.walk or self.photo.photographed(n)):
+                if wall(c, key) or not (n in self.walk or self.photo.photographed(n)):
                     continue
-                e = d + (1.0 if n in self.walk else UNKNOWN)
+                e = d + (1.0 if n in self.path else RED if n in self.block else 1.0 if n in self.walk else UNKNOWN)
                 if e < cost.get(n, 1e9):
                     cost[n], prev[n] = e, (c, key)
                     heapq.heappush(heap, (e, n))

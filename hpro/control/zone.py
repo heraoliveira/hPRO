@@ -5,7 +5,7 @@ tile. Por isso a zona vira uma lista de trechos retos (os mais compridos que a c
 a outro é o que tem menos passos e menos viradas.
 
 Verde é onde caçar, e é uma cerca: de dentro do verde, todo caminho é só pelo verde. O que não está
-pintado (e, em último caso, o vermelho) só é atravessado para CHEGAR ao verde quando ela começa fora dele.
+pintado (e, se a volta for grande, o vermelho) só é atravessado para CHEGAR ao verde quando ela começa fora dele.
 """
 from __future__ import annotations
 
@@ -160,13 +160,12 @@ class Zone:
         return self._pick(here, wall) if self.todo else None
 
     def _route(self, here: Cell, goals: set[Cell], wall) -> tuple[Cell, list[str]] | None:
-        for level in ((0,) if here in self.walk else (1, 2)):
-            cost, prev = self._reach(here, wall, level, goals)
-            hits = [s for s in cost if s[0] in goals and s[1]]
-            if hits:
-                s = min(hits, key=cost.get)
-                return s[0], self._back(prev, s)
-        return None
+        cost, prev = self._reach(here, wall, 0 if here in self.walk else 1, goals)
+        hits = [s for s in cost if s[0] in goals and s[1]]
+        if not hits:
+            return None
+        s = min(hits, key=cost.get)
+        return s[0], self._back(prev, s)
 
     @staticmethod
     def _back(prev: dict, s: tuple[Cell, str]) -> list[str]:
@@ -182,12 +181,12 @@ class Zone:
         if level == 0 or not self.photo.photographed(c):
             return None
         if c in self.block:
-            return 15.0 if level == 2 else None
+            return 15.0
         return 5.0
 
     def _reach(self, here: Cell, wall, level: int, goals: set[Cell] | None = None):
-        """Custo de chegar a cada (tile, última tecla). Níveis: 0 só no verde; 1 também fora da pintura;
-        2 até por cima do vermelho (só quando não há outro jeito)."""
+        """Custo de chegar a cada (tile, última tecla). Níveis: 0 só no verde; 1 por onde der, e o vermelho
+        custa caro: só quando a volta por fora dele é bem maior (e talvez nem exista)."""
         start = (here, "")
         cost, prev = {start: 0.0}, {}
         heap = [(0.0, 0, start)]

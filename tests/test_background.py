@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from hpro.config import Config
-from hpro.control import background, reopen, win, winapi
+from hpro.control import background, frozen, reopen, win, winapi
 from hpro.control.background import BackgroundWindow
 from hpro.control.reopen import Reopener, in_world, login_buttons
 from hpro.control.win import GameWindow, make_window
@@ -419,6 +419,33 @@ def test_rn153_she_opened_it_while_waiting(crashed, monkeypatch):
     assert b._game_out() and not b._game_out() and len(b.runs) == 1
 
 
+def test_rn153_goes_on_from_her_login_screen_after_a_failure(crashed, monkeypatch):
+    b = crashed
+    monkeypatch.setattr("hpro.bot.in_world", lambda _i: False)
+    idle = [500.0]
+    monkeypatch.setattr("hpro.bot.idle_seconds", lambda: idle[0])
+    b.win.alive, b.results = False, ["o jogo não abriu"]
+    b.win.hwnd = 0
+    b._game_out()
+    b.win.alive, b.win.hwnd = True, 22                       # ela abriu e está na tela de entrada
+    b.now[0] += 61
+    idle[0] = 3.0                                            # mexendo nele: o bot só espera
+    assert b._game_out() and len(b.runs) == 1
+    idle[0] = 500.0
+    assert b._game_out() and b.runs[-1][1] is True           # largou ali: continua daquela janela
+
+
+def test_rn153_closes_the_window_its_own_attempt_left(crashed, monkeypatch):
+    b = crashed
+    monkeypatch.setattr("hpro.bot.in_world", lambda _i: False)
+    monkeypatch.setattr("hpro.bot.idle_seconds", lambda: 500.0)
+    b.win.alive, b.results = False, ["não chegou ao mapa"]
+    b._game_out()
+    b.win.alive = True                                       # a mesma janela, parada na entrada
+    b.now[0] += 61
+    assert b._game_out() and b.runs[-1][1] is False
+
+
 def test_rn153_falling_right_after_coming_back_waits(crashed):
     b = crashed
     b.win.alive = False
@@ -495,6 +522,97 @@ def test_rn153_never_two_copies_of_the_game(client):
         raise OSError("acesso negado")
     r.launch = refused
     assert "acesso negado" in r.run()
+
+
+# ---------------------------------------------------------------- o jogo congelou
+@pytest.fixture
+def ended(crashed):
+    crashed.ended = []
+
+    def end():
+        crashed.ended.append(crashed.now[0])
+        crashed.win.alive = False
+        return True
+    crashed.win.end_game = end
+    return crashed
+
+
+def test_rn154_a_window_that_stops_answering_is_closed_and_reopened(ended):
+    b = ended
+    b.win.hung = lambda: True
+    for _ in range(14):                                      # 28 s: ainda pode voltar
+        b.frozen.check()
+        b.now[0] += 2
+    assert not b.ended
+    b.win.hung = lambda: False
+    b.frozen.check()
+    b.win.hung = lambda: True
+    for _ in range(17):
+        b.frozen.check()
+        b.now[0] += 2
+    assert len(b.ended) == 1 and any("congelou" in m for m in b.lines)
+    b.win.hung = lambda: False
+    assert b._game_out() and len(b.runs) == 1 and not b._pause.is_set()
+
+
+def test_rn154_waits_longer_while_opening_and_never_acts_on_pause_or_after_sleep(ended):
+    b = ended
+    b.win.hung = lambda: True
+
+    def watch(seconds):
+        for _ in range(seconds // 2):
+            b.frozen.check()
+            b.now[0] += 2
+    b._out = True
+    watch(80)
+    assert not b.ended
+    b._out = False
+    b._pause.set()
+    watch(200)
+    assert not b.ended
+    b._pause.clear()
+    watch(20)
+    b.now[0] += 3600                                         # o PC dormiu
+    watch(20)
+    assert not b.ended
+
+
+def test_rn154_the_same_picture_for_minutes_is_a_frozen_game(ended, monkeypatch):
+    b = ended
+    still = np.zeros((40, 40, 3), np.uint8)
+
+    def look(seconds, img):
+        for i in range(seconds):
+            b.frozen.picture(img(i))
+            b.now[0] += 1
+
+    def alive(i):
+        a = still.copy()
+        a[0, 0] = i // 60 % 250                              # só o relógio muda, de minuto em minuto
+        return a
+    look(900, alive)
+    look(170, lambda _i: still)
+    b.now[0] += 60                                           # uma batalha: sem olhar o mapa
+    look(170, lambda _i: still)
+    assert not b.ended
+    look(30, lambda _i: still)
+    assert len(b.ended) == 1
+    monkeypatch.setattr(winapi, "screen_locked", lambda: True)
+    look(400, lambda _i: still)
+    assert len(b.ended) == 1                                 # tela bloqueada: não foi o jogo
+
+
+def test_rn154_the_watch_runs_only_during_the_hunt(bot, monkeypatch):
+    seen = []
+    monkeypatch.setattr(frozen, "EVERY_S", 0.01)
+    monkeypatch.setattr(bot.frozen, "check", lambda: seen.append(1))
+    monkeypatch.setattr(bot, "_load_zone", lambda: True)
+    monkeypatch.setattr(bot, "_tick", lambda: bot.stop("fim") if len(seen) > 2 else time.sleep(0.01))
+    bot._run()
+    time.sleep(0.05)
+    n = len(seen)
+    time.sleep(0.1)
+    assert n > 2 and len(seen) == n
 
 
 # ---------------------------------------------------------------- HUD

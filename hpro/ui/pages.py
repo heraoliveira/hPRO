@@ -214,7 +214,7 @@ class OptionPages:
         c = self._card(p, "Reabrir o jogo", "Depois de horas aberto o jogo fica lento. O bot fecha, espera uns "
                                             "segundos, abre, entra e volta a caçar, cada vez num momento sorteado "
                                             "entre 30 min e 1h30, nunca no meio de uma batalha. Se o jogo fechar "
-                                            "sozinho, o bot abre de novo na hora, com ou sem esta opção.")
+                                            "sozinho ou congelar, o bot abre de novo na hora, com ou sem esta opção.")
         self._check(c, "Fechar e abrir o jogo de tempos em tempos", "reopen.enabled",
                     "deixe “Remember Password” marcado na entrada do jogo")
         self._row(c, "Servidor", "reopen.server", ChoiceField(c, ch.SERVERS, 10))

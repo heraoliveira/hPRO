@@ -3,7 +3,7 @@
 `python janela_de_teste.py TITULO x y largura altura [cor]`: a cada quadro (16 ms) atende as mensagens e pergunta ao
 Windows onde está o ponteiro, como o Unity faz. Cada clique sai na tela como `clique X Y`, com o ponto visto **pelo
 ponteiro**, não o que veio na mensagem; tecla sai como `tecla N`, rodinha como `roda X Y` e ganhar a frente como
-`ativa`."""
+`ativa`. A tecla F12 a congela: ela para de atender o Windows, como um jogo travado."""
 import ctypes
 import sys
 import time
@@ -38,6 +38,8 @@ def handle(hwnd, msg, w, lp):
         pressed.append("roda")
     elif msg == 0x100:
         print("tecla", w, flush=True)
+        if w == 0x7B:
+            time.sleep(600)
     elif msg == 0x02:
         sys.exit(0)
     return user32.DefWindowProcW(hwnd, msg, w, lp)

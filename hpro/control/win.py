@@ -60,7 +60,8 @@ class GameWindow:
             return True
 
         api.user32.EnumWindows(WNDENUMPROC(cb), 0)
-        self.hwnd = found[0] if found else 0
+        # congelada, o Windows põe uma cópia no lugar e esconde a verdadeira: continua sendo ela
+        self.hwnd = found[0] if found else self.hwnd if self.hung() else 0
         return bool(self.hwnd)
 
     def client_rect(self) -> tuple[int, int, int, int]:
@@ -73,6 +74,10 @@ class GameWindow:
 
     def exists(self) -> bool:
         return not api.IS_WIN or bool(api.user32.IsWindow(self.hwnd))
+
+    def hung(self) -> bool:
+        """O Windows considera que a janela parou de responder?"""
+        return api.IS_WIN and bool(self.hwnd) and bool(api.user32.IsHungAppWindow(self.hwnd))
 
     def is_minimized(self) -> bool:
         return bool(api.user32.IsIconic(self.hwnd))
@@ -119,13 +124,18 @@ class GameWindow:
 
     def close_game(self) -> bool:
         """Fecha o jogo como quem clica no X; só encerra à força se ele não responder."""
-        from .reopen import end_process
-        pid = wintypes.DWORD()
-        api.user32.GetWindowThreadProcessId(self.hwnd, ctypes.byref(pid))
-        done = bool(pid.value) and end_process(pid.value, lambda: api.user32.PostMessageW(self.hwnd, 0x10, 0, 0))
+        done = self.end_game()
         if done:
             self.hwnd = 0
         return done
+
+    def end_game(self) -> bool:
+        """O mesmo, sem esquecer a janela: pode ser chamado de outra thread, com o bot no meio de uma leitura."""
+        from .reopen import end_process
+        pid = wintypes.DWORD()
+        api.user32.GetWindowThreadProcessId(self.hwnd, ctypes.byref(pid))
+        hwnd = self.hwnd
+        return bool(pid.value) and end_process(pid.value, lambda: api.user32.PostMessageW(hwnd, 0x10, 0, 0))
 
     def landed(self, ok: bool) -> None:
         """O bot conta se o último clique teve efeito no jogo."""

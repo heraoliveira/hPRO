@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-154**.
+  só fica o que vale hoje. O próximo código livre é o **RN-155**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -194,8 +194,8 @@ A zona é percorrida pelos trechos retos mais compridos, dando preferência ao q
 visita. Passo de 1 tile só onde a forma da zona obriga.
 
 ### RN-123 — Vermelho se evita, mas não prende (D)
-Vermelho nunca entra no caminho de quem está no verde. Só é atravessado para chegar ao verde quando ela começa
-cercada por ele. Partes de verde que não se encostam são zonas separadas: ela fica na parte em que está.
+Vermelho é onde não caçar, não uma parede: nunca entra no caminho de quem caça no verde. Fora da caça (chegar ao verde,
+ir ao Pokécenter ou voltar) é atravessado quando a volta por fora dele é bem maior. Partes de verde que não se encostam são zonas separadas: ela fica na parte em que está.
 
 ### RN-126 — O verde é uma cerca (D)
 De dentro do verde, nenhum caminho planejado passa fora dele, nem com passagem fechada: assim ela não chega à
@@ -256,9 +256,16 @@ Se não chegar ao mapa, continua tentando (RN-153). O jogo pode abrir tomando a 
 ### RN-153 — O jogo fechou sozinho: abre de novo (D)
 Ela nunca fecha o jogo com a caça ligada: se a janela dele sumiu, ele caiu. O bot abre, entra e volta a caçar sozinho, com
 ou sem `reopen.enabled`, também no meio de uma batalha (que não conta como resultado) ou de um trajeto (refaz o trecho em
-que estava). Se ela já abriu o jogo, continua dele. Não deu: tenta de novo em 1, 2, 5, 15 e depois a cada 30 min; na 3ª
+que estava). Se ela já abriu o jogo, continua dele, mesmo na tela de
+entrada; depois de uma falha, enquanto ela mexe no jogo o bot só espera. Não deu: tenta de novo em 1, 2, 5, 15 e depois a cada 30 min; na 3ª
 tentativa seguida sem voltar ao mapa avisa, no HUD e no celular, e continua tentando. Cair de novo menos de 5 min depois de
 voltar conta como tentativa que não deu. Em pausa não abre nada: abre ao retomar. Só chama por ela se o executável não existe.
+
+### RN-154 — O jogo congelou: fecha e abre de novo (D)
+Com a caça ligada, dois sinais: o Windows diz que a janela não responde há 30 s (90 s se o jogo está abrindo), ou a
+imagem não muda em nada por 3 min (no jogo vivo o relógio muda). O bot pede para fechar, encerra à força se em 15 s não
+fechou, e daí vale a RN-153. Em pausa ou com o PC voltando da suspensão, não conta; com a tela do Windows
+bloqueada, a imagem parada não conta.
 
 ### RN-129 — Pouca CPU, e IA só na dúvida (D)
 O OCR roda numa thread que dorme entre as leituras, no tamanho que o texto pede. O que não mudou na tela não é lido de
@@ -331,7 +338,9 @@ teclas e cliques do balcão; as fotos servem só para saber onde ela está. Volt
   Alguém na frente: contorna, de preferência por onde já se sabe que passa.
 - **No balcão**: repete as teclas e os cliques. Só clica se a tela em volta estiver como na gravação. No Pokécenter
   confere o HP da equipe; se não encheu, chama a jogadora.
-- **90 segundos sem avançar**: para o trajeto e chama a jogadora.
+- **90 segundos andando sem pisar em nenhum tile novo** (batalha não conta): para o trajeto e chama a jogadora. Ir e
+  voltar pelos mesmos tiles não é avançar.
+- **Portas**: sai pela tecla gravada; se não sair, volta à porta e tenta o lado para onde vinha andando.
 - **Desmaiou** e acordou num lugar do trajeto: volta por ele.
 - Conversa no meio do caminho é repetida, mas não conta como balcão: no Pokécenter, balcão é onde a equipe ficou
   cheia. Gravação sem o balcão, ou sem a volta, não é guardada.

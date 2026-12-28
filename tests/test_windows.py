@@ -290,3 +290,19 @@ def test_rn015_drag_leaves_the_pointer_alone(scene):
     (x0, y0, x1, y1), = game.got("clique")            # onde apertou e onde soltou
     assert max(abs(x0 - 80), abs(y0 - 300), abs(x1 - 90), abs(y1 - 60)) <= 4, game.lines
     assert api.cursor() == before
+
+
+def test_rn154_a_really_frozen_window_is_noticed_and_closed(scene):
+    """Congelada de verdade: o Windows acusa, a janela continua sendo achada e o programa é encerrado."""
+    win, game, _hers, api = scene
+    assert not win.hung() and not api.screen_locked()
+    api.user32.PostMessageW(win.hwnd, 0x100, 0x7B, 0)        # F12: para de atender o Windows
+    t_end = time.time() + 20
+    while not win.hung() and time.time() < t_end:
+        time.sleep(0.2)
+    assert win.hung() and win.find() and win.hwnd == game.hwnd
+    reading = threading.Thread(target=win._print, daemon=True)       # ler a tela dela pode prender quem pediu
+    reading.start()
+    assert win.end_game()
+    reading.join(10)
+    assert not reading.is_alive() and not win.exists() and not win.find()

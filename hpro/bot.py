@@ -16,6 +16,7 @@ from . import cleanup
 from .ai import VisionService
 from .calibration import Calibration
 from .config import Config
+from .control.frozen import FrozenWatch
 from .control.photomap import WALK, PhotoMap
 from .control.reopen import MISSING, Reopener, in_world
 from .control.walker import Walker
@@ -41,6 +42,7 @@ IN_THE_MIDDLE = ("curando a equipe", "conhecendo a equipe", "respondendo ao jogo
 BLIND_S = 5                       # sem a imagem do jogo por isso tudo: avisa
 AGAIN_MIN = (1, 2, 5, 15, 30)     # não conseguiu reabrir o jogo: espera isso, cada vez mais, e tenta de novo
 STEADY_S = 300                    # reaberto há mais que isso, a próxima queda é outra história
+AT_IT_S = 60                      # mexeu no PC há menos que isso, com o jogo na frente: é ela entrando
 TELL_AFTER = 3                    # tentativas seguidas sem voltar ao mapa: avisa (e continua tentando)
 
 
@@ -79,6 +81,8 @@ class Bot:
         self._out = False                # o jogo fechou, ou ainda não voltou ao mapa depois de reaberto (RN-153)
         self._fails = 0                  # tentativas seguidas de voltar ao mapa que não deram certo
         self._again_at = self._back_at = 0.0     # quando tentar de novo; quando voltou da última vez
+        self._left = 0                   # a janela em que a última tentativa não deu certo (0 = nenhuma)
+        self.frozen = FrozenWatch(self)
         self._errors: list[float] = []   # erros inesperados recentes
         self._in_use = self._fixed()     # as opções que só valem depois de trocar de peça (RN-150)
         self._resting = False            # parado até a equipe ser curada
@@ -244,6 +248,11 @@ class Bot:
         return self._stop.is_set()
 
     @property
+    def out(self) -> bool:
+        """O jogo está fechado, ou abrindo."""
+        return self._out
+
+    @property
     def paused(self) -> bool:
         return self._pause.is_set()
 
@@ -267,6 +276,7 @@ class Bot:
                 return
             key_pressed(self.cfg.hotkey_stop)       # descarta um toque de antes de iniciar
             self.vision.start_async()
+            self.frozen.start()
             while not self._stop.is_set():
                 if key_pressed(self.cfg.hotkey_stop):
                     self.stop("tecla de atalho")
@@ -310,6 +320,7 @@ class Bot:
             raise
         finally:
             self.stats.ended = time.time()
+            self.frozen.stop()
             self.walker.release()
             self.win.release_all()
             self.walker.flush()
@@ -478,6 +489,7 @@ class Bot:
         img = self.grab()
         if img is None:
             return
+        self.frozen.picture(img)
         anchor = self.battle.reader.finder.find(img)
         if anchor is None:
             if self.battle.active and time.time() - self.battle.seen_at > (0.5 if self.battle.ctx.result else 1.5):
@@ -548,7 +560,7 @@ class Bot:
         if not self._out:
             self._out = True
             self._drop_all()
-            self.log("⚠ o jogo fechou sozinho")
+            self.log("⚠ o jogo fechou")
             if now - self._back_at > STEADY_S:
                 self._fails = 0
             else:                                    # caiu logo depois de voltar: não fica abrindo sem parar
@@ -556,14 +568,15 @@ class Bot:
         if self._fixed()["window"] != self._in_use["window"]:      # ela trocou o executável ou o modo na espera
             self._in_use["window"] = self._fixed()["window"]
             self.win = self.walker.win = self._make_window()
-        if now < self._again_at:
+        if now < self._again_at or self._she_is_entering():
             if self._she_opened():
                 self._back_in_game()
             else:
                 self.stats.state = "esperando para reabrir"
             return True
-        # depois de uma tentativa que não deu, começa do zero; antes disso, aproveita o jogo que já estiver aberto
-        self.reopen_game("abrindo o jogo de novo", keep=not self._fails)
+        # a janela que sobrou de uma tentativa que não deu é fechada; qualquer outra foi ela que abriu: continua dela
+        keep = not self._fails or self.win.find() and self.win.hwnd != self._left
+        self.reopen_game("abrindo o jogo de novo", keep=keep)
         return True
 
     def _drop_all(self) -> None:
@@ -573,6 +586,11 @@ class Bot:
         self.battle.drop()
         self.dialogs.due = False
         self._blind_since, self._blind_said = 0.0, False
+
+    def _she_is_entering(self) -> bool:
+        """Já falhou uma vez, e ela está com o jogo na frente, mexendo nele: fechar ou clicar atrapalharia."""
+        return bool(self._fails) and self.win.find() and not self.win.hung() and self.win.in_front() \
+            and idle_seconds() < AT_IT_S
 
     def _she_opened(self) -> bool:
         """Esperando para tentar de novo: ela mesma entrou no jogo, ou ele só demorou a carregar?"""
@@ -592,7 +610,7 @@ class Bot:
             self.alarm()
 
     def _back_in_game(self) -> None:
-        self._out, self._again_at, self._back_at = False, 0.0, time.time()
+        self._out, self._again_at, self._back_at, self._left = False, 0.0, time.time(), 0
         self.alert = ""
         self.wait(3.0)                             # o mapa e as outras pessoas ainda aparecendo
         self.log("✅ jogo reaberto: voltando a caçar")
@@ -624,6 +642,7 @@ class Bot:
             self.attention_pause(f"{why}: escolha o executável em Ajustes → Jogo", resume=False)
             return
         if why:
+            self._left = self.win.hwnd
             self._try_later(why)
             return
         self._back_in_game()

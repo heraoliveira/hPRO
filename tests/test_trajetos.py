@@ -156,6 +156,68 @@ def test_rn135_records_every_tile_and_repeats_it(world):
     assert bot.trips.trip is None                        # curada: não vai de novo
 
 
+def _heals(bot, w):
+    press = w.key_down
+
+    def heal(k):
+        press(k)
+        if k == "space" and w.at == 1:
+            bot.hp[0] = 1.0
+    w.key_down = heal
+
+
+def test_rn135_red_around_the_grass_does_not_hold_her(world):
+    """Route 3: todas as saídas da grama pintadas de vermelho, e a gravação começando já fora dela."""
+    bot, w = world
+    t = record(bot, w).trip
+    t.legs[0].path = t.legs[0].path[4:]
+    t.legs[-1].path = t.legs[-1].path[:-4]
+    ring = {(x, y): "block" for x in range(-6, 6) for y in range(-2, 2) if x in (-6, 5) or y in (-2, 1)}
+    for photo in (t.places[0], bot.zone):
+        photo.cells.update(ring)
+    bot.zone.save()
+    t.save(bot.zone)
+    bot.walker.set_map(bot.zone)
+    w.now.x, w.now.y, w.now.visited = 4.0, 2.0, [(4, 2)]
+    bot.trips.restart(bot.zone)
+    _heals(bot, w)
+    travel(bot, w)
+    assert not bot._pause.is_set() and any("voltei do Pokécenter" in m for m in bot.logs), bot.logs
+    for _ in range(10):
+        bot._walk()
+    assert w.at == 0 and w.now.on_grass()
+
+
+def test_rn135_exit_key_recorded_wrong(world):
+    bot, w = world
+    t = record(bot, w).trip
+    assert t.legs[2].exit == "down"
+    t.legs[2].exit = "left"
+    t.save(bot.zone)
+    bot.trips.restart(bot.zone)
+    _heals(bot, w)
+    travel(bot, w)
+    assert not bot._pause.is_set() and w.at == 0 and bot.trips.trip is None, bot.logs
+
+
+def test_rn135_going_back_and_forth_is_not_advancing(world, monkeypatch):
+    """Sem saída, ela anda de um lado para o outro e foge das batalhas: desiste e avisa."""
+    from hpro.control.walker import Fix, Step
+    bot, w = world
+    record(bot, w).trip.save(bot.zone)
+    bot.trips.restart(bot.zone)
+    n = [0]
+
+    def step():
+        n[0] += 1
+        w.clock.sleep(10)
+        bot.walker.fix, bot.walker.cell = Fix(0, 0, 1.0), (n[0] % 3, 1)
+        return Step("andando", 8, battle=n[0] % 4 == 0)
+    monkeypatch.setattr(bot.walker, "step", step)
+    travel(bot, w)
+    assert bot._pause.is_set() and "não consigo seguir" in bot.alert and 9 <= n[0] <= 20
+
+
 def test_rn135_belongs_only_to_the_zone_where_it_was_recorded(world):
     bot, w = world
     record(bot, w).trip.save(bot.zone)

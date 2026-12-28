@@ -12,7 +12,8 @@ from ..vision.hud import party_hp
 from .part import Part
 
 AGAIN_S = 600                     # foi e não resolveu: só tenta de novo depois disso
-GIVE_UP_S = 90.0                  # sem avançar no trajeto há esse tempo: chama a jogadora
+GIVE_UP_S = 90.0                  # andando por isso tudo sem pisar em nenhum tile novo: chama a jogadora
+DOOR_TRIES = 6                    # quantas vezes tenta sair por uma porta
 
 
 class Trips(Part):
@@ -26,7 +27,9 @@ class Trips(Part):
         self._faced = False                      # já está de frente para o balcão
         self._want = ""
         self._not_before: dict[str, float] = {}
-        self._moved_at = 0.0
+        self._idle = 0.0                         # segundos andando sem chegar a um tile novo (batalha não conta)
+        self._been: set[tuple[int, int]] = set()     # por onde já passou neste trecho
+        self._door = 0                           # tentativas de sair pela porta deste trecho
 
     # ------------------------------------------------------------ quando
     def restart(self, home: PhotoMap) -> None:
@@ -74,13 +77,18 @@ class Trips(Part):
         if not leg.path or (w.fix and w.cell == leg.path[-1]):
             self._arrived(leg)
             return True
+        t0 = time.time()
         r = w.step()
-        if r.moved or r.battle:
-            self._moved_at = time.time()
+        self._idle += time.time() - t0
+        if w.fix and w.cell not in self._been:       # ir e voltar pelos mesmos tiles não é avançar
+            self._been.add(w.cell)
+            self._idle = 0.0
         if r.battle or w.fix and w.cell == leg.path[-1]:
             return True
-        if r.trouble:
+        if r.trouble or self._idle > GIVE_UP_S:
+            t0 = time.time()
             self._trouble(r.trouble)
+            self._idle += time.time() - t0
         return True
 
     def resume(self) -> None:
@@ -92,7 +100,7 @@ class Trips(Part):
         return not any(k.counter for k in self.trip.legs[self._i:])
 
     def _enter(self, i: int) -> None:
-        self._i, self._did, self._faced, self._moved_at = i, 0, False, time.time()
+        self._i, self._did, self._faced, self._idle, self._been, self._door = i, 0, False, 0.0, set(), 0
         leg, w = self.trip.legs[i], self.bot.walker
         self._place(leg.place)
         if leg.path:
@@ -115,7 +123,7 @@ class Trips(Part):
         if self._i + 1 >= len(self.trip.legs):
             self._finish()
             return
-        if leg.exit and not self._leave(leg.exit, self.trip.legs[self._i + 1].place):
+        if leg.exit and not self._leave(leg, self.trip.legs[self._i + 1].place):
             return
         self._enter(self._i + 1)
 
@@ -180,13 +188,21 @@ class Trips(Part):
         return False
 
     # ------------------------------------------------------------ portas
-    def _leave(self, key: str, place: int) -> bool:
-        """Sai pelo lado gravado e espera o lugar seguinte aparecer."""
+    def _leave(self, leg: tr.Leg, place: int) -> bool:
+        """Sai pelo lado gravado e espera o lugar seguinte aparecer. False = ainda não saiu: volta à porta e insiste.
+
+        A gravação às vezes anota a tecla de depois da porta: aí serve o lado para onde ela vinha andando."""
         w = self.bot.walker
         here, there = w.photo, self.trip.places[place]
-        for _ in range(4):
+        keys = [leg.exit]
+        if len(leg.path) > 1:
+            (x0, y0), (x1, y1) = leg.path[-2:]
+            keys += [k for k, d in DIRS.items() if d == (x1 - x0, y1 - y0) and k != leg.exit]
+        while self._door < DOOR_TRIES:
             if self._is_at(there):
                 return True
+            key = keys[self._door % len(keys)]
+            self._door += 1
             w._press(key)
             try:
                 for _ in range(6):
@@ -204,11 +220,13 @@ class Trips(Part):
             while time.time() < t_end:
                 if self._is_at(there):
                     return True
-                if self.bot.should_stop() or self._is_at(here):
-                    break
+                if self.bot.should_stop():
+                    return False
+                if self._is_at(here):                 # pode ter saído de cima da porta: volta a ela primeiro
+                    w.reset()
+                    w.doubt()
+                    return False
                 time.sleep(0.4)
-        if self.bot.should_stop():
-            return False
         self._fail("não consegui passar para o lugar seguinte do trajeto", self.grab())
         return False
 
@@ -220,7 +238,7 @@ class Trips(Part):
     def _trouble(self, kind: str) -> None:
         self.trace(f"trajeto: {kind}")
         img = self.grab()
-        if kind == "size" or time.time() - self._moved_at > GIVE_UP_S:
+        if kind == "size" or self._idle > GIVE_UP_S:
             self._fail("a janela do jogo está num tamanho diferente do da gravação" if kind == "size" else
                        "não consigo seguir o trajeto gravado", img)
             return
