@@ -111,9 +111,10 @@ for capturar. Captura vence fuga.
 ### RN-024 — Shiny e formas raras (D)
 Shiny é sempre capturado (`shiny.always_catch`, ignora fugas) com as bolas do shiny e nunca é derrubado.
 **Nenhum golpe sai antes de conferir os sinais**: a janela de “Pokémon raro” que o jogo abre (o bot fecha no Ok), o
-desenho dele diferente do normal da espécie (o bot aprende o normal na primeira vez que a vê e exige duas olhadas
+desenho dele com manchas de outra cor ou forma em relação ao normal da espécie, a partir de 5% dele (o bot aprende o normal na primeira vez que a vê e exige duas olhadas
 iguais; só compara desenhos do mesmo sexo e com a janela da batalha no mesmo tamanho: sem um assim, aprende e não conclui
-nada; um desenho que aparece mais de 1 vez a cada 8 é outro normal), o “S” dourado à esquerda do nome (pelo menos duas
+nada; um desenho que aparece mais de 1 vez a cada 8 é outro normal), as cores
+dele mais próximas das do shiny que das normais (espécies até a 5ª geração; vale já no primeiro encontro), o “S” dourado à esquerda do nome (pelo menos duas
 leituras com a batalha pronta), a palavra “Shiny” no título (depois do “VS.” ou do “Wild”, e igual em outros
 tamanhos de leitura: o nome da jogadora mal lido não é forma especial) e o anúncio no chat (“Fulana encountered a
 Shiny Zubat”, com o nome dela; ou “A player encountered…” com a mesma espécie, no segundo em que a batalha abriu; na

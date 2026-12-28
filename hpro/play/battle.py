@@ -25,7 +25,7 @@ from ..vision.battle import (
 )
 from ..vision.dialogs import read_dialog
 from ..vision.hud import party_hp
-from ..vision.looks import LookBook, take_look
+from ..vision.looks import Colors, LookBook, take_look
 from ..vision.motion import same_picture
 from ..vision.ocr import read_line
 from .album import Album
@@ -51,6 +51,7 @@ class Battle(Part):
         self.bag = Bag(self)
         self.impasse = Impasse(self)
         self.looks = LookBook(calibration.CALIB_DIR / "aparencias.json")
+        self.colors = Colors()
         self.album = Album(bot.frames_dir / "encontros")
         self.ctx = BattleContext()
         self.encounter_id = 0
@@ -474,17 +475,21 @@ class Battle(Part):
         return self.bot.dialogs.check()
 
     def _odd_look(self, st: BattleState) -> bool:
-        """O desenho não é o de sempre desta espécie? Duas olhadas têm de concordar; e aprende com o encontro."""
+        """O desenho não é o de sempre desta espécie, ou tem as cores do shiny? Duas olhadas têm de concordar; e aprende
+        com o encontro, se ele for comum."""
         if not st.enemy or st.encounter != "wild":
             return False
-        odd, look, sex = 0, None, ""
+        odd, look, sex, shiny = 0, None, "", False
         for _ in range(5):
             img = self.grab()
             new = None if img is None else take_look(img, st.anchor)
             if new is not None:
                 look, sex = new, sex_mark(crop(img, st.anchor.rect(L.ENEMY_LABEL)))
                 self.ctx.likeness = self.looks.likeness(st.enemy, sex, look)
-                if not self.looks.is_odd(st.enemy, sex, look):
+                shiny = not self.looks.well_known(st.enemy, sex, look) and self.colors.is_shiny(st.enemy, look)
+                if shiny:
+                    self.trace(f"✨ as cores deste {st.enemy} são as do shiny")
+                if not shiny and not self.looks.is_odd(st.enemy, sex, look):
                     odd = 0
                     break
                 odd += 1
@@ -493,7 +498,7 @@ class Battle(Part):
             time.sleep(0.3)
         if look is None:
             self.trace(f"⚠ não consegui conferir o desenho deste {st.enemy}")
-        else:
+        elif not shiny:
             self.looks.learn(st.enemy, sex, look)
         return odd == 2
 

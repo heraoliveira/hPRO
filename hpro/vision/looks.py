@@ -5,7 +5,10 @@ para a espécie, não para a forma. O desenho não engana: o do Pokémon normal 
 primeira vez que uma espécie aparece vira a referência; nada vem de fora.
 
 Só se compara o que é comparável: mesmo tamanho de janela (em outro, o desenho cai em outro lugar e com outros pontos) e
-mesmo sexo (em algumas espécies macho e fêmea são diferentes)."""
+mesmo sexo (em algumas espécies macho e fêmea são diferentes).
+
+O mesmo desenho só varia nas bordas; num shiny, manchas inteiras trocam de cor, mesmo que poucas. É isso que se mede.
+Medido em 28/12 com os 613 pares normal/shiny: a regra antiga (70% dos pontos iguais) deixava passar 42, esta, 1."""
 from __future__ import annotations
 
 import base64
@@ -22,10 +25,13 @@ from .layout import Anchor, Rect
 ARENA: Rect = (225, 95, 385, 185)        # onde o adversário fica, com um pedaço de chão à esquerda
 SIZE = (320, 180)
 BOX = (110, 20, 315, 165)                # nesse recorte, onde está o desenho (x1, y1, x2, y2)
-SAME = 0.7                               # nas telas reais, o mesmo desenho dá 0,93 ou mais; outro, 0,20 ou menos
+SAME = 0.95                              # nas telas reais, o mesmo desenho dá 0,98 ou mais; os shinies, 0,94 ou menos
 KEEP = 6                                 # aparências guardadas por espécie e sexo
 VARIANT = 8                              # vista mais de 1 vez a cada 8 do normal: é só outro desenho normal
-_NEAR = 14                               # diferença de cor que ainda é a mesma cor
+_NEAR = 14                               # diferença de cor que ainda serve para encaixar um desenho no outro
+_CHANGED = 12                            # ... e a partir da qual a cor é outra
+_REACH = 8                               # até quantos pontos ao lado procura o encaixe (um Pidgey aparecia 5 ao lado)
+LEAD = 0.08                              # quanto as cores do shiny têm de ganhar das normais (as de um comum perdem)
 
 
 @dataclass
@@ -39,8 +45,8 @@ class Look:
         return abs(self.scale - other.scale) <= 0.004
 
     def likeness(self, other: Look) -> float:
-        """0..1: quanto os dois desenhos coincidem, nos dois sentidos (um chapéu a mais também conta)."""
-        return min(_found(self, other), _found(other, self))
+        """0..1: quanto do desenho não mudou de cor nem de forma, nos dois sentidos (um chapéu a mais também conta)."""
+        return 1.0 - max(_patches(self, other), _patches(other, self))
 
     def alike(self, other: Look) -> bool:
         return self.same_size(other) and self.likeness(other) >= SAME
@@ -50,19 +56,64 @@ def _lab(img: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.int16)
 
 
-def _found(a: Look, b: Look, reach: int = 3) -> float:
-    """Parte dos pontos de `a` que estão em `b`, no melhor encaixe, ali ou no ponto vizinho.
-
-    O vizinho conta porque o jogo às vezes põe o mesmo desenho meio ponto ao lado, e as bordas mudam de cor."""
+def _fit(a: Look, b: Look) -> tuple[int, int]:
+    """Quantos pontos (y, x) andar para o desenho de `a` cair em cima do de `b`."""
     ys, xs = np.nonzero(a.mask)
-    if not len(ys):
-        return 0.0
     want, there = _lab(a.picture)[ys, xs], _lab(b.picture)
-    r = reach + 1
-    hit = np.array([[np.abs(want - there[ys + dy, xs + dx]).max(1) < _NEAR for dx in range(-r, r + 1)]
-                    for dy in range(-r, r + 1)])
-    return max(float(hit[i - 1:i + 2, j - 1:j + 2].any((0, 1)).mean())
-               for i in range(1, 2 * r) for j in range(1, 2 * r))
+    h, w = a.mask.shape
+
+    def hit(dy: int, dx: int) -> float:
+        near = there[np.clip(ys + dy, 0, h - 1), np.clip(xs + dx, 0, w - 1)]
+        return float((np.abs(want - near).max(1) < _NEAR).mean())
+    if hit(0, 0) > 0.9:                              # quase sempre está no mesmo lugar
+        return 0, 0
+    around = range(-_REACH, _REACH + 1)
+    return max(((dy, dx) for dy in around for dx in around), key=lambda d: (hit(*d), -abs(d[0]) - abs(d[1])))
+
+
+def _patches(a: Look, b: Look) -> float:
+    """Parte de `a` que tem outra cor em `b`, contando só manchas: ponto solto e borda são do redimensionamento."""
+    size = int(a.mask.sum())
+    if not size:
+        return 1.0
+    dy, dx = _fit(a, b)
+    want, there = _lab(a.picture), _lab(b.picture)
+    far = np.full(a.mask.shape, 255, np.int16)
+    for j in (-1, 0, 1):                             # o vizinho conta: o desenho às vezes cai meio ponto ao lado
+        for i in (-1, 0, 1):
+            far = np.minimum(far, np.abs(want - np.roll(there, (-dy - j, -dx - i), (0, 1))).max(2))
+    other = ((far >= _CHANGED) & (a.mask > 0)).astype(np.uint8)
+    return float(cv2.morphologyEx(other, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)).sum()) / size
+
+
+class Colors:
+    """As cores do desenho normal e do shiny de cada espécie até a 5ª geração (data/cores.json, dos sprites da PokeAPI).
+
+    Vale já na primeira vez que a espécie aparece, quando ainda não há desenho aprendido para comparar."""
+
+    def __init__(self, path: Path | None = None):
+        self._path = path or Path(__file__).resolve().parent.parent / "data" / "cores.json"
+        self._all: dict[str, list[str]] | None = None
+
+    def lead(self, species: str, look: Look) -> float | None:
+        """-1..1: quanto as cores dele combinam mais com o shiny que com o normal. None = não se conhece a espécie."""
+        if self._all is None:
+            self._all = json.loads(self._path.read_text("utf-8"))
+        inner = cv2.erode(look.mask, np.ones((3, 3), np.uint8)) > 0
+        if species not in self._all or int(inner.sum()) < 100:
+            return None
+        points = _lab(look.picture)[inner]
+        usual, shiny = (self._share(points, colors) for colors in self._all[species])
+        return shiny - usual if shiny >= 0.4 else -1.0       # não combina com nenhum dos dois: não diz nada
+
+    @staticmethod
+    def _share(points: np.ndarray, colors: str) -> float:
+        rgb = np.array([[int(c[i:i + 2], 16) for i in (4, 2, 0)] for c in colors.split()], np.uint8)
+        return float((np.abs(points[:, None] - _lab(rgb[None])[0][None]).max(2).min(1) < 8).mean())
+
+    def is_shiny(self, species: str, look: Look) -> bool:
+        lead = self.lead(species, look)
+        return lead is not None and lead >= LEAD
 
 
 def take_look(img: np.ndarray, a: Anchor) -> Look | None:
@@ -119,6 +170,12 @@ class LookBook:
         """Quanto se parece com o desenho de sempre. None = não há com o que comparar ainda."""
         group = self._group(species, sex, look)
         return max(group, key=lambda k: k.count).likeness(look) if group else None
+
+    def well_known(self, species: str, sex: str, look: Look) -> bool:
+        """É o desenho de sempre, já visto muitas vezes? Um shiny não aparece tanto."""
+        group = self._group(species, sex, look)
+        return bool(group) and max(k.count for k in group) >= VARIANT and max(
+            group, key=lambda k: k.count).alike(look)
 
     def is_odd(self, species: str, sex: str, look: Look) -> bool:
         """Já se conhece o desenho de sempre, e este não é ele. Sem referência que sirva, não: na dúvida é comum."""

@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 
 FIELDS = ("quando", "especie", "nivel", "parecido", "sinais", "titulo", "resultado", "imagem")
-CLOSE_CALL = 0.85                 # abaixo disto o desenho está um pouco diferente: vale olhar
+CLOSE_CALL = 0.98                 # abaixo disto o desenho está um pouco diferente: vale olhar
 
 
 class Album:

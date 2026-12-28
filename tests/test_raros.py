@@ -9,7 +9,7 @@ from hpro.brain import BattleContext, RuleBrain
 from hpro.config import Config
 from hpro.vision.battle import BattleReader
 from hpro.vision.dialogs import read_dialog
-from hpro.vision.looks import SAME, LookBook, take_look
+from hpro.vision.looks import LEAD, SAME, Colors, LookBook, take_look
 
 from .conftest import FIX
 from .test_bot_flow import make_bot
@@ -211,6 +211,61 @@ def test_rn024_half_a_pixel_aside_is_the_same_drawing():
     assert now.likeness(aside) > 0.9
     book.known = {"rattata♀": [now]}
     assert not book.is_odd("rattata", "♀", aside)
+
+
+def drawings():
+    """Desenhos tirados do jogo, e os mesmos com as cores do shiny."""
+    return {k: v[0] for k, v in LookBook(FIX / "aparencias_shiny.json").known.items()}
+
+
+@pytest.mark.parametrize("name", ["clefairy", "spearow", "mankey", "natu", "sandshrew"])
+def test_rn024_shiny_colors_are_noticed_even_the_subtle_ones(tmp_path, name):
+    """O Clefairy shiny só troca o verde e um tom de rosa: com a regra antiga, passava por comum."""
+    usual, shiny = drawings()[name], drawings()[f"{name}_shiny"]
+    book, colors = LookBook(tmp_path / "a.json"), Colors()
+    book.learn(name, "♀", usual)
+    assert book.is_odd(name, "♀", shiny) and usual.likeness(shiny) < 0.7
+    assert colors.is_shiny(name, shiny) and not colors.is_shiny(name, usual)            # sem ter visto a espécie antes
+    assert colors.lead(name, shiny) > 3 * LEAD and colors.lead(name, usual) < 0
+
+
+def test_rn024_a_pidgey_a_few_points_aside_is_the_same():
+    """28/12: metade dos Pidgeys dava 0,73, no limite de virar “raro”: o jogo o punha 5 pontos ao lado."""
+    a, b = drawings()["pidgey"], drawings()["pidgey_ao_lado"]
+    assert a.likeness(b) > 0.98 and b.likeness(a) > 0.98
+
+
+def test_rn024_colors_say_nothing_about_an_unknown_species():
+    assert Colors().lead("chespin", drawings()["natu"]) is None and not Colors().is_shiny("chespin", drawings()["natu"])
+
+
+def _look_is(monkeypatch, drawing):
+    monkeypatch.setattr("hpro.play.battle.take_look", lambda *_a: drawing)
+
+
+def test_rn024_first_shiny_of_a_species_is_caught_and_not_taken_as_the_usual(bot, monkeypatch):
+    _look_is(monkeypatch, drawings()["natu_shiny"])
+    img = screen("raro_metapod_normal")
+    bot.win.img = img
+    st = bot.battle.reader.read(img, want_moves=False)
+    st.enemy, st.caught, st.encounter = "natu", True, "wild"
+    assert not bot.battle._settle_rare(st) and st.form == "Raro"
+    assert bot.battle.brain.decide(st, bot.battle.ctx).item == "shiny"
+    assert not any(k.startswith("natu") for k in bot.battle.looks.known)
+
+
+def test_rn024_a_drawing_seen_many_times_is_not_shiny_whatever_the_colors_say(bot, monkeypatch):
+    seen = drawings()["natu_shiny"]
+    for _ in range(8):
+        bot.battle.looks.learn("natu", "", seen)
+        bot.battle.looks.learn("natu", "♀", seen)
+    _look_is(monkeypatch, seen)
+    img = screen("raro_metapod_normal")
+    bot.win.img = img
+    st = bot.battle.reader.read(img, want_moves=False)
+    st.enemy, st.caught, st.encounter = "natu", True, "wild"
+    bot.battle._settle_rare(st)
+    assert not st.form
 
 
 def test_rn024_the_other_sex_is_not_a_rare(tmp_path):
