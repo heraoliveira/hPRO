@@ -109,7 +109,7 @@ class OptionPages:
         self._header(p, "🎯  Caça", "Onde andar e o que capturar.")
         c = self._card(p, "Zona de caça", "Fotografe o lugar andando por ele e pinte de verde onde ela vai caçar. "
                                           "O verde é uma cerca: ela percorre ele todo e não sai de lá.")
-        self._row(c, "Zona", "zone", ZoneField(c))
+        self._row(c, "Zona", "zone", ZoneField(c, self.app))
         self.rec_idle = self._buttons(c, ("📷  Fotografar lugar novo", self.app.maps.new_photo),
                                       ("🖌  Pintar", self.app.maps.edit), ("🚶  Marcar andando", self.app.maps.mark))
         c._row -= 1                                 # na gravação, os botões dão lugar a um só: Concluir
@@ -134,6 +134,8 @@ class OptionPages:
         c._row -= 1
         self.trip_on = self._buttons(c, ("⏹  Concluir gravação", self.app.maps.finish))
         self.trip_on.grid_remove()
+        self._buttons(c, ("🗺  Ver o caminho do Pokécenter", lambda: self.app.maps.edit_trip("pokecenter")),
+                      ("🗺  Ver o caminho do Pokémart", lambda: self.app.maps.edit_trip("pokemart")))
 
         c = self._card(p, "Captura")
         self._check(c, "Capturar Pokémon", "catch.enabled")

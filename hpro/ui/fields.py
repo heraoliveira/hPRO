@@ -1,6 +1,7 @@
 """Campos do HUD: cada um liga um controle a uma chave do config."""
 from __future__ import annotations
 
+import re
 import tkinter as tk
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -136,19 +137,32 @@ class PickerField(Field):
         self.var.set("▾   " + self.summary(self.values))
 
 
-class ZoneField(ChoiceField):
-    """Zonas fotografadas que existem no disco (lista refeita ao abrir)."""
+class ZoneField(PickerField):
+    """Uma das zonas fotografadas que existem no disco, com pesquisa (RN-156)."""
 
-    def __init__(self, parent) -> None:
-        super().__init__(parent, {}, 30)
-        self.widget.configure(postcommand=self.refresh)
+    def __init__(self, parent, app: tk.Tk) -> None:
+        super().__init__(parent, app, "Zona de caça", self._areas, False, self._name,
+                         hint="Digite parte do nome (ex.: “moon”) e clique na zona, ou Enter.", noun="zonas")
+
+    @staticmethod
+    def _areas() -> list[tuple[str, str]]:
+        """Em ordem de nome (Route 2 antes de Route 10), com os trajetos que cada uma tem."""
+        from ..control.photomap import list_areas
+        from ..control.trip import recorded
+
+        def natural(item: tuple[str, str]) -> list:
+            return [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"(\d+)", item[1].casefold()) if p]
+        return [(key, name + (f"   ·   {' e '.join(have)}" if (have := recorded(key)) else ""))
+                for key, name in sorted(list_areas().items(), key=natural)]
+
+    @staticmethod
+    def _name(values: list[str]) -> str:
+        from ..control.photomap import list_areas
+        return list_areas().get(values[0], f"⚠ {values[0]} (não existe mais)") if values else \
+            "Nenhuma — clique para escolher"
 
     def refresh(self) -> None:
-        from ..control.photomap import list_areas
-        cur = self.get()
-        self.options = list_areas()
-        self.widget.configure(values=list(self.options.values()))
-        self.set(cur)
+        self.set(self.get())
 
 
 class PathField(Field):

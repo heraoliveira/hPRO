@@ -125,11 +125,27 @@ class MapTools:
             self.rec = TripRecorder(self._walker(w), zone, kind, log=self.app.log)
             self.rec.start()
 
+    def edit_trip(self, kind: str) -> None:
+        """Abre o caminho gravado sobre a foto de cada lugar, para conferir e corrigir."""
+        from ..control.trip import KINDS, load
+        from .trip_editor import TripEditor
+        if not self._free() or (zone := self._chosen()) is None:
+            return
+        try:
+            trip = load(zone, kind)
+        except ValueError as e:
+            messagebox.showerror("hPRO", str(e), parent=self.app)
+            return
+        if trip is None:
+            self._say(f"“{zone.name}” ainda não tem trajeto até o {KINDS[kind]}: grave um primeiro.")
+            return
+        TripEditor(self.app, zone, trip, where=self._where_on, log=self.app.log)
+
     def trips(self, name: str) -> str:
         """Que trajetos a zona tem, para mostrar na página."""
-        from ..control.photomap import AREAS_DIR, slug
-        from ..control.trip import KINDS
-        have = [t for k, t in KINDS.items() if (AREAS_DIR / slug(name) / "trajetos" / k / "trajeto.json").exists()]
+        from ..control.photomap import slug
+        from ..control.trip import recorded
+        have = recorded(slug(name))
         return f"Gravados nesta zona: {' e '.join(have)}." if have else "Nenhum trajeto gravado nesta zona ainda."
 
     def _keep_look(self, rec) -> None:

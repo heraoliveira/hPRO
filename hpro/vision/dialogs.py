@@ -109,6 +109,15 @@ def asks_yes_no(img: np.ndarray) -> bool:
     return False
 
 
+def yes_key(img: np.ndarray) -> str:
+    """A tecla que responde sim numa conversa com opções numeradas (“1. Yes, please.”). '' = não há essa pergunta."""
+    h, w = img.shape[:2]
+    for text, _ in read_block(img[:int(0.6 * h), int(0.2 * w):int(0.8 * w)], 1.0 if w > 1600 else 1.5):
+        if m := re.match(r"\s*([1-9])\s*[.,:)]?\s*yes\b", text, re.I):
+            return m[1]
+    return ""
+
+
 def maybe_dialog(img: np.ndarray) -> bool:
     """Há um painel cinza do tamanho de uma janela no meio da tela? (~3 ms, sem OCR; de noite pode ser só o chão)"""
     x0, y0, x1, y1 = _dialog_area(img)

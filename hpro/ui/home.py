@@ -155,7 +155,8 @@ class Home(tk.Frame):
         else:
             put(self.gain, text="O rendimento da sessão aparece aqui: batalhas por hora, Exp. e dinheiro.")
         running = bool(bot and bot.running)
-        zone = self.app.fields["zone"].var.get()
+        chosen = self.app.fields["zone"]
+        zone = chosen.summary(chosen.values) if chosen.values else ""
         if self.app.maps.busy():
             dot, title = C["danger"], "Gravando a zona"
             hint = "Ande pelo lugar. Para terminar: Caça → Concluir gravação."

@@ -79,19 +79,34 @@ class Trip:
         for i, p in enumerate(self.places):
             p.name, p.folder = f"lugar-{i}", new
             p.save()
-        data = {"zona": zone.name, "destino": self.title, "trechos": [
-            {"lugar": k.place, "passos": [f"{x},{y}" for x, y in k.path], "virada": k.facing, "saida": k.exit,
-             "balcao": k.counter, "acoes": [_pack(a) for a in k.acts]} for k in self.legs]}
-        write_atomic(new / "trajeto.json", json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8"))
+        self._write(new, zone)
         shutil.rmtree(base, ignore_errors=True)          # só troca o antigo quando o novo está inteiro no disco
         new.replace(base)
         for p in self.places:
             p.folder = base
         return base
 
+    def save_route(self, zone: PhotoMap) -> None:
+        """Grava os passos e a pintura; as fotos continuam as mesmas."""
+        for p in self.places:
+            p.save_paint()
+        self._write(folder(zone, self.kind), zone)
+
+    def _write(self, where: Path, zone: PhotoMap) -> None:
+        data = {"zona": zone.name, "destino": self.title, "trechos": [
+            {"lugar": k.place, "passos": [f"{x},{y}" for x, y in k.path], "virada": k.facing, "saida": k.exit,
+             "balcao": k.counter, "acoes": [_pack(a) for a in k.acts]} for k in self.legs]}
+        write_atomic(where / "trajeto.json", json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8"))
+
 
 def folder(zone: PhotoMap, kind: str) -> Path:
     return zone.path / "trajetos" / kind
+
+
+def recorded(key: str) -> list[str]:
+    """Que trajetos esta zona tem gravados, pelo nome."""
+    from .photomap import AREAS_DIR
+    return [t for k, t in KINDS.items() if (AREAS_DIR / key / "trajetos" / k / "trajeto.json").exists()]
 
 
 def load(zone: PhotoMap, kind: str) -> Trip | None:
@@ -161,6 +176,26 @@ def straighten(path: list[Cell]) -> list[Cell]:
         else:
             out.append(c)
     return out
+
+
+def ordered(cells: set[Cell], end: Cell | None) -> tuple[list[Cell], set[Cell]]:
+    """Tiles pintados, sem ordem -> (o caminho mais curto até `end`, do tile mais longe dele; os que não ligam)."""
+    if end is None:
+        return [], set(cells)
+    step: dict[Cell, Cell | None] = {end: None}
+    line = [end]
+    for x, y in line:                                    # cresce enquanto percorre: os mais longe ficam por último
+        for dx, dy in DIRS.values():
+            c = x + dx, y + dy
+            if c in cells and c not in step:
+                step[c] = (x, y)
+                line.append(c)
+    out: list[Cell] = []
+    at: Cell | None = line[-1]
+    while at is not None:
+        out.append(at)
+        at = step[at]
+    return out, cells - set(step)
 
 
 class Track:

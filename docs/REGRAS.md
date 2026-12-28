@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-155**.
+  só fica o que vale hoje. O próximo código livre é o **RN-157**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -337,13 +337,20 @@ teclas e cliques do balcão; as fotos servem só para saber onde ela está. Volt
 - **Como**: de onde estiver, vai ao passo mais próximo e segue os gravados. No caminho, foge do que não é para capturar.
   Alguém na frente: contorna, de preferência por onde já se sabe que passa.
 - **No balcão**: repete as teclas e os cliques. Só clica se a tela em volta estiver como na gravação. No Pokécenter
-  confere o HP da equipe; se não encheu, chama a jogadora.
+  confere o HP da equipe; se não encheu, continua a conversa (à pergunta “1. Yes”, responde sim) e, se nada resolver,
+  chama a jogadora.
 - **90 segundos andando sem pisar em nenhum tile novo** (batalha não conta): para o trajeto e chama a jogadora. Ir e
   voltar pelos mesmos tiles não é avançar.
 - **Portas**: sai pela tecla gravada; se não sair, volta à porta e tenta o lado para onde vinha andando.
 - **Desmaiou** e acordou num lugar do trajeto: volta por ele.
 - Conversa no meio do caminho é repetida, mas não conta como balcão: no Pokécenter, balcão é onde a equipe ficou
   cheia. Gravação sem o balcão, ou sem a volta, não é guardada.
+
+### RN-155 — Ver e corrigir o trajeto (D)
+Em Caça → “Ver o caminho do Pokécenter” (ou do Pokémart), o trajeto gravado aparece sobre a foto de cada lugar, trecho a
+trecho: por onde anda, em que ordem, onde acaba, para que lado sai ou vira, e como ela sai da grama até o começo dele. Dá
+para pintar outro caminho, mudar o fim e marcar o que evitar. Trecho com buraco não é salvo: o aviso diz qual e o que
+falta. As teclas do balcão não mudam aqui: para isso, grava-se de novo.
 
 ### RN-149 — Batalha no meio de uma gravação (D)
 Ao fotografar um lugar ou gravar um trajeto, batalha não atrapalha. Uma tela só entra na foto se nenhuma batalha abrir até
@@ -406,6 +413,10 @@ pelo menos 10 minutos, uma linha para `frames/sessoes.csv` (as 500 mais recentes
 ### RN-117 — Editor da zona (D)
 Janela própria: pintar (arrastar, ou Shift + arrastar para retângulo), vermelho, apagar, desfazer e ver onde a
 personagem está. “Salvar e usar” só escolhe a zona se der para caçar nela; senão, salva e diz o que falta.
+
+### RN-156 — Escolher a zona com pesquisa (D)
+A zona de caça é escolhida num seletor pesquisável, uma por vez, em ordem de nome (Route 2 antes de Route 10), com os
+trajetos que cada uma já tem gravados.
 
 ### RN-050 — Pokébolas por lista (D)
 Em todo campo de pokébola (captura e shiny) as bolas são marcadas num seletor pesquisável de várias

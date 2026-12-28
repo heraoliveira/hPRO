@@ -188,6 +188,33 @@ def test_rn135_red_around_the_grass_does_not_hold_her(world):
     assert w.at == 0 and w.now.on_grass()
 
 
+def test_rn135_the_nurse_asks_and_the_answer_is_yes(world, monkeypatch):
+    """Route 3: a gravação perdeu o 1º espaço, e o “1” saiu antes de a pergunta abrir."""
+    from pathlib import Path
+
+    from hpro.vision.dialogs import yes_key
+    img = cv2.imread(str(Path(__file__).parent / "fixtures" / "enfermeira_pergunta.jpg"))
+    assert yes_key(img) == "1" and yes_key(np.zeros_like(img)) == ""
+    bot, w = world
+    t = record(bot, w).trip
+    t.legs[1].acts = [tr.Act("1"), tr.Act("space")]
+    t.save(bot.zone)
+    bot.trips.restart(bot.zone)
+    asked = []
+    monkeypatch.setattr("hpro.play.trips.yes_key", lambda _i: "1" if asked else "")
+    press = w.key_down
+
+    def talk(k):
+        press(k)
+        if w.at == 1 and k == "space":
+            asked.append(1)
+        elif k == "1" and asked:
+            bot.hp[0] = 1.0
+    w.key_down = talk
+    travel(bot, w)
+    assert not bot._pause.is_set() and any("voltei do Pokécenter" in m for m in bot.logs), bot.logs
+
+
 def test_rn135_exit_key_recorded_wrong(world):
     bot, w = world
     t = record(bot, w).trip

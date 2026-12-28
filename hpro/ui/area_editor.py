@@ -14,7 +14,8 @@ from .theme import C
 
 TOOLS = (("walk", "🟩  Caçar aqui"), ("block", "🟥  Não caçar aqui"), ("erase", "🧽  Apagar"),
          ("pan", "✋  Mover o mapa"))
-COLORS = {WALK: (80, 220, 60), BLOCK: (60, 60, 235)}          # BGR
+COLORS = {WALK: (80, 220, 60), BLOCK: (60, 60, 235),           # BGR
+          "path": (240, 170, 30), "loose": (200, 60, 230)}      # só no editor de trajeto
 ZOOMS = (0.15, 0.2, 0.3, 0.4, 0.5, 0.7, 1.0)
 
 
@@ -70,6 +71,14 @@ def render(m: PhotoMap, cells: dict[Cell, str], view: tuple[float, float], zoom:
 
 
 class AreaEditor(tk.Toplevel):
+    TOOLS = TOOLS
+    HEADING = "Pintar"
+    CLEAR = "Limpar pintura"
+    HELP = ("O verde é uma cerca: ela anda por ele todo e\nnunca planeja sair.\n\n"
+            "Se você a deixar fora, ela entra no verde\npelo caminho mais curto.\n\n"
+            "Vermelho marca o que tem no meio: moita,\npedra, poste, treinador.\n\n"
+            "Perto da troca de mapa, deixe 1 tile sem\npintar.")
+
     def __init__(self, master, area: PhotoMap, where: Callable[[], Cell | None] = lambda: None,
                  on_use: Callable[[str], None] = lambda key: None, log=print,
                  on_save: Callable[[], None] = lambda: None) -> None:
@@ -103,8 +112,9 @@ class AreaEditor(tk.Toplevel):
         self.canvas.pack(side="left", fill="both", expand=True)
         self.photo_id = self.canvas.create_image(0, 0, anchor="nw")
 
-        ttk.Label(side, text="Pintar", style="CardTitle.TLabel").pack(anchor="w")
-        for key, label in TOOLS:
+        self._top(side)
+        ttk.Label(side, text=self.HEADING, style="CardTitle.TLabel").pack(anchor="w")
+        for key, label in self.TOOLS:
             tk.Radiobutton(side, text=label, value=key, variable=self.tool, indicatoron=False, bg=C["app"],
                            fg=C["text"], selectcolor=C["accent_strong"], activebackground=C["card_hover"],
                            activeforeground=C["text"], relief="flat", bd=0, anchor="w", padx=10, pady=5,
@@ -115,21 +125,15 @@ class AreaEditor(tk.Toplevel):
         bar = ttk.Frame(side, style="Card.TFrame")
         bar.pack(fill="x")
         ttk.Button(bar, text="Desfazer", command=self.undo_last, takefocus=False).pack(side="left")
-        ttk.Button(bar, text="Limpar pintura", command=self.clear, takefocus=False).pack(side="left", padx=6)
+        ttk.Button(bar, text=self.CLEAR, command=self.clear, takefocus=False).pack(side="left", padx=6)
         ttk.Button(side, text="📍  Onde ela está agora?", command=self.find_me, takefocus=False).pack(fill="x", pady=6)
 
-        ttk.Label(side, text="O verde é uma cerca: ela anda por ele todo e\nnunca planeja sair.\n\n"
-                             "Se você a deixar fora, ela entra no verde\npelo caminho mais curto.\n\n"
-                             "Vermelho marca o que tem no meio: moita,\npedra, poste, treinador.\n\n"
-                             "Perto da troca de mapa, deixe 1 tile sem\npintar.",
-                  style="Hint.TLabel", justify="left").pack(anchor="w", pady=(10, 0))
         foot = ttk.Frame(side, style="Card.TFrame")
         foot.pack(side="bottom", fill="x", pady=(8, 0))
-        ttk.Button(foot, text="Salvar", command=self.save, takefocus=False).pack(side="left")
-        ttk.Button(foot, text="Salvar e usar", style="CardAccent.TButton", command=self.save_and_use,
-                   takefocus=False).pack(side="right")
+        self._foot(foot)
         self.status = ttk.Label(side, text="", style="Card.TLabel", wraplength=280, justify="left")
         self.status.pack(side="bottom", fill="x", pady=(6, 0))
+        ttk.Label(side, text=self.HELP, style="Hint.TLabel", justify="left").pack(anchor="w", pady=(10, 0))
 
         c = self.canvas
         c.bind("<Configure>", lambda _e: self.redraw())
@@ -145,6 +149,14 @@ class AreaEditor(tk.Toplevel):
         c.bind("<Button-4>", lambda e: self._zoom_at(e.x, e.y, 1))
         c.bind("<Button-5>", lambda e: self._zoom_at(e.x, e.y, -1))
         c.bind("<Control-z>", lambda _e: self.undo_last())
+
+    def _top(self, side) -> None:
+        """O que vem acima das ferramentas."""
+
+    def _foot(self, foot) -> None:
+        ttk.Button(foot, text="Salvar", command=self.save, takefocus=False).pack(side="left")
+        ttk.Button(foot, text="Salvar e usar", style="CardAccent.TButton", command=self.save_and_use,
+                   takefocus=False).pack(side="right")
 
     # ------------------------------------------------------------ desenho
     def size(self) -> tuple[int, int]:
@@ -172,10 +184,13 @@ class AreaEditor(tk.Toplevel):
         w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
         if w < 10 or h < 10:
             return
-        img = render(self.map, self.cells, tuple(self.view), self.zoom, (w, h), self.me, self.rect)
+        img = self._image((w, h))
         rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
         self.photo = tk.PhotoImage(master=self, data=b"P6 %d %d 255\n" % (w, h) + rgb.tobytes(), format="PPM")
         self.canvas.itemconfigure(self.photo_id, image=self.photo)
+
+    def _image(self, size: tuple[int, int]) -> np.ndarray:
+        return render(self.map, self.cells, tuple(self.view), self.zoom, size, self.me, self.rect)
 
     # ------------------------------------------------------------ mouse
     def cell(self, x: float, y: float) -> Cell:
@@ -183,8 +198,10 @@ class AreaEditor(tk.Toplevel):
 
     def _hover(self, e) -> None:
         c = self.cell(e.x, e.y)
-        kind = {WALK: "caça aqui", BLOCK: "não caça aqui"}.get(self.cells.get(c, ""), "sem pintura")
-        self.say(f"tile {c[0]},{c[1]} — {kind}")
+        self.say(f"tile {c[0]},{c[1]} — {self.kind(c)}")
+
+    def kind(self, c: Cell) -> str:
+        return {WALK: "caça aqui", BLOCK: "não caça aqui"}.get(self.cells.get(c, ""), "sem pintura")
 
     def _press(self, e, tool: str) -> None:
         self.canvas.focus_set()
@@ -192,7 +209,7 @@ class AreaEditor(tk.Toplevel):
         if tool == "pan":
             self._drag = ("pan", e.x, e.y, *self.view)
             return
-        self.undo = [*self.undo[-49:], dict(self.cells)]
+        self.undo = [*self.undo[-49:], self._state()]
         self._last = c
         if e.state & 0x0001:                     # Shift: retângulo
             self._drag = ("rect", tool, c)
@@ -245,8 +262,15 @@ class AreaEditor(tk.Toplevel):
 
     def undo_last(self) -> None:
         if self.undo:
-            self.cells = self.undo.pop()
+            self._restore(self.undo.pop())
             self.redraw()
+
+    def _state(self):
+        """O que o Desfazer guarda."""
+        return dict(self.cells)
+
+    def _restore(self, state) -> None:
+        self.cells = state
 
     def clear(self) -> None:
         self.undo = [*self.undo[-49:], dict(self.cells)]

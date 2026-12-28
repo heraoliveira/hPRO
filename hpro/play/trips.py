@@ -8,6 +8,7 @@ import numpy as np
 from ..control import trip as tr
 from ..control.photomap import PhotoMap
 from ..control.zone import DIRS
+from ..vision.dialogs import yes_key
 from ..vision.hud import party_hp
 from .part import Part
 
@@ -183,7 +184,7 @@ class Trips(Part):
                 return True
             if self.bot.should_stop():
                 return False
-            self._tap("space")
+            self._tap(img is not None and yes_key(img) or "space")      # “Would you like me to heal…? 1. Yes”
         self._fail("falei no balcão, mas a equipe não foi curada", img)
         return False
 

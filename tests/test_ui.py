@@ -204,8 +204,94 @@ def test_rn117_editor_paints_saves_and_selects_the_map(tmp_path, monkeypatch):
         assert app.home.mini.map.cells == green                                 # o mapa do painel acompanha
         ed.save_and_use()
         assert Config.load(tmp_path / "c.yaml").zone == "rota_de_teste"
-        assert app.fields["zone"].var.get() == "Rota de teste" and app.maps.ready()
+        assert "Rota de teste" in app.fields["zone"].var.get() and app.maps.ready()
         assert photomap.PhotoMap.load("rota_de_teste").cells == green
+    finally:
+        app.destroy()
+
+
+@needs_display
+def test_rn155_trip_is_shown_and_corrected_on_the_map(tmp_path, monkeypatch):
+    import numpy as np
+
+    from hpro.control import photomap
+    from hpro.control import trip as tr
+    from hpro.ui.trip_editor import TripEditor
+    monkeypatch.chdir(tmp_path)
+    from hpro import gui
+    monkeypatch.setattr(gui, "CFG_PATH", tmp_path / "c.yaml")
+
+    def photo(name, seed):
+        m = photomap.PhotoMap(name)
+        m.begin(np.random.default_rng(seed).integers(0, 255, (1080, 1920, 3), np.uint8), (960, 525), 70)
+        return m
+    zone = photo("Rota de teste", 0)
+    zone.cells = {(x, 4): "walk" for x in range(4)}
+    zone.save()
+    out, inside = photo("x", 0), photo("y", 1)
+    legs = [tr.Leg(0, [(0, 2), (0, 1), (0, 0)], exit="up"),
+            tr.Leg(1, [(0, 1), (0, 0)], "up", [tr.Act("space")], counter=True),
+            tr.Leg(1, [(0, 1), (0, 2)], exit="left"), tr.Leg(0, [(0, 2)])]
+    tr.Trip("pokecenter", [out, inside], legs).save(zone)
+    app = open_app(gui)
+    try:
+        app.maps.use(zone.slug)
+        app.maps.edit_trip("pokecenter")
+        ed = next(w for w in app.winfo_children() if isinstance(w, TripEditor))
+        ed.update()
+        assert ed.approach() == ((0, 4), [(0, 3), (0, 2)]) and "sem buracos" in ed.status.cget("text")
+        assert ed._image((300, 300)).shape == (300, 300, 3)
+        ed.paint([(0, 1)], "erase")                              # um buraco no meio: não salva pela metade
+        assert not ed.save() and "buraco" in ed.status.cget("text")
+        ed.paint([(1, 2), (1, 1), (1, 0)], "path")               # contorna por fora
+        assert ed.path(0) == ([(0, 2), (1, 2), (1, 1), (1, 0), (0, 0)], set())
+        ed.which.set(2)
+        ed._pick()
+        ed.side_box.set("para baixo")
+        ed._side_chosen()
+        ed.undo_last()
+        assert ed.sides[2] == "left"
+        ed.side_box.set("para baixo")
+        ed._side_chosen()
+        assert ed.save()
+        t = tr.load(zone, "pokecenter")
+        assert t.legs[0].path == [(0, 2), (1, 2), (1, 1), (1, 0), (0, 0)] and t.legs[2].exit == "down"
+        assert t.legs[1].path == legs[1].path and [a.key for a in t.legs[1].acts] == ["space"] and t.legs[1].counter
+        assert t.places[0].image is not None
+        ed.close()
+    finally:
+        app.destroy()
+
+
+@needs_display
+def test_rn156_zone_is_picked_by_searching_one_at_a_time(tmp_path, monkeypatch):
+    import json
+
+    from hpro.control import photomap
+    from hpro.ui.select_dialog import SelectDialog
+    monkeypatch.chdir(tmp_path)
+    from hpro import gui
+    monkeypatch.setattr(gui, "CFG_PATH", tmp_path / "c.yaml")
+    for name in ("Route 10", "Route 2", "Mt. Moon B1F"):
+        p = photomap.AREAS_DIR / photomap.slug(name)
+        p.mkdir(parents=True)
+        (p / "area.json").write_text(json.dumps({"name": name}), "utf-8")
+    trip = photomap.AREAS_DIR / "route_2" / "trajetos" / "pokecenter"
+    trip.mkdir(parents=True)
+    (trip / "trajeto.json").write_text("{}", "utf-8")
+    app = open_app(gui)
+    try:
+        f = app.fields["zone"]
+        labels = [label for _, label in f.options()]
+        assert [x.split("   ")[0] for x in labels] == ["Mt. Moon B1F", "Route 2", "Route 10"]
+        assert "Pokécenter" in labels[1] and "Pokécenter" not in labels[2]
+        d = SelectDialog(app, "Zona", f.options(), [], multi=False)
+        d.query.set("moon")
+        assert d.visible == ["mt_moon_b1f"]
+        d._enter()
+        assert d.result == ["mt_moon_b1f"]
+        f.set(d.result)
+        assert f.get() == "mt_moon_b1f" and "Mt. Moon B1F" in f.var.get()
     finally:
         app.destroy()
 
