@@ -83,6 +83,11 @@ class Trips(Part):
             self._trouble(r.trouble)
         return True
 
+    def resume(self) -> None:
+        """O jogo foi reaberto: a conversa no balcão se perdeu, então refaz este trecho desde o começo."""
+        if self.trip:
+            self._enter(self._i)
+
     def _done_acts(self) -> bool:
         return not any(k.counter for k in self.trip.legs[self._i:])
 

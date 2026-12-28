@@ -15,6 +15,7 @@ HINTS = {                                    # estados em que a caça está espe
     "jogo minimizado": "Abra a janela do jogo de novo; pode ficar atrás das outras.",
     "sem a imagem do jogo": "O Windows não está mostrando o jogo (tela bloqueada?). Continuo assim que ele aparecer.",
     "reabrindo o jogo": "Fecha, espera uns segundos, abre e entra. Leva de um a dois minutos.",
+    "esperando para reabrir": "O jogo não voltou na última tentativa. Tento de novo sozinho daqui a pouco.",
     "esperando você": "Você está em outra janela. Volto quando você abrir o jogo ou parar de mexer no PC.",
 }
 

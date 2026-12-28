@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-153**.
+  só fica o que vale hoje. O próximo código livre é o **RN-154**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -251,7 +251,14 @@ está aberto. Tecla que não faz efeito vira um clique; depois de três seguidas
 Opcional (`reopen.enabled`, desligado por padrão). Num momento sorteado entre 30 min e 1h30, sorteado de novo a cada vez,
 o bot fecha o jogo, espera de 6 a 15 segundos, abre, clica no servidor escolhido e volta a caçar. Nunca em batalha
 nem pausado, nem no meio de um trajeto. Usa só o login que o próprio jogo lembra, com até 4 tentativas.
-Se não chegar ao mapa, pausa e avisa. O jogo pode abrir tomando a frente: a janela que ela usava volta na hora.
+Se não chegar ao mapa, continua tentando (RN-153). O jogo pode abrir tomando a frente: a janela que ela usava volta na hora.
+
+### RN-153 — O jogo fechou sozinho: abre de novo (D)
+Ela nunca fecha o jogo com a caça ligada: se a janela dele sumiu, ele caiu. O bot abre, entra e volta a caçar sozinho, com
+ou sem `reopen.enabled`, também no meio de uma batalha (que não conta como resultado) ou de um trajeto (refaz o trecho em
+que estava). Se ela já abriu o jogo, continua dele. Não deu: tenta de novo em 1, 2, 5, 15 e depois a cada 30 min; na 3ª
+tentativa seguida sem voltar ao mapa avisa, no HUD e no celular, e continua tentando. Cair de novo menos de 5 min depois de
+voltar conta como tentativa que não deu. Em pausa não abre nada: abre ao retomar. Só chama por ela se o executável não existe.
 
 ### RN-129 — Pouca CPU, e IA só na dúvida (D)
 O OCR roda numa thread que dorme entre as leituras, no tamanho que o texto pede. O que não mudou na tela não é lido de
@@ -353,8 +360,8 @@ tentando de novo. A cada 4 segundos olha o painel da equipe: quando todos estive
 da zona, volta a caçar sozinho e relê as fichas. Se o HP já estava cheio, a cura não aparece na tela: aí é pelo Retomar.
 
 ### RN-132 — Sem a imagem do jogo, espera (P)
-Tela bloqueada, aviso de administrador do Windows ou jogo fechado: o Windows não entrega a imagem. Isso não é erro nem
-batalha travada. O bot espera e continua assim que a imagem volta; se a janela do jogo não existe mais, pausa e avisa.
+Tela bloqueada ou aviso de administrador do Windows: o Windows não entrega a imagem. Isso não é erro nem
+batalha travada. O bot espera e continua assim que a imagem volta; se a janela do jogo não existe mais, é a RN-153.
 
 ### RN-119 — Telas de diagnóstico têm limite (P)
 Imagens de encontros e telas de diagnóstico ficam 3 dias em `frames/`, no máximo 60 telas de cada tipo; das de shiny,
@@ -435,8 +442,8 @@ volta para a anterior e nada fecha. Arquivo do programa mudado nesta pasta não 
 ### RN-061 — Volta sozinho depois do aviso (D)
 Depois de uma pausa com aviso, o bot retoma sozinho em `safety.attention_resume_min` minutos
 (padrão 30; 0 = só manual). Retomar pelo HUD também vale. Só volta com ela o que é escolha dela ou precisa das mãos dela:
-golpe e evolução no modo “pausa”, raro no modo “pausa”, outro jogador na batalha, janela que só ela sabe responder, jogo
-fechado ou fora do mapa. Pausa pedida por ela também espera.
+golpe e evolução no modo “pausa”, raro no modo “pausa”, outro jogador na batalha, janela que só ela sabe responder ou
+executável do jogo que não existe. Pausa pedida por ela também espera.
 
 ### RN-063 — Limites da sessão (D)
 Com `safety.max_battles` ou `safety.max_minutes` (0 = sem limite), o bot termina a batalha em que está e para sozinho.

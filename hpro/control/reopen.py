@@ -1,7 +1,7 @@
-"""Fecha e abre o jogo de novo (RN-128): depois de horas aberto ele fica lento.
+"""Fecha e abre o jogo de novo: depois de horas aberto ele fica lento (RN-128), e às vezes fecha sozinho (RN-153).
 
 Quem lembra o usuário e a senha é o próprio jogo (“Remember Password”): o bot só clica no botão do
-servidor. Se o login não estiver lembrado, avisa e deixa com a jogadora.
+servidor.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from ..vision.ocr import read_block
 
 SERVERS = ("gold", "silver")
 OPEN_S = 120.0             # do clique no executável até a tela de entrada
+MISSING = "não achei o jogo"
 LOGIN_S = 180.0            # da tela de entrada até o mapa (pode haver fila)
 CLICKS = 4                 # quantas vezes tenta o botão antes de concluir que o login não vai
 
@@ -47,27 +48,43 @@ class Reopener:
         self.win, self.exe, self.server, self.trace = win, exe, server, trace
         self.stopped, self.clock, self.sleep = stopped, clock, sleep
 
-    def run(self) -> str:
-        """"" = jogo reaberto e no mapa; senão, por que não deu ("parado" = mandaram parar)."""
+    def run(self, keep: bool = False) -> str:
+        """"" = jogo reaberto e no mapa; senão, por que não deu ("parado" = mandaram parar).
+
+        `keep`: se o jogo já está aberto (ela abriu, ou a reabertura parou no meio), continua dele em vez de fechar."""
         if not Path(self.exe).is_file():
-            return f"não achei o jogo em {self.exe}"
+            return f"{MISSING} em {self.exe}"
         before = self.win.front_window()
-        if not self.win.close_game():
+        is_open = self.win.find()                 # pode já ter fechado sozinho: aí não há o que fechar
+        if keep and (is_open or self._launching()):
+            return self._enter(before, joined=True)
+        if is_open and not self.win.close_game():
             return "o jogo não fechou"
+        if not is_open and self._launching():     # abriu na tentativa anterior e nunca mostrou a janela
+            self.win.process.kill()
         self._pause(random.uniform(6, 15))
         if self.stopped():
             return "parado"
-        self.launch()
+        try:
+            self.launch()
+        except OSError as e:
+            return f"o Windows não abriu o jogo ({e})"
         return self._enter(before)
+
+    def _launching(self) -> bool:
+        """O jogo que o bot abriu ainda está rodando?"""
+        p = self.win.process
+        return p is not None and p.poll() is None
 
     def launch(self) -> None:
         kw = {}
         if sys.platform == "win32" and self.win.background:
             kw["startupinfo"] = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=4)
-        subprocess.Popen([self.exe], cwd=str(Path(self.exe).parent), **kw)
+        self.win.process = subprocess.Popen([self.exe], cwd=str(Path(self.exe).parent), **kw)
 
-    def _enter(self, before: int) -> str:
-        t_end, opened, clicks, next_click, given = self.clock() + OPEN_S, False, 0, 0.0, False
+    def _enter(self, before: int, joined: bool = False) -> str:
+        """Da janela aparecendo até o mapa. `joined`: o jogo já estava aberto, talvez até no mapa."""
+        t_end, opened, clicks, next_click, given = self.clock() + OPEN_S, False, 0, 0.0, joined
         while self.clock() < t_end:
             if self.stopped():
                 return "parado"
@@ -81,7 +98,7 @@ class Reopener:
                 continue
             buttons = login_buttons(img)
             if not buttons:
-                if opened and in_world(img):
+                if (opened or joined) and in_world(img):
                     return ""
                 continue
             if not opened:

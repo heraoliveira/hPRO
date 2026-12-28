@@ -201,22 +201,6 @@ def test_rn132_no_picture_waits_without_counting_as_an_error(bot, monkeypatch):
     assert any("apareceu de novo" in m for m in bot.lines) and not bot._blind_since
 
 
-def test_rn132_closed_game_calls_her(bot, monkeypatch):
-    now = [1000.0]
-    monkeypatch.setattr("hpro.bot.time.time", lambda: now[0])
-    monkeypatch.setattr("hpro.bot.time.sleep", lambda s: now.__setitem__(0, now[0] + s))
-    bot.win.exists = lambda: False
-
-    def gone():
-        raise win.CaptureLost
-    bot.win.capture = gone
-    for _ in range(14):
-        bot._blind()
-        if bot._pause.is_set():
-            break
-    assert bot._pause.is_set() and "o jogo fechou" in bot.alert and not bot.resume_at
-
-
 def test_rn132_the_loop_survives_a_long_blackout(bot, monkeypatch):
     seen = []
 
@@ -370,7 +354,7 @@ def test_rn128_stop_key_and_failures(client, bot, monkeypatch):
     assert "não achei" in r.run()
     monkeypatch.setattr("hpro.bot.Reopener", lambda *_a: r)
     bot.reopen_game("teste")
-    assert bot._pause.is_set() and "não consegui voltar" in bot.alert and not bot.resume_at
+    assert bot._pause.is_set() and "não achei" in bot.alert and not bot.resume_at
 
 
 def test_rn128_launch_uses_only_the_configured_game(monkeypatch, tmp_path):
@@ -379,6 +363,138 @@ def test_rn128_launch_uses_only_the_configured_game(monkeypatch, tmp_path):
     exe = str(tmp_path / "JogoDeTeste.exe")
     Reopener(FakeWin(), exe, "gold").launch()
     assert calls == [([exe], str(tmp_path))]
+
+
+# ---------------------------------------------------------------- o jogo fechou sozinho
+@pytest.fixture
+def crashed(bot, monkeypatch):
+    """A caça com um jogo que cai; cada volta ao jogo dá o próximo resultado de `results`."""
+    now = [10000.0]
+    monkeypatch.setattr("hpro.bot.time.time", lambda: now[0])
+    monkeypatch.setattr("hpro.bot.time.sleep", lambda s: now.__setitem__(0, now[0] + max(s, 0.01)))
+    bot.now, bot.results, bot.runs, bot.told = now, [], [], []
+    bot.win.alive = True
+    bot.win.exists = bot.win.find = lambda: bot.win.alive
+    bot.tell = lambda _kind, text: bot.told.append(text)
+
+    class Fake:
+        def __init__(self, *_a):
+            pass
+
+        def run(self, keep=False):
+            bot.runs.append((now[0], keep))
+            why = bot.results.pop(0) if bot.results else ""
+            bot.win.alive = not why
+            return why
+    monkeypatch.setattr("hpro.bot.Reopener", Fake)
+    return bot
+
+
+def test_rn153_opens_the_game_by_itself_even_with_the_option_off(crashed):
+    b = crashed
+    assert not b.cfg.reopen.enabled and not b._game_out() and not b.runs
+    b.battle.active, b.dialogs.due = True, True
+    b.win.alive = False
+    assert b._game_out() and b.runs == [(10000.0, True)]
+    assert not b._pause.is_set() and not b.alert and not b._game_out()
+    assert not b.battle.active and not b.dialogs.due and b.stats.defeated == 0
+
+
+def test_rn153_keeps_trying_less_often_and_tells_her_once(crashed):
+    b = crashed
+    b.win.alive, b.results = False, ["o jogo não abriu"] * 6
+    while b._game_out():
+        b.now[0] += 5
+        assert not b._pause.is_set() and b.now[0] < 20000
+    gaps = [round((y[0] - x[0]) / 60) for x, y in zip(b.runs, b.runs[1:], strict=False)]
+    assert gaps == [1, 2, 5, 15, 30, 30] and len(b.told) == 1 and not b.alert
+
+
+def test_rn153_she_opened_it_while_waiting(crashed, monkeypatch):
+    b = crashed
+    monkeypatch.setattr("hpro.bot.in_world", lambda _i: True)
+    b.win.alive, b.results = False, ["o jogo não abriu"]
+    assert b._game_out() and b._game_out() and b.stats.state == "esperando para reabrir"
+    b.win.alive = True
+    assert b._game_out() and not b._game_out() and len(b.runs) == 1
+
+
+def test_rn153_falling_right_after_coming_back_waits(crashed):
+    b = crashed
+    b.win.alive = False
+    b._game_out()
+    b.now[0] += 60
+    b.win.alive = False
+    assert b._game_out() and len(b.runs) == 1 and b._again_at > b.now[0]
+    b.now[0] += 61
+    assert b._game_out() and len(b.runs) == 2
+    b.now[0] += 1000                                         # firme por um bom tempo: abre na hora
+    b.win.alive = False
+    b._game_out()
+    assert len(b.runs) == 3
+
+
+def test_rn153_the_loop_reopens_and_goes_on_but_not_while_paused(crashed, monkeypatch):
+    b = crashed
+    ticks = []
+
+    def tick():
+        ticks.append(1)
+        if len(ticks) == 1:
+            b.win.alive = False
+            raise win.CaptureLost
+        b.stop("fim")
+    monkeypatch.setattr(b, "_tick", tick)
+    monkeypatch.setattr(b, "_load_zone", lambda: True)
+    b._run()
+    assert len(ticks) == 2 and len(b.runs) == 1 and not b._pause.is_set()
+
+    b._stop.clear()
+    b._pause.set()
+    b.win.alive, waits = True, []
+
+    def paused():
+        b.win.alive = False
+        waits.append(1)
+        if len(waits) > 5:
+            b.stop("fim")
+    monkeypatch.setattr(b, "_while_paused", paused)
+    b._run()
+    assert len(waits) == 6 and len(b.runs) == 1
+
+
+def test_rn153_a_dead_game_is_opened_without_closing(client):
+    w, r = client(closes=False)                              # fechar daria erro: não há janela
+    w.open = False
+    assert r.run(keep=True) == "" and w.inputs == [("click", 1030, 759)]
+
+
+def test_rn153_goes_on_from_the_game_she_opened(client):
+    w, r = client(closes=False)
+    r.launch = lambda: pytest.fail("abriu uma segunda cópia")
+    w.img = "mapa"
+    assert r.run(keep=True) == "" and not w.inputs and not w.returned
+    w.img = LOGIN
+    assert r.run(keep=True) == "" and w.inputs == [("click", 1030, 759)]
+
+
+def test_rn153_never_two_copies_of_the_game(client):
+    class Process:
+        killed = False
+
+        def poll(self):
+            return None
+
+        def kill(self):
+            self.killed = True
+    w, r = client()
+    w.open, w.process = False, Process()                     # abriu, mas a janela nunca apareceu
+    assert r.run() == "" and w.process.killed
+
+    def refused():
+        raise OSError("acesso negado")
+    r.launch = refused
+    assert "acesso negado" in r.run()
 
 
 # ---------------------------------------------------------------- HUD

@@ -17,7 +17,7 @@ from .ai import VisionService
 from .calibration import Calibration
 from .config import Config
 from .control.photomap import WALK, PhotoMap
-from .control.reopen import Reopener
+from .control.reopen import MISSING, Reopener, in_world
 from .control.walker import Walker
 from .control.win import CaptureLost, Elsewhere, make_window
 from .control.winapi import idle_seconds, key_pressed
@@ -36,8 +36,12 @@ from .vision.hud import party_hp
 
 KEEP_FRAMES = 60                  # telas de diagnóstico guardadas por tipo (as de shiny ficam todas)
 # estados em que há uma janela do jogo aberta por ele: não é hora de fechar o programa
-IN_THE_MIDDLE = ("curando a equipe", "conhecendo a equipe", "respondendo ao jogo", "reabrindo o jogo")
+IN_THE_MIDDLE = ("curando a equipe", "conhecendo a equipe", "respondendo ao jogo", "reabrindo o jogo",
+                 "esperando para reabrir")
 BLIND_S = 5                       # sem a imagem do jogo por isso tudo: avisa
+AGAIN_MIN = (1, 2, 5, 15, 30)     # não conseguiu reabrir o jogo: espera isso, cada vez mais, e tenta de novo
+STEADY_S = 300                    # reaberto há mais que isso, a próxima queda é outra história
+TELL_AFTER = 3                    # tentativas seguidas sem voltar ao mapa: avisa (e continua tentando)
 
 
 class Bot:
@@ -72,6 +76,9 @@ class Bot:
         self._blind_since = 0.0          # desde quando o Windows não entrega a imagem do jogo
         self._blind_said = False
         self._reopen_at = 0.0            # quando fechar e abrir o jogo (0 = ainda não sorteado)
+        self._out = False                # o jogo fechou, ou ainda não voltou ao mapa depois de reaberto (RN-153)
+        self._fails = 0                  # tentativas seguidas de voltar ao mapa que não deram certo
+        self._again_at = self._back_at = 0.0     # quando tentar de novo; quando voltou da última vez
         self._errors: list[float] = []   # erros inesperados recentes
         self._in_use = self._fixed()     # as opções que só valem depois de trocar de peça (RN-150)
         self._resting = False            # parado até a equipe ser curada
@@ -134,6 +141,7 @@ class Bot:
         self._resting = False
         self._take_front = True
         self._reopen_at = 0.0
+        self._out, self._fails, self._again_at, self._back_at = False, 0, 0.0, 0.0
         self._blind_since, self._blind_said = 0.0, False
         self._in_use = self._fixed()
         self.stats = Stats()
@@ -215,8 +223,9 @@ class Bot:
         self._take_front = True
         self._pause.clear()
         self._resting = False
-        self.resume_at = self._alert_at = 0.0
+        self.resume_at = self._alert_at = self._again_at = 0.0
         self.alert = ""
+        self._fails = 0                            # se ela abriu o jogo na pausa, continua dele
         self.recovery.restart()
         self.battle.progress_at = time.time()
 
@@ -273,6 +282,11 @@ class Bot:
                     self._over("terminei: cheguei ao limite que você marcou")
                     break
                 try:
+                    t0 = time.time()
+                    if self._game_out():
+                        time.sleep(0.25)
+                        self.stats.waited += time.time() - t0
+                        continue
                     self._apply_changes()
                     if cleanup.due():
                         cleanup.tidy(self.frames_dir, self.trace)
@@ -325,8 +339,7 @@ class Bot:
         Volta quando o jogo volta para a frente ou quando ninguém mexe em nada por `window.share_wait_s`."""
         if self._take_front:
             self._take_front = False
-            if not self.win.find():                  # fecharam o jogo enquanto o bot estava pausado
-                self.attention_pause("o jogo não está aberto: abra, entre na conta e clique em Retomar", resume=False)
+            if not self.win.find():                  # acabou de fechar: _game_out cuida
                 return True
             self.win.focus(force=True)
         if self.win.usable():
@@ -365,7 +378,9 @@ class Bot:
         return True
 
     def _blind(self) -> None:
-        """O Windows não entregou a imagem: tela bloqueada, aviso de administrador, jogo fechado. Espera (RN-132)."""
+        """O Windows não entregou a imagem: tela bloqueada, aviso de administrador. Espera (RN-132).
+
+        Se foi o jogo que fechou, `_game_out` reabre na volta seguinte."""
         now = time.time()
         if not self._blind_since:
             self._blind_since = now
@@ -373,10 +388,7 @@ class Bot:
         away = now - self._blind_since
         self.battle.progress_at = now                    # esse tempo não conta como batalha travada
         self.stats.state = "sem a imagem do jogo"
-        if away > BLIND_S and not self.win.exists():
-            self._blind_since = 0.0
-            self.attention_pause("o jogo fechou: abra, entre na conta e clique em Retomar", resume=False)
-        elif away > BLIND_S and not self._blind_said:
+        if away > BLIND_S and not self._blind_said:
             self._blind_said = True
             self.log("⏸ o Windows não está mostrando o jogo (tela bloqueada?): continuo assim que ele aparecer")
         time.sleep(0.5)
@@ -528,9 +540,73 @@ class Bot:
         busy = self.trips.trip or self.dialogs.due or now - self.battle.ended_at <= 4
         return now >= self._reopen_at and not busy
 
-    def reopen_game(self, why_now: str) -> None:
-        """Fecha o jogo, espera, abre, entra e volta a caçar (RN-128)."""
+    def _game_out(self) -> bool:
+        """O jogo fechou sozinho? Abre, entra e volta a caçar sem esperar por ela (RN-153). True = ainda não voltou."""
+        if not self._out and self.win.exists():
+            return False
+        now = time.time()
+        if not self._out:
+            self._out = True
+            self._drop_all()
+            self.log("⚠ o jogo fechou sozinho")
+            if now - self._back_at > STEADY_S:
+                self._fails = 0
+            else:                                    # caiu logo depois de voltar: não fica abrindo sem parar
+                self._try_later("ele fecha logo depois de abrir")
+        if self._fixed()["window"] != self._in_use["window"]:      # ela trocou o executável ou o modo na espera
+            self._in_use["window"] = self._fixed()["window"]
+            self.win = self.walker.win = self._make_window()
+        if now < self._again_at:
+            if self._she_opened():
+                self._back_in_game()
+            else:
+                self.stats.state = "esperando para reabrir"
+            return True
+        # depois de uma tentativa que não deu, começa do zero; antes disso, aproveita o jogo que já estiver aberto
+        self.reopen_game("abrindo o jogo de novo", keep=not self._fails)
+        return True
+
+    def _drop_all(self) -> None:
+        """O que estava no meio se perdeu com o jogo."""
+        self.walker.reset()
+        self.win.release_all()
+        self.battle.drop()
+        self.dialogs.due = False
+        self._blind_since, self._blind_said = 0.0, False
+
+    def _she_opened(self) -> bool:
+        """Esperando para tentar de novo: ela mesma entrou no jogo, ou ele só demorou a carregar?"""
+        try:
+            return self.win.find() and self.win.usable() and in_world(self.win.capture())
+        except CaptureLost:
+            return False
+
+    def _try_later(self, why: str) -> None:
+        mins = AGAIN_MIN[min(self._fails, len(AGAIN_MIN) - 1)]
+        self._fails += 1
+        self._again_at = time.time() + 60 * mins
+        self.log(f"⚠ não consegui voltar ao jogo: {why}. Tento de novo em {mins} min")
+        if self._fails == TELL_AFTER:
+            self.alert = f"não consigo voltar ao jogo: {why}. Continuo tentando sozinho"
+            self.tell("needs", f"⚠ {self.alert[:1].upper() + self.alert[1:]}.")
+            self.alarm()
+
+    def _back_in_game(self) -> None:
+        self._out, self._again_at, self._back_at = False, 0.0, time.time()
+        self.alert = ""
+        self.wait(3.0)                             # o mapa e as outras pessoas ainda aparecendo
+        self.log("✅ jogo reaberto: voltando a caçar")
+        self.recovery.restart()
+        self.trips.resume()
+        self.battle.forget_timers()
+        self.battle.progress_at = time.time()
+
+    def reopen_game(self, why_now: str, keep: bool = False) -> None:
+        """Fecha o jogo, espera, abre, entra e volta a caçar (RN-128). Com `keep`, continua do que já estiver aberto."""
         self.log(f"🔄 {why_now}")
+        if not self._out and time.time() - self._back_at > STEADY_S:
+            self._fails = 0
+        self._out = True                           # até chegar ao mapa
         self.stats.state = "reabrindo o jogo"
         self.walker.reset()
         self._reopen_at = 0.0
@@ -539,17 +615,18 @@ class Bot:
             if not self._stop.is_set() and key_pressed(self.cfg.hotkey_stop):
                 self.stop("tecla de atalho")
             return self._stop.is_set() or self._pause.is_set()
-        why = Reopener(self.win, self.cfg.window.exe_path, self.cfg.reopen.server, self.trace, stopped).run()
+        why = Reopener(self.win, self.cfg.window.exe_path, self.cfg.reopen.server, self.trace, stopped).run(keep)
         if why == "parado":
-            self.log("reabertura interrompida: confira se o jogo está aberto e no mapa antes de continuar")
+            self._fails = 0
+            self.log("reabertura interrompida: ao retomar, continuo de onde o jogo estiver")
+            return
+        if why.startswith(MISSING):                # só ela sabe onde o jogo está
+            self.attention_pause(f"{why}: escolha o executável em Ajustes → Jogo", resume=False)
             return
         if why:
-            self.attention_pause(f"não consegui voltar ao jogo: {why}", resume=False)
+            self._try_later(why)
             return
-        self.wait(3.0)                             # o mapa e as outras pessoas ainda aparecendo
-        self.log("✅ jogo reaberto: voltando a caçar")
-        self.recovery.restart()
-        self.battle.forget_timers()
+        self._back_in_game()
 
     def wait(self, seconds: float) -> None:
         t_end = time.time() + seconds

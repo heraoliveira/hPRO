@@ -31,6 +31,7 @@ class CaptureLost(Exception):
 
 class GameWindow:
     background = False
+    process = None                           # o jogo, quando foi o hPRO que abriu
 
     def __init__(self, title: str = ""):
         self.title = title

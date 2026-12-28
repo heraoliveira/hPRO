@@ -96,6 +96,15 @@ class Battle(Part):
         time.sleep(0.4)  # janela abrindo
         self.bot.rares.read_chat()                # encontro raro é anunciado no chat
 
+    def drop(self) -> None:
+        """O jogo fechou no meio: não há resultado para contar."""
+        if self.active:
+            self.trace(f"batalha vs {self.ctx.enemy or '?'} interrompida: o jogo fechou")
+            self.vision.worker.cancel("battle")
+        self.active = False
+        self.ended_at = time.time()
+        self.forget_timers()
+
     def end(self) -> None:
         self.active = False
         self.ended_at = time.time()
