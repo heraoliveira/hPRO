@@ -46,6 +46,21 @@ AT_IT_S = 60                      # mexeu no PC há menos que isso, com o jogo n
 TELL_AFTER = 3                    # tentativas seguidas sem voltar ao mapa: avisa (e continua tentando)
 
 
+def next_time(clock: str, now: float | None = None) -> float:
+    """A próxima vez que o relógio marcar “22:30”. 0 = não é uma hora."""
+    try:
+        at = time.strptime(clock, "%H:%M")
+    except ValueError:
+        return 0.0
+    now = now or time.time()
+    day = time.localtime(now)
+    for more in (0, 1):
+        t = time.mktime((day.tm_year, day.tm_mon, day.tm_mday + more, at.tm_hour, at.tm_min, 0, 0, 0, -1))
+        if t > now:
+            break
+    return t
+
+
 class Bot:
     def __init__(self, cfg: Config, log=print, frames_dir: str | Path = "frames", persist=None, trace=None,
                  vision: VisionService | None = None, tell=None):
@@ -81,6 +96,8 @@ class Bot:
         self._reopen_at = 0.0            # quando fechar e abrir o jogo (0 = ainda não sorteado)
         self._reopen_asked = False       # ela pediu para reabrir agora
         self._open_game = False          # começar abrindo o jogo, se ele estiver fechado
+        self._stop_want, self._stop_ts = "", 0.0         # a hora de parar que ela marcou, e quando isso é
+        self.stop_spent = False          # a hora chegou: o HUD desmarca (vale uma vez só)
         self._out = False                # o jogo fechou, ou ainda não voltou ao mapa depois de reaberto (RN-153)
         self._fails = 0                  # tentativas seguidas de voltar ao mapa que não deram certo
         self._again_at = self._back_at = 0.0     # quando tentar de novo; quando voltou da última vez
@@ -150,6 +167,7 @@ class Bot:
         self._take_front = True
         self._reopen_at, self._reopen_asked, self._open_game = 0.0, False, open_game
         self._out, self._fails, self._again_at, self._back_at = False, 0, 0.0, 0.0
+        self._stop_want, self._stop_ts = "", 0.0
         self._blind_since, self._blind_said = 0.0, False
         self._in_use = self._fixed()
         self.stats = Stats()
@@ -220,11 +238,15 @@ class Bot:
         still, self._rest_at = cell is not None and cell == self._rest_at, cell
         return still and w.photo.cells.get(cell) == WALK
 
-    def tell(self, kind: str, text: str) -> None:
-        """Aviso no celular, se ela ligou esse tipo (`rare` ou `needs`)."""
+    def tell(self, kind: str, text: str, picture=None) -> None:
+        """Aviso no celular, se ela ligou esse tipo (`rare` ou `needs`), com a foto da batalha, se houver."""
         n = self.cfg.notify
-        if self._tell is not None and n.enabled and getattr(n, kind):
+        if self._tell is None or not n.enabled or not getattr(n, kind):
+            return
+        if picture is None or not n.photo or not picture.size:
             self._tell(text)
+        else:
+            self._tell(text, cv2.imencode(".jpg", picture, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes())
 
     def resume(self) -> None:
         self.walker.reset()
@@ -300,6 +322,11 @@ class Bot:
             while not self._stop.is_set():
                 if key_pressed(self.cfg.hotkey_stop):
                     self.stop("tecla de atalho")
+                    break
+                if self._time_up() and (self._pause.is_set() or not self.battle.active and not self.trips.trip):
+                    self.log(f"⏰ chegou a hora de parar que você marcou ({self._stop_want})")
+                    self.stop_spent = True
+                    self._over("parei: chegou a hora que você marcou")
                     break
                 if self._pause.is_set():
                     self.stats.state = "pausado"
@@ -478,6 +505,13 @@ class Bot:
             left = f" — volto sozinho em {(self.resume_at - now) / 60:.0f} min" if self.resume_at else ""
             self.log(f"🚨 ainda pausado: {self.alert}{left}")
             self.alarm()
+
+    def _time_up(self) -> bool:
+        """Chegou a hora marcada? Conta a partir de quando ela marcou, ou de quando a caça começou."""
+        want = self.cfg.safety.stop_at
+        if want != self._stop_want:
+            self._stop_want, self._stop_ts = want, next_time(want)
+        return bool(self._stop_ts) and time.time() >= self._stop_ts
 
     def _limits_reached(self) -> bool:
         if self.battle.active:                   # termina a que está aberta (RN-063)

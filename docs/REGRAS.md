@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-159**.
+  só fica o que vale hoje. O próximo código livre é o **RN-160**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -407,7 +407,7 @@ resto fica, e o aviso diz qual foi. Um número pela metade num campo do HUD não
 ### RN-144 — O hPRO só mexe no jogo, e nada sai do PC (P)
 A janela do jogo é reconhecida pelo título **e pelo programa** escolhido em Ajustes: pasta ou página com o mesmo nome nunca
 é clicada nem fechada. As telas vão só para o Ollama do endereço configurado (o do próprio PC), direto, sem o proxy do
-Windows. Se ela ligar o Telegram, sai também o texto dos avisos (RN-145) e das respostas ao que ela pede (RN-158), e só texto. Configuração, mapas, registro e telas ficam fora do GitHub. O hPRO não pede nem guarda senha, e só olha o
+Windows. Se ela ligar o Telegram, saem também o texto dos avisos, a foto da batalha com um raro (RN-145) e as respostas ao que ela pede (RN-158): nunca a tela toda. Configuração, mapas, registro e telas ficam fora do GitHub. O hPRO não pede nem guarda senha, e só olha o
 que ela aperta gravando um trajeto, com o jogo na frente e só as teclas do jogo (a de parar vale sempre).
 
 ### RN-145 — Aviso no celular, pelo Telegram (D)
@@ -416,15 +416,26 @@ a chave do robô, nunca a conta, a senha ou o código dela. Para ligar, ela cola
 abre: um código no endereço garante que é ela, e o robô só escreve para essa conversa. Avisa de raro (e de como terminou)
 e de caça parada, seja uma pausa que precisa dela, o limite atingido ou erros seguidos; parar pelo botão ou pela tecla não
 avisa. A chave fica em `calib/telegram.dat`, cifrada pelo Windows, fora do `config.yaml`, do registro e do GitHub. Mandar
-não segura a caça; sem internet, tenta 3 vezes e desiste.
+não segura a caça; sem internet, tenta 3 vezes e desiste. O aviso de raro leva a foto (`notify.photo`, ligado) quando ele
+aparece e no fim: só o título, a cena e a mensagem da batalha, sem o chat. Se a foto não for, o texto vai sozinho.
 
 ### RN-158 — Comandos pelo celular (D)
-Com o Telegram ligado, o hPRO obedece ao que ela escreve ou toca na conversa com o robô (`notify.commands`, ligado): status,
-raros, capturas, últimas linhas, alvos; pausar, continuar (começa, se estava parado, e abre o jogo se ele fechou), parar,
-curar, reabrir o jogo, marcar e desmarcar alvo, atualizar. Vale só mensagem dela, na conversa particular com que o hPRO foi
+Com o Telegram ligado, o hPRO obedece ao que ela escreve ou toca na conversa com o robô (`notify.commands`, ligado). Cada
+assunto tem um painel, que se atualiza na mesma mensagem: **Caça** (como está), **Controle** (pausar, continuar, parar,
+curar, reabrir o jogo), **Achados** (raros e capturas), **Captura** (alvos e bolas), **Limites** (hora, batalhas, minutos),
+**Avisos** (o que chega sem pedir), **Sistema** (versão, atualizar, registro) e **Ajuda**. Uma opção mora num painel só, e
+todo painel volta ao menu. Continuar começa, se estava parado, e abre o jogo se ele fechou. Limite que faria parar na hora é
+recusado com o motivo. Vale só mensagem dela, na conversa particular com que o hPRO foi
 ligado; qualquer outra é jogada fora sem resposta. Cada ordem vale uma vez, e a que chegou com o hPRO fechado ou sem
 internet não é cumprida: ele diz isso e pede de novo. Pausa pedida por ela não volta sozinha. Nada abre janela de aviso no
 PC. As ordens ficam no registro. Uma vez por versão, o robô se apresenta com os botões. O hPRO precisa estar aberto no PC.
+
+### RN-159 — Conversar com a IA do PC (D)
+O que não é painel nem ordem vai para a IA local (`vision.enabled`), que responde com o que o hPRO já contou: sessão,
+equipe, encontros por parte do dia, sessões anteriores, achados e limites. Frase que só começa com o nome de uma ordem é
+conversa. A IA nunca age: se entendeu um pedido, o hPRO mostra a ordem e só faz com o sim dela, que vale uma vez e por 10 minutos. Nada escrito por outros
+jogadores (chat, perguntas do jogo) entra no que ela lê. Espera a batalha acabar, porque a placa de vídeo é da caça, e
+responde uma pergunta por vez.
 
 ### RN-146 — Rendimento da sessão (D)
 O Painel mostra batalhas por hora, Exp. (total, por hora e de cada Pokémon) e dinheiro, somando o que o jogo anuncia nas
@@ -491,6 +502,8 @@ executável do jogo que não existe. Pausa pedida por ela também espera.
 
 ### RN-063 — Limites da sessão (D)
 Com `safety.max_battles` ou `safety.max_minutes` (0 = sem limite), o bot termina a batalha em que está e para sozinho.
+Com `safety.stop_at` ("22:30"), para na próxima vez que o relógio chegar aí, mesmo em pausa ou com o jogo fechado, e a hora
+se apaga: vale uma vez só.
 
 ## IA local
 

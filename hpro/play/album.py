@@ -38,13 +38,17 @@ class Album:
                 w.writeheader()
             w.writerow({**row, "resultado": result})
 
-    def rows(self) -> list[dict]:
-        """Os encontros que ainda têm imagem, do mais novo para o mais antigo."""
+    def log(self) -> list[dict]:
+        """Os encontros anotados, do mais antigo para o mais novo."""
         try:
             with self.index.open(encoding="utf-8", newline="") as f:
-                return [r for r in reversed(list(csv.DictReader(f))) if (self.folder / (r["imagem"] or "?")).exists()]
-        except OSError:
+                return list(csv.DictReader(f))
+        except (OSError, csv.Error, UnicodeDecodeError):
             return []
+
+    def rows(self) -> list[dict]:
+        """Os encontros que ainda têm imagem, do mais novo para o mais antigo."""
+        return [r for r in reversed(self.log()) if (self.folder / (r["imagem"] or "?")).exists()]
 
     def page(self) -> Path | None:
         """Monta a página para conferir: raros e diferentes primeiro, depois cada espécie. None = nada guardado."""

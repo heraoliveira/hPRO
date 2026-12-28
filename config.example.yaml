@@ -38,6 +38,7 @@ trips:
 safety:
   max_battles: 0
   max_minutes: 0
+  stop_at: ''                # '22:30' = para na próxima vez que o relógio chegar aí
   decline_invites: true
   attention_resume_min: 30.0
 vision:
@@ -47,6 +48,7 @@ vision:
 notify:
   enabled: false
   rare: true
+  photo: true                # junto, a foto da batalha com ele
   needs: true
   commands: true             # obedecer ao que você manda na conversa com o robô
 learn_moves: smart

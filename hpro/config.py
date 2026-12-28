@@ -79,6 +79,7 @@ class ShinyCfg:
 class SafetyCfg:
     max_battles: int = 0               # 0 = sem limite
     max_minutes: int = 0
+    stop_at: str = ""                  # "22:30": para na próxima vez que o relógio chegar aí ("" = não), uma vez só
     decline_invites: bool = True          # recusa convites de outros jogadores (batalha, troca, amizade, grupo)
     attention_resume_min: float = 30.0    # depois de uma pausa com aviso, volta sozinho em N min (0 = não)
     chat_check_s: ClassVar[float] = 12.0            # de quantos em quantos segundos lê o chat
@@ -102,6 +103,7 @@ class NotifyCfg:
     """Avisos no celular pelo Telegram. A chave do robô não fica aqui: ver hpro/telegram.py."""
     enabled: bool = False
     rare: bool = True                 # apareceu um shiny ou raro, e como terminou
+    photo: bool = True                # junto, a foto da batalha com ele
     needs: bool = True                # a caça parou ou está esperando por ela
     commands: bool = True             # obedecer ao que ela manda na conversa com o robô (RN-158)
 

@@ -1,9 +1,9 @@
 """Avisos no celular pelo Telegram, por um robô que é só dela (RN-145).
 
-Só sai texto curto, para a conversa dela com o robô: nenhuma tela, nenhuma senha. Na volta, só vale o que ela mesma
-escreve nessa conversa (os comandos estão em remote.py, RN-158). O hPRO não entra na conta dela:
-usa a chave do robô, que o BotFather entrega e que só manda no próprio robô. A chave fica em calib/telegram.dat,
-cifrada pelo Windows para o usuário dela, e nunca aparece no registro."""
+Só sai texto curto e, com um raro, a foto da batalha, para a conversa dela com o robô: nunca a tela toda, nem senha.
+Na volta, só vale o que ela mesma escreve ou toca nessa conversa (os painéis e as ordens estão em remote/, RN-158).
+O hPRO não entra na conta dela: usa a chave do robô, que o BotFather entrega e que só manda no próprio robô. A chave
+fica em calib/telegram.dat, cifrada pelo Windows para o usuário dela, e nunca aparece no registro."""
 from __future__ import annotations
 
 import base64
@@ -14,6 +14,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import calibration
@@ -28,9 +29,17 @@ _KEY = re.compile(r"\d{5,}:[A-Za-z0-9_-]{30,}")
 class TelegramError(Exception):
     """O que deu errado, em palavras para ela. Nunca traz a chave."""
 
-    def __init__(self, text: str, code: int = 0, wait: float = 0.0):
+    def __init__(self, text: str, code: int = 0, wait: float = 0.0, detail: str = ""):
         super().__init__(text)
-        self.code, self.wait = code, wait
+        self.code, self.wait, self.detail = code, wait, detail      # `detail`: as palavras do próprio Telegram
+
+
+@dataclass
+class Said:
+    """Uma mensagem dela, ou um toque num botão de um painel."""
+    text: str = ""
+    tap: str = ""
+    message: int = 0                                 # a mensagem em que está o botão
 
 
 def find_key(text: str) -> str:
@@ -92,12 +101,41 @@ class Telegram:
             more["reply_markup"] = {"keyboard": buttons, "resize_keyboard": True, "is_persistent": True}
         self._call(self.key, "sendMessage", chat_id=self.chat, text=text[:LONGEST], **more)
 
-    def post(self, text: str) -> None:
+    def send_photo(self, jpg: bytes, caption: str) -> None:
+        if not self.ready:
+            raise TelegramError("o Telegram ainda não está ligado")
+        self._call(self.key, "sendPhoto", _limit=60, _photo=jpg, chat_id=self.chat, caption=caption[:1000])
+
+    def show(self, text: str, buttons: list[list[tuple[str, str]]], at: int = 0) -> int:
+        """Um painel (em HTML): troca o que está na mensagem `at`; se não der, manda outra. Devolve o número dela."""
+        if not self.ready:
+            raise TelegramError("o Telegram ainda não está ligado")
+        rows = [[{"text": label, "callback_data": what} for label, what in row] for row in buttons if row]
+        page = {"chat_id": self.chat, "text": _cut(text), "parse_mode": "HTML",
+                "reply_markup": {"inline_keyboard": rows}}
+        if at:
+            try:
+                self._call(self.key, "editMessageText", message_id=at, **page)
+                return at
+            except TelegramError as e:
+                if e.code != 400:
+                    raise
+                if "not modified" in e.detail:       # já estava igual
+                    return at
+        return int((self._call(self.key, "sendMessage", **page) or {}).get("message_id", 0))
+
+    def post(self, text: str, photo: bytes | None = None) -> None:
         """Manda sem fazer a caça esperar; sem internet, tenta mais duas vezes."""
         if self.ready:
-            threading.Thread(target=self._post, args=(text,), daemon=True, name="hpro-telegram").start()
+            threading.Thread(target=self._post, args=(text, photo), daemon=True, name="hpro-telegram").start()
 
-    def _post(self, text: str) -> None:
+    def _post(self, text: str, photo: bytes | None = None) -> None:
+        if photo:
+            try:
+                self.send_photo(photo, text)
+                return
+            except TelegramError as e:               # o aviso vale mais que a foto: vai sem ela
+                self.trace(f"⚠ a foto não foi para o Telegram: {e}")
         for wait in (5.0, 30.0, 0.0):
             try:
                 self.send(text)
@@ -109,19 +147,32 @@ class Telegram:
                 time.sleep(max(wait, min(e.wait, 60.0)))
 
     # ------------------------------------------------------------ ouvir
-    def hear(self, after: int, wait: int = 0) -> tuple[int, list[str]]:
-        """O que ela escreveu desde `after`: (de onde seguir, textos). Espera até `wait` segundos.
+    def hear(self, after: int, wait: int = 0) -> tuple[int, list[Said]]:
+        """O que ela escreveu ou tocou desde `after`: (de onde seguir, o quê). Espera até `wait` segundos.
 
         Mensagem de qualquer outra pessoa ou grupo é jogada fora sem resposta."""
         key, chat, said = self.key, self.chat, []
         for u in self._call(key, "getUpdates", _limit=wait + 15, offset=after, timeout=wait,
-                            allowed_updates=["message"]):
+                            allowed_updates=["message", "callback_query"]):
             after = max(after, u["update_id"] + 1)
-            msg = u.get("message") or {}
-            where, who = msg.get("chat") or {}, msg.get("from") or {}
-            if where.get("type") == "private" and where.get("id") == chat == who.get("id") and msg.get("text"):
-                said.append(str(msg["text"])[:200])
+            tap = u.get("callback_query") or {}
+            msg = tap.get("message") or u.get("message") or {}
+            where, who = msg.get("chat") or {}, (tap or msg).get("from") or {}
+            if where.get("type") != "private" or where.get("id") != chat or who.get("id") != chat:
+                continue
+            if tap:
+                self._seen(key, str(tap.get("id", "")))
+                said.append(Said(tap=str(tap.get("data", ""))[:64], message=int(msg.get("message_id", 0))))
+            elif msg.get("text"):
+                said.append(Said(str(msg["text"])[:500]))
         return (after, said) if key == self.key and chat == self.chat else (0, [])
+
+    def _seen(self, key: str, tap: str) -> None:
+        """Tira o relógio do botão que ela tocou. Um toque antigo o Telegram já não aceita: não faz falta."""
+        try:
+            self._call(key, "answerCallbackQuery", callback_query_id=tap)
+        except TelegramError:
+            pass
 
     def greet(self, version: str, text: str, buttons: list[list[str]], commands: dict[str, str]) -> None:
         """Uma vez por versão: diz que está no ar, com os botões e a lista de comandos em dia."""
@@ -132,10 +183,12 @@ class Telegram:
         self._save()
 
     # ------------------------------------------------------------ por dentro
-    def _call(self, key: str, method: str, _limit: int = 20, **data):
+    def _call(self, key: str, method: str, _limit: int = 20, _photo: bytes = b"", **data):
         """O endereço leva a chave: nenhum erro sai daqui com ele."""
-        body = json.dumps(data).encode()
-        req = urllib.request.Request(f"{API}/bot{key}/{method}", body, {"Content-Type": "application/json"})
+        body, kind = json.dumps(data).encode(), "application/json"
+        if _photo:
+            body, kind = _form(data, _photo)
+        req = urllib.request.Request(f"{API}/bot{key}/{method}", body, {"Content-Type": kind})
         said, code = {}, 0
         try:
             with self._open(req, timeout=_limit) as r:
@@ -156,7 +209,8 @@ class Telegram:
                400: "a conversa com o robô não existe mais: ligue de novo",
                409: "este robô já está em uso em outro programa: crie um só para o hPRO"}
         raise TelegramError(why.get(code, f"o Telegram recusou (erro {code})"), code,
-                            float((said.get("parameters") or {}).get("retry_after", 0)))
+                            float((said.get("parameters") or {}).get("retry_after", 0)),
+                            str(said.get("description", "")))
 
     def _load(self) -> None:
         try:
@@ -173,6 +227,27 @@ class Telegram:
                           "greeted": self.greeted}).encode()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(self.path, base64.b64encode(_lock(raw)))
+
+
+def _cut(text: str) -> str:
+    """No tamanho que o Telegram aceita, sem partir uma marca do HTML: corta no fim de uma linha sem marcas abertas."""
+    if len(text) <= LONGEST:
+        return text
+    cut = text[:LONGEST].rpartition("\n")[0]
+    while cut and any(cut.count(f"<{t}>") != cut.count(f"</{t}>") for t in ("b", "pre")):
+        cut = cut.rpartition("\n")[0]
+    return cut + "\n…"
+
+
+def _form(data: dict, photo: bytes) -> tuple[bytes, str]:
+    """Um formulário com a foto: é como o Telegram recebe arquivos."""
+    mark = "hpro" + secrets.token_hex(12)
+    out = b""
+    for k, v in data.items():
+        out += f'--{mark}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+    out += (f'--{mark}\r\nContent-Disposition: form-data; name="photo"; filename="batalha.jpg"\r\n'
+            "Content-Type: image/jpeg\r\n\r\n").encode() + photo + f"\r\n--{mark}--\r\n".encode()
+    return out, f"multipart/form-data; boundary={mark}"
 
 
 def _lock(raw: bytes) -> bytes:

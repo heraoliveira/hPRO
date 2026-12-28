@@ -526,6 +526,9 @@ class App(tk.Tk):
             self.pages.recording(on)
         bot = self.bot
         if bot:
+            if bot.stop_spent:                      # a hora de parar vale uma vez só
+                bot.stop_spent = False
+                self.fields["safety.stop_at"].set("")
             self._sync_owned()
             self._show_alert(bot.alert if bot.running else "")
         self.home.refresh()

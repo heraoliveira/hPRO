@@ -45,7 +45,7 @@ captura → leitura (OpenCV/OCR) → regras → tecla ou clique → olha de novo
 | Laço | `bot.py` | caça ↔ batalha, dividir o PC com você, pausa, retomada e reabertura |
 | HUD | `gui.py`, `ui/` | painel, páginas de opções e editor da zona |
 | Aviso no celular | `telegram.py`, `ui/telegram_card.py` | mensagem pelo robô dela |
-| Comandos do celular | `remote.py` | o que ela pede ao robô |
+| Painéis do celular | `remote/` | menus, ordens e conversa no Telegram |
 | Limpeza | `cleanup.py` | prazo e limite do que fica em `frames/` |
 | Atualização | `update.py`, `ui/update_button.py` | baixar, conferir e reabrir |
 
@@ -77,9 +77,9 @@ Como o bot joga** você escolhe:
 **Avisos e limites → Aviso no celular**. O passo a passo para criar o seu robô no Telegram está ali: leva 2 minutos, uma vez
 só. Ele avisa quando aparece um raro e quando a caça para ou precisa de você.
 
-Na mesma conversa você manda no hPRO, de qualquer lugar: toque num botão ou escreva `ajuda`. Dá para ver como está a caça,
-os raros e as capturas, pausar, continuar, parar, ir ao Pokécenter, reabrir o jogo, marcar o que capturar e atualizar. O
-hPRO precisa estar aberto no PC.
+Na mesma conversa você manda no hPRO, de qualquer lugar. O **Menu** abre um painel por assunto: caça, controle, achados,
+captura, limites, avisos e sistema. Com a IA local ligada, você também pode conversar: “como foi a tarde?”. Ela responde com
+os números do hPRO e pergunta antes de fazer qualquer coisa. O hPRO precisa estar aberto no PC.
 
 ### Atualizar
 

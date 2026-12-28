@@ -1,0 +1,145 @@
+"""Escuta a conversa numa thread, entrega ao HUD (`tick`) e manda as respostas, em ordem, por outra thread.
+
+Quem age é o HUD, como se ela tivesse clicado num botão dele. Ordem que ficou esperando com o hPRO fechado ou sem
+internet não é cumprida: ela já pode ter mudado de ideia."""
+from __future__ import annotations
+
+import queue
+import threading
+
+from .. import __version__
+from ..telegram import Said, TelegramError
+from .chat import Chat
+from .orders import Orders
+from .pages import FIXED, Page, Pages, esc
+from .words import LOOK, PANELS, parse, says_yes
+
+WAIT_S = 25                       # cada pergunta ao Telegram espera isso por uma mensagem nova
+RETRY_S = (5, 15, 60, 300)        # sem internet: cada vez espera mais
+NEXT = [[("📊 Caça", "p:caca"), ("🏠 Menu", "p:menu")]]
+LATE = "⌛ O hPRO estava fechado ou sem internet quando você mandou isso, então não fiz. Se ainda quiser, repita."
+
+
+class Remote:
+    def __init__(self, app):
+        self.app, self.tg = app, app.telegram
+        self.pages = Pages(app)
+        self.orders = Orders(app, lambda text: self.tg.post(text))
+        self._over = threading.Event()
+        self.chat = Chat(app, self.pages, self._show, self._over)
+        self._heard: queue.Queue[tuple[Said, bool]] = queue.Queue()          # (o que ela mandou, ficou esperando)
+        self._out: queue.Queue[tuple[Page, int]] = queue.Queue()             # (página, mensagem a trocar; 0 = nova)
+
+    def start(self) -> None:
+        for job, name in ((self._listen, "ordens"), (self._deliver, "respostas")):
+            threading.Thread(target=job, daemon=True, name=f"hpro-{name}").start()
+
+    def close(self) -> None:
+        self._over.set()
+
+    # ------------------------------------------------------------ escutar (thread própria)
+    def _listen(self) -> None:
+        after, live, fails = 0, False, 0
+        while not self._over.is_set():
+            if not (self.tg.ready and self.app.cfg.notify.commands):
+                after, live = 0, False
+                self._over.wait(2)
+                continue
+            try:
+                if live and self.tg.greeted != __version__:      # já recebeu o que estava esperando
+                    self.tg.greet(__version__, f"✅ hPRO {__version__} no ar.", FIXED, PANELS)
+                    self._out.put((Page("Toque para abrir os painéis.", [[("🏠 Abrir o menu", "p:menu")]]), 0))
+                after, live = self.listen_once(after, live)
+                fails = 0
+            except TelegramError as e:
+                if fails == 1:                       # uma falha só é comum: o Wi-Fi piscou
+                    self.app.trace(f"⚠ não consigo ouvir o Telegram: {e}")
+                live = False
+                self._over.wait(RETRY_S[min(fails, len(RETRY_S) - 1)])
+                fails += 1
+            except Exception as e:  # noqa: BLE001 - uma mensagem estranha não encerra a escuta
+                self.app.trace(f"⚠ Telegram: {type(e).__name__}")
+                live = False
+                self._over.wait(60)
+
+    def listen_once(self, after: int, live: bool) -> tuple[int, bool]:
+        """Uma pergunta ao Telegram. `live`: já estava escutando, então o que chegar é de agora."""
+        new, said = self.tg.hear(after, WAIT_S if live else 0)
+        fresh = [(s, not live) for s in said]
+        while new > after:                           # dá como recebido antes de agir: nenhuma ordem vale duas vezes
+            after = new
+            new, said = self.tg.hear(after)
+            fresh += [(s, not live) for s in said]
+        for item in fresh:
+            self._heard.put(item)
+        return new, True
+
+    # ------------------------------------------------------------ responder (relógio do HUD)
+    def tick(self) -> None:
+        while True:
+            try:
+                said, late = self._heard.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                page = self.answer(said, late)
+            except Exception as e:  # noqa: BLE001 - uma ordem nunca derruba o HUD
+                self.app.trace(f"💥 ordem do Telegram: {e!r}")
+                page = Page("💥 Algo deu errado do meu lado. O detalhe está no registro completo.")
+            if page:
+                self._out.put((page, said.message))
+
+    def answer(self, said: Said, late: bool = False) -> Page | None:
+        if not self.app.cfg.notify.commands:
+            return None
+        if said.tap:
+            return self._tapped(said.tap, late)
+        name, rest = parse(said.text)
+        order = self.chat.take_order()
+        if not name:
+            if not order or late or not says_yes(said.text):
+                return self.chat.say(said.text)
+            name, rest = parse("/" + order)
+        if name in LOOK:
+            return self.pages.page(name)
+        return Page(LATE, NEXT) if late else Page(esc(self.orders.do(name, rest)), NEXT)
+
+    def _tapped(self, tap: str, late: bool) -> Page | None:
+        """Um botão dos painéis: abre outro, ou faz e mostra o mesmo painel já mudado."""
+        kind, _, rest = tap.partition(":")
+        page, _, what = rest.partition(":")
+        if page not in LOOK:
+            return None
+        order = self.chat.take_order(what if kind == "y" else "")      # tocar em outra coisa também é um não
+        if kind == "p":
+            return self.pages.page(page)
+        if late:
+            return self.pages.page(page, LATE)
+        if kind == "y":
+            if not order:
+                return self.pages.page(page, "⌛ Essa sugestão já venceu, então não fiz nada. Me peça de novo.")
+            kind, what = "d", order
+        if kind == "t":
+            return self.pages.page(page, self.orders.switch(what))
+        name, arg = parse("/" + what)
+        if kind != "d" or not name or name in LOOK:
+            return None
+        note = self.orders.do(name, arg)
+        return self.pages.page(page, note)
+
+    # ------------------------------------------------------------ mandar (thread própria)
+    def _deliver(self) -> None:
+        while not self._over.is_set():
+            try:
+                page, at = self._out.get(timeout=1)
+            except queue.Empty:
+                continue
+            self._show(page, at)
+
+    def _show(self, page: Page, at: int = 0) -> int:
+        """Põe a página na conversa, no lugar da mensagem `at` se der. Devolve o número da mensagem."""
+        try:
+            return self.tg.show(page.text, page.buttons, at)
+        except TelegramError as e:
+            self.app.trace(f"⚠ a resposta não chegou ao Telegram: {e}")
+            return 0

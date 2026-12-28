@@ -75,6 +75,26 @@ class NumberField(Field):
         self.var.set(str(int(value)) if self.kind is int else f"{float(value):g}")
 
 
+class ClockField(Field):
+    """Uma hora do dia, como 22:30; vazio = nenhuma."""
+
+    def __init__(self, parent) -> None:
+        self.var = tk.StringVar()
+        self.widget = ttk.Entry(parent, textvariable=self.var, width=8)
+
+    def get(self) -> str:
+        raw = self.var.get().strip()
+        if not raw:
+            return ""
+        m = re.fullmatch(r"(\d{1,2}):(\d{2})", raw)
+        if not m or int(m[1]) > 23 or int(m[2]) > 59:
+            raise ValueError("escreva a hora assim: 22:30")
+        return f"{int(m[1]):02d}:{m[2]}"
+
+    def set(self, value) -> None:
+        self.var.set(str(value or ""))
+
+
 class PercentField(NumberField):
     """Valores 0–1 do config aparecem como 0–100 %."""
 

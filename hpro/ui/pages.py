@@ -10,6 +10,7 @@ from . import choices as ch
 from .fields import (
     BoolField,
     ChoiceField,
+    ClockField,
     Field,
     NumberField,
     PathField,
@@ -185,6 +186,7 @@ class OptionPages:
         c = self._card(p, "Parar sozinho", "0 = sem limite.")
         self._row(c, "Depois de quantas batalhas", "safety.max_battles", NumberField(c, 0, 100000, 50))
         self._row(c, "Depois de quantos minutos", "safety.max_minutes", NumberField(c, 0, 10000, 15))
+        self._row(c, "Às (hora)", "safety.stop_at", ClockField(c), "ex.: 22:30. Vale uma vez; vazio = não parar")
 
         c = self._card(p, "Quando precisar de você", "O bot pausa, apita e avisa no topo.")
         self._check(c, "Recusar convites de outros jogadores", "safety.decline_invites",
@@ -193,12 +195,13 @@ class OptionPages:
                   NumberField(c, 0, 600, 5, float, "min"), "0 = só volta quando você mandar")
 
         c = self._card(p, "Aviso no celular", "Uma mensagem no seu Telegram, mandada por um robô que é só seu. Vai "
-                                              "só texto: nenhuma tela sai do PC.")
+                                              "só texto e, se você quiser, a foto da batalha com um raro.")
         self._check(c, "Avisar no Telegram", "notify.enabled")
         self._check(c, "Quando aparecer um shiny ou raro", "notify.rare", "e como terminou a batalha com ele")
+        self._check(c, "Com a foto da batalha", "notify.photo", "quando ele aparece e no fim; só a janela da batalha")
         self._check(c, "Quando a caça parar ou precisar de mim", "notify.needs")
         self._check(c, "Obedecer aos meus comandos", "notify.commands",
-                    "de qualquer lugar: ver como está a caça, pausar, iniciar… Escreva  ajuda  para o robô")
+                    "ver a caça, pausar, mudar limites, conversar com a IA deste PC… Escreva  ajuda  para o robô")
         self.telegram = TelegramCard(self.app, c, self.app.telegram)
 
     def _page_setup(self, p) -> None:

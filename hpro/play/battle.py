@@ -39,6 +39,7 @@ MENU_KEYS, PANEL_BACK = {"fight": "1", "pokemon": "2", "items": "3", "run": "4"}
 MESSAGE_S, MY_HIT_S = 3.0, 6.0     # a mensagem não sai da tela: já dá para jogar; depois do golpe dela vem mais texto
 IDLE_S = 3.0                  # botões cinzas e painel vazio: na abertura é animação; depois disso, tenta assim mesmo
 _GO = re.compile(r"\bgo\s+([a-z' .-]+?)!?$", re.I)
+PHOTO = (2, 8, 428, 348)          # título, cena e mensagem, sem o chat nem o resto da tela: vai para o celular dela
 VIEW, VIEW_SIZE = (12, 48, 392, 190), (570, 213)         # o adversário, com o nome, o nível e as marcas dele
 
 
@@ -55,6 +56,7 @@ class Battle(Part):
         self.album = Album(bot.frames_dir / "encontros")
         self.ctx = BattleContext()
         self.encounter_id = 0
+        self._shot = None                # a cena da batalha com um raro, na última olhada antes de ela acabar
         self._own_levels: dict[str, int] = {}             # {espécie da equipe: maior nível já lido}
         self.no_items_until = {"hp": 0.0, "pp": 0.0}      # a mochila não tinha: não abre de novo a cada batalha
         self._stale = ""                 # mensagem que já estava na tela na última jogada
@@ -88,6 +90,7 @@ class Battle(Part):
         self.ctx = BattleContext(drained=self.bot.team.drained, no_hp_items=self.no_items("hp"),
                                  no_pp_items=self.no_items("pp"), hurry=self.bot.trips.trip is not None)
         self.ctx.started = time.time()
+        self._shot = None
         self.ctx.announced, self.ctx.announced_old = self.bot.rares.take_rare()
         self.bot.recovery.found()
         self.progress_at = time.time()
@@ -104,6 +107,9 @@ class Battle(Part):
         if self.active:
             self.trace(f"batalha vs {self.ctx.enemy or '?'} interrompida: o jogo fechou")
             self._note_find("o jogo fechou no meio")
+            if self.ctx.shiny_alerted:
+                self.bot.tell("rare", f"⚠ {(self.ctx.enemy or '?').replace('-', ' ').title()}: o jogo fechou no meio "
+                                      "da batalha", self._shot)
             self.vision.worker.cancel("battle")
         self.active = False
         self.ended_at = time.time()
@@ -140,7 +146,7 @@ class Battle(Part):
         lv = f" Lv{self.ctx.level}" if self.ctx.level else ""
         self.log(f"{'🎉' if 'capturado' in result else '⚔'} {name}{lv}: {result}")
         if self.ctx.shiny_alerted:
-            self.bot.tell("rare", f"{'🎉' if 'capturado' in result else '⚔'} {name}: {result}")
+            self.bot.tell("rare", f"{'🎉' if 'capturado' in result else '⚔'} {name}: {result}", self._shot)
         self.trace(f"🏁 fim da batalha vs {enemy}: {result} ({self.ctx.turns} turnos)")
         if self.ctx.record is not None:
             try:
@@ -197,6 +203,8 @@ class Battle(Part):
         if self.bot.dialogs.asking(img) and self._notice():      # convite ou pergunta por cima da batalha
             return
         st = self.reader.read(img, want_moves=False, anchor=anchor)
+        if self.ctx.shiny_alerted and not self.ctx.result and st.anchor:      # a que mostra a frase do fim é a última
+            self._shot = crop(img, st.anchor.rect(PHOTO)).copy()
         if st.enemy and not self.ctx.enemy:
             self.ctx.enemy = st.enemy
             self.stats.last_enemy = st.enemy
@@ -539,11 +547,14 @@ class Battle(Part):
         self.ctx.shiny_alerted = True
         self.ctx.rare_kind = "Shiny" if st.shiny else st.form or "Raro"
         self.stats.shinies += 1
+        img = self.grab()
+        if img is not None and st.anchor:
+            self._shot = crop(img, st.anchor.rect(PHOTO)).copy()
         self.bot.tell("rare", f"✨ Apareceu um {'SHINY' if st.shiny else st.form or 'raro'}: "
-                              f"{(st.enemy or '?').replace('-', ' ').title()}")
+                              f"{(st.enemy or '?').replace('-', ' ').title()}", self._shot)
         what = "SHINY" if st.shiny else (st.form or "").upper()
         self.log(f"✨✨✨ {what} {(st.enemy or '').replace('-', ' ').title()}! ✨✨✨")
-        self.save_debug(self.grab(), "shiny")
+        self.save_debug(img, "shiny")
         for _ in range(3):
             self.bot.beep()
             time.sleep(0.25)
