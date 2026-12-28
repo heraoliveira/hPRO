@@ -5,7 +5,9 @@ from ..config import Config
 from ..gamedata import FALSE_SWIPE_MOVES, SLEEP_MOVES, Move, get_data, slug
 from ..vision.battle import BattleState, MoveSlot
 from .base import Action, BattleContext
-from .damage import CRITICAL, damage, fitness
+from .damage import CRITICAL, PENALTY, damage, fitness
+
+REFUSED = 2                       # o jogo não aceitou o golpe tantas vezes: não insiste nele nesta batalha
 
 
 class RuleBrain:
@@ -44,7 +46,8 @@ class RuleBrain:
             return 0.0
         eff = self.data.effectiveness(mv.type, self.data.types_of(enemy))
         stab = 1.5 if mv.type in self.data.types_of(own) else 1.0
-        return mv.power * eff * stab * (mv.accuracy / 100) * fitness(self.data, mv, own, attack, enemy)
+        good = max(0.02, PENALTY.get(mv.name, 1.0))          # sem outro, melhor este do que nenhum
+        return good * mv.power * eff * stab * (mv.accuracy / 100) * fitness(self.data, mv, own, attack, enemy)
 
     def matchup(self, slot: int, ctx: BattleContext, enemy: str | None) -> float:
         """Quanto este da equipe serve contra este adversário (RN-015): o que ele tira, dividido pelo que ele sofre.
@@ -65,10 +68,11 @@ class RuleBrain:
         sleeper = SLEEP_MOVES & set(ctx.helpers.get(slot, ()))
         return hp * self.matchup(slot, ctx, enemy) * (0.4 if sleeper else 1.0)
 
-    @staticmethod
-    def usable(state: BattleState) -> list[MoveSlot]:
-        """Golpes com PP. O que o OCR não leu conta como se tivesse."""
-        return [m for m in state.moves if m.pp is None or m.pp > 0]
+    def usable(self, state: BattleState, ctx: BattleContext) -> list[MoveSlot]:
+        """Golpes com PP (o que o OCR não leu conta como se tivesse), menos os que o jogo recusou nesta batalha."""
+        able = [m for m in state.moves if m.pp is None or m.pp > 0]
+        free = [m for m in able if ctx.refused.get((ctx.active_slot, m.index), 0) < REFUSED]
+        return free if any(self.expected_damage(m, state) > 0 for m in free) else able
 
     # ------------------------------------------------------------------ decisão
     def decide(self, state: BattleState, ctx: BattleContext) -> Action:
@@ -84,7 +88,7 @@ class RuleBrain:
         if rare and self.cfg.shiny.always_catch and not unsure:
             if self.cfg.shiny.pause_instead:
                 return Action("pause", reason=f"✨ {'SHINY' if state.shiny else state.form} {enemy or ''} — sua vez!")
-            return self._swap_hurt(state, ctx, [], True) or self._catch(state, ctx, self.usable(state), shiny=True)
+            return self._swap_hurt(state, ctx, [], True) or self._catch(state, ctx, self.usable(state, ctx), shiny=True)
         if enemy and enemy in self._names(b.run_from) and not unsure:
             return Action("run", reason=f"{enemy} na lista de fuga")
 
@@ -95,7 +99,7 @@ class RuleBrain:
         if ctx.hurry and not catching and not unsure:
             return Action("run", reason="a caminho do balcão")
 
-        moves = self.usable(state)
+        moves = self.usable(state, ctx)
 
         return self._heal(state, ctx, moves, catching) or self._swap_hurt(state, ctx, moves, catching) \
             or (catching and self._catch(state, ctx, moves)) \

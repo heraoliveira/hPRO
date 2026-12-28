@@ -250,3 +250,12 @@ def test_rn140_every_encounter_is_kept(bot):
     assert (album.folder / usual["imagem"]).stat().st_size < 40_000
     text = album.page().read_text("utf-8")
     assert "Metapod" in text and "✨ Raro" in text and "Raros, diferentes ou vistos pela 1ª vez (1)" in text
+
+
+@pytest.mark.ocr
+def test_rn011_a_dimmed_move_has_no_pp():
+    """O jogo apaga o golpe sem PP, e o “0/10” apagado podia sair com outro número."""
+    img = cv2.imread(str(FIX / "raro_snubbull_dia.png"))
+    reader = BattleReader()
+    moves = reader.read_moves(img, reader.finder.find(img))
+    assert [m.pp for m in moves] == [9, 8, 3, 0]

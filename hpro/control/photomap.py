@@ -391,7 +391,7 @@ class PhotoMap:
         # num encaixe quase perfeito, basta o segundo errar bem mais que ele; cenário igual nos dois
         # lugares não tem folga nenhuma, e aí não chuta
         if best < 0.5 or (best - exact[1][0] < 0.15 and 1 - exact[1][0] < 2.5 * (1 - best) + 0.012
-                          and not self._elected(d, off, [c for _, c in rest])):
+                          and not self._elected(d, off, [c for _, c in exact[1:]])):
             return None
         return Fix(off[0], off[1], best)
 

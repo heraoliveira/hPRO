@@ -40,6 +40,9 @@ class BattleContext:
     status_tries: int = 0
     weaken_turns: int = 0
     used_moves: dict[int, int] = field(default_factory=dict)  # PP gasto por slot (quando o OCR falha)
+    refused: dict = field(default_factory=dict)  # {(lugar da equipe, golpe): vezes em que ele não saiu ou falhou}
+    move_now: tuple | None = None     # (lugar, golpe) do último ataque
+    mine: bool = False        # a última mensagem de ataque foi do meu Pokémon
     result: str = ""          # capturado | fugiu | derrotado
     last_msg: str = ""
     title_logged: bool = False

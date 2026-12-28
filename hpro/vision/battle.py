@@ -417,7 +417,7 @@ class BattleReader:
         return a.rect((x - hx, y - hy - 8, x + hx, y + hy - 8))
 
     def read_moves(self, img: np.ndarray, a: Anchor) -> list[MoveSlot]:
-        out = []
+        out, dim = [], []
         for i in range(4):
             nr, pr, _ = L.move_rects(i)
             name = read_line(crop(img, a.rect(nr)), fit(a, 3.0))
@@ -426,7 +426,13 @@ class BattleReader:
             move = self.data.find_move(name)
             pp_txt = read_line(crop(img, a.rect(pr)), upscale=fit(a, 3.0))
             cur, mx = parse_pp(pp_txt, move.pp if move else None)
+            ink = min(float(np.percentile(crop(img, a.rect(r)).min(axis=2), 99)) for r in (nr, pr))
+            dim.append(ink < 180)                # letra branca = 255; o jogo apaga para 128 o golpe que não deixa usar
             out.append(MoveSlot(i, name, move, cur, mx))
+        if not all(dim):                         # todos apagados: o painel ainda está aparecendo
+            for m, off in zip(out, dim, strict=True):
+                if off:                          # o “0/5” apagado saía “1/5”
+                    m.pp = 0
         return out
 
     def click_point(self, a: Anchor, what: str, index: int = 0) -> tuple[int, int]:

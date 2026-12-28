@@ -13,12 +13,8 @@ from itertools import combinations
 import numpy as np
 
 from ..gamedata import FALSE_SWIPE_MOVES, Move, get_data
-from .damage import HITS, attack_guard
+from .damage import HITS, PENALTY, attack_guard
 
-# golpes que atrapalham (recuo, dano em si, precisam de turno de carga)
-PENALTY = {"self-destruct": 0.1, "explosion": 0.1, "hyper-beam": 0.5, "giga-impact": 0.5,
-           "solar-beam": 0.6, "sky-attack": 0.5, "focus-punch": 0.4, "dream-eater": 0.3,
-           "double-edge": 0.8, "take-down": 0.85, "submission": 0.8, "struggle": 0.0}
 RESERVE = (1.0, 0.15, 0.05)      # contra cada espécie vale o melhor golpe; o 2º e o 3º contam um pouco (PP, variedade)
 WORTH = 1.03                     # trocar um golpe por menos de 3% de ganho não vale
 

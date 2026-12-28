@@ -25,6 +25,9 @@ Sem golpe de dano com PP: usa Ether/Elixir/Leppa (o menor que resolve) se `battl
 Sem item: troca de Pokémon (RN-015). Sem ninguém para entrar: foge e pausa — é um dos poucos casos em que continuar é inviável.
 Só conta como “sem PP” golpe de dano com PP zerado. Adversário imune: foge sem pausar. Nome de golpe que o
 OCR não entendeu: lê de novo até 4 vezes e, se não der, usa esse golpe.
+Golpe apagado na tela está sem PP, seja qual for o número lido. Golpe que o jogo recusou 2 vezes, ou que falhou com “But it
+failed!”, não é usado de novo naquela batalha. Os que só funcionam numa condição que a caça não cumpre (Last Resort, Belch…)
+não são aprendidos e só entram se não houver outro.
 
 ### RN-012 — Golpe novo (P)
 `learn_moves`: `smart` busca **três ataques e um golpe de status**: no máximo um de status, e só o que ajuda a capturar

@@ -10,6 +10,7 @@ import cv2
 from .. import calibration
 from ..ai.battle import make_battle_job, merge
 from ..brain import Action, BattleContext, RuleBrain
+from ..brain.rules import REFUSED
 from ..vision import layout as L
 from ..vision.battle import (
     BattleReader,
@@ -302,6 +303,11 @@ class Battle(Part):
             if enemy:
                 self.ctx.enemy = self.stats.last_enemy = enemy
         hit = re.search(r"(?:opposing|wild|foe).+?attacks.+?with\s+([a-z' -]+)", low)
+        if " attacks " in low:
+            self.ctx.mine = not low.startswith("the opposing")
+        elif low.startswith("but it failed") and self.ctx.mine and self.ctx.move_now:    # é regra do golpe, não azar
+            self._refuse(self.ctx.move_now, REFUSED)
+            self.ctx.move_now = None
         if hit and (move := self.reader.data.find_move(hit.group(1))) and move.is_damaging:
             self.ctx.enemy_hits.add(move.type)
         if re.search(r"caught|gotcha|captur|^success\b", low):
@@ -359,7 +365,15 @@ class Battle(Part):
         else:                                        # o jogo não viu o clique: a jogada não conta
             c.balls_thrown, c.status_tries, c.weaken_turns = before
             self.trace("   o clique não pegou: tento de novo")
-            self._notice()                           # pode haver uma janela por cima, como um convite
+            if not self._notice() and act.kind == "attack":      # uma janela por cima, como um convite, não conta
+                self._refuse((c.active_slot, act.index))
+
+    def _refuse(self, move: tuple[int, int], times: int = 1) -> None:
+        """O golpe não saiu, ou falhou: na segunda vez, escolhe outro (RN-011)."""
+        seen = self.ctx.refused
+        seen[move] = seen.get(move, 0) + times
+        if seen[move] >= REFUSED > seen[move] - times:
+            self.trace(f"   golpe #{move[1] + 1} não está funcionando: uso outro nesta batalha")
 
     def _levels(self, st: BattleState) -> None:
         """Sem os níveis não dá para calcular o estrago de um golpe (RN-020): insiste um pouco na leitura."""
@@ -639,6 +653,7 @@ class Battle(Part):
                 return False
             self.ctx.turns += 1
             if not any(m.index == act.index and m.move and not m.move.is_damaging for m in st.moves):
+                self.ctx.move_now = (self.ctx.active_slot, act.index)
                 self.bot.team.attacked(self.ctx.active_slot)
             self.ctx.used_moves[act.index] = self.ctx.used_moves.get(act.index, 0) + 1
         elif act.kind == "run":

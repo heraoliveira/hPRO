@@ -169,3 +169,47 @@ def test_rn010_battle_prefers_the_stronger_stat():
         st = state("pidgey", [("Ember", 9), ("Fire Fang", 9)], own="ponyta")
         st.own_attack = attack
         assert RuleBrain(Config()).decide(st, BattleContext()).index == best
+
+
+def test_rn011_a_move_the_game_refuses_is_left_alone(tmp_path):
+    """27/12: Last Resort, com 0/5 de PP lido como 1/5, travou uma batalha atrás da outra por 40 minutos."""
+    from hpro.brain import Action
+
+    from .test_bot_flow import make_bot
+    moves = [("Fire Fang", 11), ("Thunder Fang", 15), ("Body Slam", 5)]
+    st, brain = state("clefairy", moves, own="granbull"), RuleBrain(Config())
+    bot, _, _ = make_bot(tmp_path, enabled=False)
+    try:
+        b = bot.battle
+        b.start()
+        assert brain.decide(st, b.ctx).index == 2
+        b._refuse((0, 2))
+        assert brain.decide(st, b.ctx).index == 2            # uma vez pode ser o clique
+        b._refuse((0, 2))
+        assert brain.decide(st, b.ctx).index != 2
+        b.ctx.active_slot = 1                                # outro Pokémon: o golpe 3 dele não tem culpa
+        assert brain.decide(st, b.ctx).index == 2
+        b.start()
+        b.ctx.move_now = (0, 0)
+        for m in ("The opposing Clefairy attacks Granbull with Sing.", "But it failed!"):
+            b._on_message(m)
+        assert not b.ctx.refused                             # quem falhou foi o adversário
+        for m in ("Granbull attacks Clefairy with Fire Fang.", "But it failed!"):
+            b._on_message(m)
+        assert b.ctx.refused == {(0, 0): 2} and isinstance(brain.decide(st, b.ctx), Action)
+    finally:
+        bot.vision.stop()
+
+
+def test_rn011_last_resort_is_the_last_resort():
+    b, c = RuleBrain(Config()), BattleContext()
+    moves = [("Fire Fang", 11), ("Last Resort", 5)]
+    assert b.decide(state("clefairy", moves, own="granbull"), c).index == 0
+    assert b.decide(state("clefairy", moves[1:], own="granbull"), c).kind == "attack"      # não há outro
+
+
+def test_rn012_last_resort_is_not_learned_and_is_the_first_to_go():
+    from hpro.brain.moves import choose_forget
+    known = ["fire-fang", "ice-fang", "thunder-fang"]
+    assert choose_forget("granbull", [*known, "headbutt"], "last-resort", (93, 51))[0] is None
+    assert choose_forget("granbull", [*known, "last-resort"], "headbutt", (93, 51))[0] == "last-resort"
