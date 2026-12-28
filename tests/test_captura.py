@@ -27,11 +27,13 @@ def pic(name):
 
 
 # ---------------------------------------------------------------- captura
-def catch(moves=SPARK, own=("pikachu", 20), enemy=("pidgey", 5), ctx=None, shiny=False, **kw):
+def catch(moves=SPARK, own=("pikachu", 20), enemy=("pidgey", 5), ctx=None, shiny=False, form="", encounter="wild",
+          **kw):
     cfg = Config()
     cfg.catch.targets, cfg.catch.hp_threshold = [enemy[0]], 0.7
     st = state(enemy[0], moves, **kw)
     st.own, st.own_level, st.enemy_level, st.shiny = *own, enemy[1], shiny
+    st.form, st.encounter = form, encounter
     return RuleBrain(cfg).decide(st, ctx or BattleContext())
 
 
@@ -47,6 +49,41 @@ def test_rn020_weakens_when_it_is_safe():
     act = catch([("Thunder Wave", 18), ("Tackle", 30)], own=("pikachu", 8), enemy=("snorlax", 20), status="par")
     assert act.kind == "attack" and act.index == 1
     assert catch([("Tackle", 30)], own=("pikachu", 8), enemy=("snorlax", 20), status="slp").kind == "ball"
+
+
+def test_rn020_rare_is_never_hit_whatever_the_levels_say():
+    """28/12, 15:25: Xatu 41 lido como 4, “tira ~13%”, e o Arbok de Natal foi derrubado com o primeiro golpe."""
+    moves = [("Stored Power", 10), ("Psychic", 0), ("Peck", 35), ("Air Slash", 6)]
+    for level in (4, 41, None):
+        for how in ({"shiny": True}, {"form": "Christmas"}, {"form": "Christmas", "encounter": "unknown"}):
+            c = BattleContext(team=[0.9, 0.9], helpers={1: ["sleep-powder"]})
+            act = catch(moves, own=("xatu", level), enemy=("arbok", 14), ctx=c, **how)
+            assert act.kind == "switch" and act.index == 1, (level, how)
+            assert any("raro" in n for n in c.notes)
+            alone = catch(moves, own=("xatu", level), enemy=("arbok", 14), ctx=BattleContext(team=[0.9]), **how)
+            assert alone.kind == "ball" and alone.item == "shiny", (level, how)
+    act = catch([("False Swipe", 30), ("Air Slash", 6)], own=("xatu", 41), enemy=("arbok", 14), shiny=True)
+    assert act.kind == "attack" and act.index == 0
+
+
+def test_rn020_a_full_capture_of_a_rare_has_no_damaging_move():
+    """Do começo ao fim, com quem entra para adormecer: só status e bola."""
+    ctx = BattleContext(team=[0.9, 0.9], helpers={1: ["sleep-powder"]})
+    ctx.active_slot = 1
+    moves = [("Sleep Powder", 10), ("Bug Buzz", 10), ("Nuzzle", 10)]
+    for status in ("", "", "slp", "slp", "", "par"):
+        act = catch(moves, own=("butterfree", 4), enemy=("arbok", 14), ctx=ctx, form="Christmas", status=status)
+        assert act.kind == "ball" or act.kind == "attack" and act.index == 0
+
+
+def test_rn020_own_level_never_goes_down(bot):
+    b = bot.battle
+    for read, want in ((41, 41), (4, 41), (42, 42)):
+        b.ctx = BattleContext()
+        st = state("arbok", SPARK)
+        st.own, st.own_level, st.enemy_level = "xatu", read, 14
+        b._levels(st)
+        assert st.own_level == want
 
 
 def test_rn020_unknown_level_means_no_attack():

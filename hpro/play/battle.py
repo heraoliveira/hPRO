@@ -55,6 +55,7 @@ class Battle(Part):
         self.album = Album(bot.frames_dir / "encontros")
         self.ctx = BattleContext()
         self.encounter_id = 0
+        self._own_levels: dict[str, int] = {}             # {espécie da equipe: maior nível já lido}
         self.no_items_until = {"hp": 0.0, "pp": 0.0}      # a mochila não tinha: não abre de novo a cada batalha
         self._stale = ""                 # mensagem que já estava na tela na última jogada
         self._deaf = 0                   # teclas seguidas sem efeito: depois de 3, passa a clicar
@@ -399,6 +400,8 @@ class Battle(Part):
             if new is None:
                 break
             st.enemy_level, st.own_level = new.enemy_level, new.own_level
+        if c.own_level and st.own:                   # nível não cai: menor que o já visto é leitura errada
+            c.own_level = self._own_levels[st.own] = max(c.own_level, self._own_levels.get(st.own, 0))
         st.enemy_level, st.own_level = c.level, c.own_level
 
     def _see_team(self) -> None:

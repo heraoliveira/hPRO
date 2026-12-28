@@ -81,8 +81,10 @@ Exp.). A janela de raro é lida enquanto os golpes abrem. Nada disso pula a conf
 ### RN-020 — Como capturar (P)
 Vale para qualquer alvo: raro, ainda não capturado ou da lista. A cada turno, nesta ordem:
 1. **Enfraquecer**, só até `catch.hp_threshold` e só com golpe que não derruba nem no pior caso. A conta usa os dois
-   níveis, atributos, tipos e STAB (`brain/damage.py`); em raros conta também o acerto crítico. Se qualquer golpe pode
-   derrubar, depois de 6 golpes assim, ou se não deu para ler os níveis (duas leituras iguais), não ataca. False Swipe serve sempre.
+   níveis, atributos, tipos, STAB e o acerto crítico (`brain/damage.py`). Se qualquer golpe pode derrubar, depois de 6
+   golpes assim, ou se não deu para ler os níveis (duas leituras iguais, terminadas no número; o nível de um da equipe
+   nunca cai), não ataca. **Em raros, nenhum golpe que tira HP**, por mais segura que a conta pareça: só status e bola.
+   False Swipe serve sempre.
 2. **Status** (`catch.use_status`; em raros, sempre): sono, ou paralisia. Se outro da equipe tem um melhor, ele entra
    (RN-134). Até 5 tentativas.
 3. **Bola**. Com o alvo dormindo vai direto para ela. No máximo `catch.max_balls` por batalha.

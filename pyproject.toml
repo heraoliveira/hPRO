@@ -1,6 +1,6 @@
 [project]
 name = "hpro"
-version = "1.20.0"
+version = "1.20.1"
 description = "Caçador automático de Pokémon (leitura de tela)"
 requires-python = ">=3.10,<3.13"        # o OCR (rapidocr_onnxruntime) ainda não aceita o 3.13
 

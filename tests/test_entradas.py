@@ -268,7 +268,8 @@ def test_rn020_level_needs_two_equal_readings(monkeypatch):
     img = cv2.imread(str(FIX / "battle_pidgey_dormindo_hud_grande.jpg"))
     r = BattleReader()
     a = r.finder.find(img)
-    for said, want in ((["Lv 2", "Lv 20", "Lv. 020"], 20), (["2", "20", "", "30"], None), (["7", "7"], 7)):
+    for said, want in ((["Lv 2", "Lv 20", "Lv. 020"], 20), (["2", "20", "", "30"], None), (["7", "7"], 7),
+                       (["┌：4一", "┌4一", "L41", "┌41"], 41)):       # 28/12: ficava 4
         answers = iter(said)
         monkeypatch.setattr(r, "_label", lambda *_a, it=answers: next(it))
         assert r._level("own", img, a, L.OWN_LABEL) == want

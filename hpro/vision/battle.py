@@ -353,7 +353,8 @@ class BattleReader:
             return None
         seen: list[int] = []
         for i, (floor, span) in enumerate(((170, 60), (150, 50), (120, 80), (140, 60))):
-            m = re.search(r"(\d{1,3})\D*$", self._label(f"{name}{i}", ink(c, fit(a, 4.0), floor, span), 1.0))
+            # tem de acabar no número: em 28/12 o “1” de “41” saiu como “一”, ficou 4, e um Arbok raro foi derrubado
+            m = re.search(r"(\d{1,3})[\s.,:;'`]*$", self._label(f"{name}{i}", ink(c, fit(a, 4.0), floor, span), 1.0))
             n = int(m.group(1)) if m else 0
             if n in seen:                            # duas leituras iguais: um “20” lido como “2” já custou um alvo
                 return n

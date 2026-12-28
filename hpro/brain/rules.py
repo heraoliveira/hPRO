@@ -95,7 +95,8 @@ class RuleBrain:
         self._watch_hp(state, ctx)
         enemy = state.enemy
         rare = state.shiny or (bool(state.form) and self.cfg.shiny.forms)
-        if rare and self.cfg.shiny.always_catch and not unsure:
+        # raro só não é para capturar se for mesmo de alguém: com o título ilegível, atacar poderia derrubá-lo
+        if rare and self.cfg.shiny.always_catch and state.encounter != "other":
             if self.cfg.shiny.pause_instead:
                 return Action("pause", reason=f"✨ {'SHINY' if state.shiny else state.form} {enemy or ''} — sua vez!")
             return self._swap_hurt(state, ctx, [], True) or self._catch(state, ctx, self.usable(state, ctx), shiny=True)
@@ -227,7 +228,9 @@ class RuleBrain:
             or self._ball(state, ctx, shiny)
 
     def _weaken(self, state: BattleState, ctx: BattleContext, moves: list[MoveSlot], shiny: bool) -> Action | None:
-        """1) Tira HP, mas só com golpe que não derruba nem no pior caso. Sem a certeza, não ataca."""
+        """1) Tira HP, mas só com golpe que não derruba nem no pior caso. Sem a certeza, não ataca.
+
+        Em raro, só False Swipe: a conta depende de números lidos na tela, e um errado custou um Arbok de Natal."""
         hp = state.enemy_hp if state.enemy_hp is not None else 1.0
         if ctx.hp_seen and ctx.weaken_turns:
             ctx.last_hit = max(ctx.last_hit, ctx.hp_seen[-1] - hp)
@@ -238,6 +241,11 @@ class RuleBrain:
             if m.move and m.move.name in FALSE_SWIPE_MOVES and self._eff_ok(m, state):
                 ctx.weaken_turns += 1
                 return Action("attack", index=m.index, reason="false swipe")
+        if shiny:
+            if not ctx.no_attack_said:
+                ctx.no_attack_said = True
+                ctx.notes.append("raro: não uso golpe que tira HP, só sono ou paralisia e a bola")
+            return None
         if ctx.last_hit and hp - ctx.last_hit * 1.25 <= 0.04:
             return None                              # o golpe anterior já mostrou quanto tira
         safe, unsafe = [], []
@@ -245,7 +253,7 @@ class RuleBrain:
             if not m.move or not m.move.is_damaging:
                 continue
             d = damage(self.data, m.move, state.own, state.own_level, state.enemy, state.enemy_level)
-            worst = None if d is None else d.most * (CRITICAL if shiny else 1.0)
+            worst = None if d is None else d.most * CRITICAL
             if worst is None or hp - worst <= 0.05:
                 unsafe.append(m.move.name)
             elif d.least >= 0.02:
@@ -266,7 +274,7 @@ class RuleBrain:
         if not (self.cfg.catch.use_status or shiny) or state.enemy_status or ctx.status_tries >= 5:
             return None
         types = self.data.types_of(state.enemy)
-        mine = [(self.data.status_value(m.move.name, types), m) for m in moves if m.move]
+        mine = [(self.data.status_value(m.move.name, types), m) for m in moves if m.move and not m.move.is_damaging]
         value, best = max(mine, key=lambda t: t[0], default=(0.0, None))
         others = [(max(self.data.status_value(n, types) for n in names), -i) for i, names in ctx.helpers.items()
                   if names and i != ctx.active_slot and i not in ctx.left
