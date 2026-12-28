@@ -16,7 +16,7 @@ from . import cleanup
 from .ai import VisionService
 from .calibration import Calibration
 from .config import Config
-from .control.photomap import PhotoMap
+from .control.photomap import WALK, PhotoMap
 from .control.reopen import Reopener
 from .control.walker import Walker
 from .control.win import CaptureLost, Elsewhere, make_window
@@ -74,6 +74,9 @@ class Bot:
         self._reopen_at = 0.0            # quando fechar e abrir o jogo (0 = ainda não sorteado)
         self._errors: list[float] = []   # erros inesperados recentes
         self._in_use = self._fixed()     # as opções que só valem depois de trocar de peça (RN-150)
+        self._resting = False            # parado até a equipe ser curada
+        self._was_low, self._rest_look = False, 0.0
+        self._rest_at: tuple[int, int] | None = None
         self._alert_at = 0.0             # hora da pausa que volta sozinha (0 = não é uma dessas)
         self._stop = threading.Event()
         self._pause = threading.Event()
@@ -128,6 +131,7 @@ class Bot:
             return
         self._stop.clear()
         self._pause.clear()
+        self._resting = False
         self._take_front = True
         self._reopen_at = 0.0
         self._blind_since, self._blind_said = 0.0, False
@@ -164,6 +168,42 @@ class Bot:
         self.alarm()
         self._next_beep = time.time() + 60
 
+    def rest(self, why: str) -> None:
+        """A equipe não tem como lutar: para de verdade, avisa uma vez e só volta quando ela estiver curada, de volta
+        à zona (RN-152). Tentar de novo a cada minuto não muda nada."""
+        img = self._last_look()
+        hps = [] if img is None else [h for h in party_hp(img) if h is not None]
+        low = bool(hps) and min(hps) < 0.9
+        self.attention_pause(f"{why}. Cure a equipe e leve-a de volta à zona: " + (
+            "eu volto sozinho" if low else "depois clique em Retomar"), resume=False)
+        self._resting, self._rest_look, self._next_beep = True, 0.0, float("inf")
+        self._was_low, self._rest_at = low, None
+
+    def _rested(self) -> bool:
+        """Curada, na parte verde e parada? Olha a cada 4 segundos, só com a imagem."""
+        now = time.time()
+        if now < self._rest_look:
+            return False
+        self._rest_look = now + 4
+        try:
+            img = self.grab()
+        except CaptureLost:
+            return False
+        hps = [h for h in party_hp(img) if h is not None] if img is not None else []
+        if not hps:
+            return False
+        if min(hps) < 0.9:
+            self._was_low = True
+        if not self._was_low or min(hps) <= 0.97 or self._interrupted(img):
+            self._rest_at = None
+            return False
+        w = self.walker
+        w.reset()
+        at = w.observe(img) if w.photo is not None and w.photo.same_size(img) else None
+        cell = None if at is None else (round(at[0]), round(at[1]))
+        still, self._rest_at = cell is not None and cell == self._rest_at, cell
+        return still and w.photo.cells.get(cell) == WALK
+
     def tell(self, kind: str, text: str) -> None:
         """Aviso no celular, se ela ligou esse tipo (`rare` ou `needs`)."""
         n = self.cfg.notify
@@ -174,6 +214,7 @@ class Bot:
         self.walker.reset()
         self._take_front = True
         self._pause.clear()
+        self._resting = False
         self.resume_at = self._alert_at = 0.0
         self.alert = ""
         self.recovery.restart()
@@ -376,6 +417,12 @@ class Bot:
 
     def _while_paused(self) -> None:
         now = time.time()
+        if self._resting:
+            if self._rested():
+                self.log("✅ equipe curada e de volta à zona: voltando a caçar")
+                self.team.forget()
+                self.resume()
+            return
         if self._alert_at:                       # o tempo de espera também pode ser mudado durante a pausa
             mins = self.cfg.safety.attention_resume_min
             self.resume_at = self._alert_at + mins * 60 if mins > 0 else 0.0
@@ -517,8 +564,7 @@ class Bot:
                 v is not None and v >= 0.12 and i not in self.team.drained for i, v in enumerate(hp) if i):
             return False
         if lead < 0.12 and (not self.cfg.battle.use_hp_items or self.battle.ctx.no_hp_items):
-            self.attention_pause(f"o 1º da equipe está com {lead:.0%} de HP, não há poção e ninguém da equipe pode "
-                                 "entrar")
+            self.rest(f"o 1º da equipe está com {lead:.0%} de HP, não há poção e ninguém da equipe pode entrar")
             return True
         return False
 

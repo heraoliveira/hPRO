@@ -30,7 +30,9 @@ def test_rn015_no_pp_switches_to_the_healthiest():
     assert decide(EMPTY, ctx(drained={3})).index == 1                      # o 4º também está sem PP
     assert decide(EMPTY, ctx(drained={3}, left={1})).index == 4            # sem PP, serve quem ainda está de pé
     last = decide(EMPTY, ctx(drained={3, 4}, left={1}))
-    assert last.kind == "run" and last.no_pp                               # ninguém: foge e pausa, como antes
+    assert last.kind == "run" and not last.no_pp                           # o 2º já saiu, mas serve na próxima batalha
+    last = decide(EMPTY, ctx(drained={1, 3, 4}))
+    assert last.kind == "run" and last.no_pp                               # ninguém mesmo
 
 
 def test_rn015_low_hp_switches_only_without_a_potion():

@@ -4,9 +4,10 @@ from __future__ import annotations
 from ..config import Config
 from ..gamedata import FALSE_SWIPE_MOVES, SLEEP_MOVES, Move, get_data, slug
 from ..vision.battle import BattleState, MoveSlot
-from .base import Action, BattleContext
+from .base import Action, BattleContext, Mate
 from .damage import CRITICAL, PENALTY, damage, fitness
 
+ALIVE = 0.12                      # com menos HP que isso, quem entra cai no primeiro golpe
 REFUSED = 2                       # o jogo não aceitou o golpe tantas vezes: não insiste nele nesta batalha
 
 
@@ -56,12 +57,21 @@ class RuleBrain:
         mate = ctx.mates.get(slot)
         if mate is None or not enemy:
             return 1.0
-        find = self.data.find_move
-        best = max((self._damage(find(n), mate.species, mate.attack, enemy) for n in mate.moves), default=0.0)
+        best = self.best_hit(mate, enemy)
         mine = self.data.types_of(mate.species)
         danger = max((self.data.effectiveness(t, mine) for t in {*self.data.types_of(enemy), *ctx.enemy_hits}),
                      default=1.0)
         return min(2.5, max(0.2, best / 100)) / max(0.5, danger)
+
+    def cannot_hit(self, slot: int, ctx: BattleContext, enemy: str | None) -> bool:
+        """A ficha dele mostra que nenhum golpe com PP serve contra este adversário? (sem ficha, não se sabe)"""
+        mate = ctx.mates.get(slot)
+        return bool(mate and enemy) and self.best_hit(mate, enemy) <= 0
+
+    def best_hit(self, mate: Mate, enemy: str) -> float:
+        """O dano esperado do melhor golpe dele, entre os que têm PP."""
+        find = self.data.find_move
+        return max((self._damage(find(n), mate.species, mate.attack, enemy) for n in mate.moves), default=0.0)
 
     def mate_score(self, slot: int, hp: float, ctx: BattleContext, enemy: str | None) -> float:
         """Quem adormece vale menos: fica guardado para as capturas, a não ser que combine bem melhor."""
@@ -144,15 +154,18 @@ class RuleBrain:
             ctx.own_seen = (ctx.active_slot, state.own_hp)
 
     def _swap(self, ctx: BattleContext, why: str, own_hp: float = 0.0, no_pp: bool = False,
-              enemy: str | None = None) -> Action | None:
-        """Quem combina melhor com o adversário, entre os que têm HP e PP e não saíram nesta batalha. None = ninguém."""
+              enemy: str | None = None, to_hit: bool = False) -> Action | None:
+        """Quem combina melhor com o adversário, entre os que têm HP e PP e não saíram nesta batalha. None = ninguém.
+
+        `to_hit`: a troca é por falta de golpe, então quem entra precisa ter um que sirva contra este adversário."""
         b = self.cfg.battle
         if not b.switch_weak:
             return None
-        enough = 0.12 if no_pp else b.switch_hp
+        enough = ALIVE if no_pp or to_hit else b.switch_hp
         fit = [(self.mate_score(i, hp, ctx, enemy), hp, -i) for i, hp in enumerate(ctx.team)
                if hp is not None and hp >= max(enough, own_hp + 0.15)
-               and i != ctx.active_slot and i not in ctx.drained and i not in ctx.left]
+               and i != ctx.active_slot and i not in ctx.drained and i not in ctx.left
+               and not (to_hit and self.cannot_hit(i, ctx, enemy))]
         if not fit:
             return None
         _, hp, i = max(fit)
@@ -177,12 +190,17 @@ class RuleBrain:
                 best = max(empty, key=lambda m: self.expected_damage(m, state))
                 return Action("restore_pp", index=best.index,
                               reason=f"{best.move.name} sem PP ({len(empty)} golpe(s) vazio(s))")
-            swap = self._swap(ctx, "sem PP", no_pp=True, enemy=state.enemy) if empty or ctx.left else None
+            # “nada serve contra este” não é “acabou o PP”: com Spark sobrando, só o Sandslash é problema (RN-011)
+            spent = not any(m.move.is_damaging and m.pp != 0 for m in state.moves if m.move)
+            why = "sem PP" if spent else f"nenhum golpe com PP serve contra {state.enemy or 'este'}"
+            swap = self._swap(ctx, why, no_pp=spent, enemy=state.enemy, to_hit=True) if empty or ctx.left else None
             if swap:
                 return swap                      # quem acabou de entrar também pode não ter golpe que sirva
-            if empty:
-                return Action("run", reason="sem golpes de dano com PP", no_pp=True)
-            return Action("run", reason="nenhum golpe afeta este adversário")
+            others = any(hp is not None and hp >= ALIVE and i != ctx.active_slot and i not in ctx.drained
+                         for i, hp in enumerate(ctx.team))
+            if spent and not others:
+                return Action("run", reason="ninguém da equipe tem PP para atacar", no_pp=True)
+            return Action("run", reason=f"{why}, nem os da equipe")
         ctx.unread_turns = 0
         dmg, best = max(damaging, key=lambda t: t[0])
         return Action("attack", index=best.index, reason=f"{best.move.name} ~{dmg:.0f}")

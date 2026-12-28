@@ -9,7 +9,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..gamedata import Move, get_data
+from ..gamedata import Move, get_data, slug
 from . import layout as L
 from .hud import hud_scale, last_scale
 from .layout import Anchor, Rect
@@ -329,6 +329,7 @@ class BattleReader:
     def __init__(self, finder: AnchorFinder | None = None):
         self.finder = finder or AnchorFinder()
         self.data = get_data()
+        self.known: dict[str, int | None] = {}       # {golpe: PP} do Pokémon em campo, pela ficha e pelos turnos
         self._labels: dict[str, tuple[np.ndarray, str]] = {}      # último recorte de cada rótulo e o texto lido
 
     def _label(self, name: str, img: np.ndarray, upscale: float) -> str:
@@ -417,23 +418,68 @@ class BattleReader:
         return a.rect((x - hx, y - hy - 8, x + hx, y + hy - 8))
 
     def read_moves(self, img: np.ndarray, a: Anchor) -> list[MoveSlot]:
+        rects = [L.move_rects(i)[:2] for i in range(4)]
+        names = [read_line(crop(img, a.rect(nr)), fit(a, 3.0)) for nr, _ in rects]
+        moves = self._from_card(names, [self.data.find_move(n) if n else None for n in names])
         out, dim = [], []
-        for i in range(4):
-            nr, pr, _ = L.move_rects(i)
-            name = read_line(crop(img, a.rect(nr)), fit(a, 3.0))
-            if not name:
+        for i, (nr, pr) in enumerate(rects):
+            if not names[i] and moves[i] is None:
                 continue
-            move = self.data.find_move(name)
-            pp_txt = read_line(crop(img, a.rect(pr)), upscale=fit(a, 3.0))
-            cur, mx = parse_pp(pp_txt, move.pp if move else None)
+            cur, mx = self._read_pp(crop(img, a.rect(pr)), a, moves[i])
             ink = min(float(np.percentile(crop(img, a.rect(r)).min(axis=2), 99)) for r in (nr, pr))
             dim.append(ink < 180)                # letra branca = 255; o jogo apaga para 128 o golpe que não deixa usar
-            out.append(MoveSlot(i, name, move, cur, mx))
+            out.append(MoveSlot(i, names[i] or moves[i].name, moves[i], cur, mx))
         if not all(dim):                         # todos apagados: o painel ainda está aparecendo
             for m, off in zip(out, dim, strict=True):
                 if off:                          # o “0/5” apagado saía “1/5”
                     m.pp = 0
+                elif m.pp == 0:                  # aceso tem PP: o número é que foi mal lido
+                    m.pp = None
         return out
+
+    def _from_card(self, texts: list[str], moves: list[Move | None]) -> list[Move | None]:
+        """Nome cortado pelo OCR (“Ta W”): é um dos golpes que a ficha dele mostrou e que não apareceu nos outros."""
+        left = [n for n in self.known if n not in {m.name for m in moves if m}]
+        for i, m in enumerate(moves):            # “Pound” lido “Round”, que também é um golpe
+            if m and m.name not in self.known and difflib.get_close_matches(m.name, left, 1, 0.75):
+                moves[i] = None
+        holes = [i for i, m in enumerate(moves) if m is None]
+        pairs = sorted(((difflib.SequenceMatcher(None, slug(texts[i]), n).ratio(), i, n) for i in holes for n in left),
+                       reverse=True)
+        for score, i, n in pairs:
+            if i in holes and n in left and (score >= 0.5 or len(holes) == len(left) == 1 < sum(m is not None
+                                                                                               for m in moves)):
+                moves[i] = self.data.find_move(n)
+                holes.remove(i)
+                left.remove(n)
+        return moves
+
+    def _read_pp(self, spot: np.ndarray, a: Anchor, move: Move | None) -> tuple[int | None, int | None]:
+        """O PP que resta. Leitura duvidosa (a “/” que virou 1, ou mais PP do que ele tinha) é refeita em outro
+        tamanho; vale a que se repete ou a mais perto do que já se sabia (RN-151)."""
+        top = move.pp if move else None
+        last = self.known.get(move.name) if move else None
+        seen: list[int] = []
+        one = False
+        for size in (3.0, 4.0, 2.2):
+            text = read_line(spot, upscale=fit(a, size))
+            cur, mx = parse_pp(text, top)
+            if cur is None:
+                one = one or re.sub(r"\D", "", text) == f"1{top}"       # “1/10” sem a barra
+                continue
+            slash = "/" in text
+            if slash and (last is None or last - 2 <= cur <= last):
+                return cur, mx
+            if cur in seen and last is None:         # duas leituras iguais
+                return cur, mx
+            seen.append(cur)
+            if (not slash or last is not None) and cur >= 10 and cur % 10 == 1:
+                seen.append(cur // 10)               # “1 15” lido “1115”: pode ser 11 ou 1
+        if not seen:
+            return 1 if one and (last is None or last <= 3) else last, top
+        if last is not None:
+            return min(seen, key=lambda v: (v > last, abs(v - last))), top
+        return seen[0], top
 
     def click_point(self, a: Anchor, what: str, index: int = 0) -> tuple[int, int]:
         if what == "move":

@@ -322,6 +322,7 @@ class Battle(Part):
         img = self.grab()
         if img is None:
             return None
+        self.reader.known = self.bot.team.moves[self.ctx.active_slot] if want_moves else {}
         st = self.reader.read(img, want_moves=want_moves)
         if not st.in_battle:
             return None
@@ -662,7 +663,7 @@ class Battle(Part):
             self.ctx.result = "fugiu"
             self.ctx.turns += 1
             if act.no_pp and not self.bot.trips.ask("pokecenter", "acabou o PP"):
-                self.attention_pause("acabou o PP dos golpes de dano e não há item de PP")
+                self.bot.rest("ninguém da equipe tem PP para atacar, e não há item de PP")
         elif act.kind in ("ball", "item"):
             if not self.bag.throw_ball(act, st):
                 return False
@@ -708,7 +709,7 @@ class Battle(Part):
         slots = party_slots(img, st.anchor)
         ok = [s for s in slots if s["occupied"] and s["bright"]]
         if not ok:
-            self.attention_pause("nenhum Pokémon disponível para trocar", img)
+            self.bot.rest("nenhum Pokémon está de pé para lutar")
             return
         team = party_hp(img)
         c = self.ctx

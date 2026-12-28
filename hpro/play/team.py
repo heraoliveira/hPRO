@@ -13,6 +13,7 @@ from ..vision.hud import SLOTS, hud_scale, name_box, party_hp, slot_box
 from ..vision.summary import Summary, read_attack, read_summary
 from .part import Part
 
+HURTS = 20                        # dano esperado (poder × tipo × precisão) abaixo disso quase não tira HP
 RETRY_S = 600                     # não conseguiu ler as fichas ou mudar a ordem: só tenta de novo depois disso
 _SHIFTS = sorted(((y, x) for y in range(-2, 3) for x in range(-2, 3)), key=lambda s: abs(s[0]) + abs(s[1]))
 HELPFUL = SLEEP_MOVES | PARALYZE_MOVES
@@ -68,7 +69,8 @@ class Team(Part):
 
     def seen(self, slot: int, moves: list[MoveSlot]) -> None:
         """Os golpes do ativo, lidos na batalha."""
-        now = {m.move.name: m.pp for m in moves if m.move}
+        old = self.moves[slot]
+        now = {m.move.name: old.get(m.move.name) if m.pp is None else m.pp for m in moves if m.move}
         if len(now) < len(self.moves[slot]):         # leitura pela metade: só atualiza o que veio
             self.moves[slot].update({k: v for k, v in now.items() if k in self.moves[slot]})
         elif now:
@@ -203,11 +205,24 @@ class Team(Part):
 
         Quem adormece fica guardado para as capturas, se houver outro."""
         b = self.cfg.battle
-        if not b.switch_weak or not self._weak_front(hps):
+        if not b.switch_weak or not hps or hps[0] is None:
             return None
         sleepy = self._sleepy()
-        fit = [(i not in sleepy, hp, -i) for i, hp in enumerate(hps) if i and self._fit(i, hp)]
+        reach = [self.reach(i) for i in range(len(hps))]
+        fit = [(i not in sleepy, hp * reach[i], -i) for i, hp in enumerate(hps) if i and self._fit(i, hp)]
+        if not self._weak_front(hps):                # aguenta, mas não acerta os daqui (Raichu na caverna dos de terra)
+            fit = [f for f in fit if f[0] and reach[0] < 0.6 and reach[-f[2]] >= reach[0] + 0.3]
         return -max(fit)[2] if fit else None
+
+    def reach(self, slot: int) -> float:
+        """Que parte dos selvagens desta sessão ele consegue ferir de verdade, com os golpes que ainda têm PP (0..1).
+        Sem a ficha, ou com poucos encontros, não se sabe: 1."""
+        seen, mate = self.stats.seen, self.mates().get(slot)
+        total = sum(seen.values())
+        if mate is None or total < 8:
+            return 1.0
+        brain = self.bot.battle.brain
+        return sum(n for enemy, n in seen.items() if brain.best_hit(mate, enemy) >= HURTS) / total
 
     def _sleepy(self) -> set[int]:
         return {i for i, n in self.helpers().items() if SLEEP_MOVES & set(n)}
@@ -253,7 +268,8 @@ class Team(Part):
             self._no_order_before = time.time() + RETRY_S
             self.trace("⚠ a ordem da equipe não mudou: na batalha eu troco")
             return False
-        why = "sem PP" if 0 in self.drained else f"com {hps[0]:.0%} de HP"
+        why = "sem PP" if 0 in self.drained else f"com {hps[0]:.0%} de HP" if self._weak_front(hps) else \
+            "sem golpe bom contra os daqui"
         self.log(f"🔁 o 1º da equipe está {why}: pus o {best + 1}º na frente")
         for known in (self.moves, self.attack):
             known[0], known[best] = known[best], known[0]

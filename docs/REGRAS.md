@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-151**.
+  só fica o que vale hoje. O próximo código livre é o **RN-153**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -22,8 +22,9 @@ golpe combina com o Atk. ou Sp. Atk. dele e com a defesa do adversário, RN-012)
 
 ### RN-011 — PP acabou (D)
 Sem golpe de dano com PP: usa Ether/Elixir/Leppa (o menor que resolve) se `battle.use_pp_items`.
-Sem item: troca de Pokémon (RN-015). Sem ninguém para entrar: foge e pausa — é um dos poucos casos em que continuar é inviável.
-Só conta como “sem PP” golpe de dano com PP zerado. Adversário imune: foge sem pausar. Nome de golpe que o
+Sem item: troca de Pokémon (RN-015). Ninguém da equipe com PP: foge e para até a cura (RN-152).
+Só conta como “sem PP” quem está com todos os golpes de dano zerados. “Nenhum golpe com PP serve contra este” é outra coisa:
+troca só por quem tenha um golpe que sirva, ou foge e segue caçando, sem marcar ninguém como esgotado. Nome de golpe que o
 OCR não entendeu: lê de novo até 4 vezes e, se não der, usa esse golpe.
 Golpe apagado na tela está sem PP, seja qual for o número lido. Golpe que o jogo recusou 2 vezes, ou que falhou com “But it
 failed!”, não é usado de novo naquela batalha. Os que só funcionam numa condição que a caça não cumpre (Last Resort, Belch…)
@@ -57,7 +58,8 @@ ser escolhido depois de recuperar. Se quem entrou não tem golpe que sirva, entr
 terminado antes. Mochila sem cura só é aberta de novo depois de 10 minutos. Pausa só quando não sobra ninguém.
 Quando o ativo desmaia, quem entra é escolhido do mesmo jeito.
 **Entre as batalhas**, se o 1º da equipe está assim, o bot arrasta no painel o mais saudável para o lugar dele: trocar já
-dentro da batalha custa um turno e um golpe. A barra do mapa sai uns pontos acima da da batalha, então o limite ali tem 6
+dentro da batalha custa um turno e um golpe. Também troca o 1º que não consegue ferir a maior parte dos selvagens da sessão,
+se houver alguém bem melhor nisso. A barra do mapa sai uns pontos acima da da batalha, então o limite ali tem 6
 pontos de folga. Se o arrasto não funcionar, espera 10 minutos para tentar de novo e troca na
 batalha. Quem tem golpe de sono só vai para a frente se não houver outro (RN-134).
 
@@ -339,6 +341,16 @@ conferida na última tela. Gravação que não serviu deixa a última tela em `f
 Toda opção mudada no HUD vale durante a caça, sem Parar e Iniciar: as de batalha e captura, já na jogada seguinte. Trocar
 a zona, o modo de jogar ou a IA local vale entre uma batalha e outra. A lista “Já tenho” é a exceção: durante a caça
 quem a atualiza é o bot (RN-022).
+
+### RN-151 — PP lido em qualquer tamanho (D)
+Os golpes e o PP são lidos em qualquer GUI Scale e conferidos com a ficha do Pokémon (RN-134) e com os turnos anteriores: nome
+cortado é completado pelos golpes que ele tem; número que não bate é lido de novo em outro tamanho, e vale o que se repete
+ou o mais perto do que ele tinha. Golpe apagado tem 0; golpe aceso nunca tem 0.
+
+### RN-152 — Equipe sem condições: espera a cura (D)
+Ninguém com PP para atacar, ou ninguém de pé, e sem trajeto até o Pokécenter: o bot para, avisa uma vez e não fica
+tentando de novo. A cada 4 segundos olha o painel da equipe: quando todos estiverem cheios e ela parada na parte verde
+da zona, volta a caçar sozinho e relê as fichas. Se o HP já estava cheio, a cura não aparece na tela: aí é pelo Retomar.
 
 ### RN-132 — Sem a imagem do jogo, espera (P)
 Tela bloqueada, aviso de administrador do Windows ou jogo fechado: o Windows não entrega a imagem. Isso não é erro nem

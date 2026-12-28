@@ -538,7 +538,8 @@ class App(tk.Tk):
         if text:
             mins = self.cfg.safety.attention_resume_min
             back = f" (ou o bot volta sozinho em {mins:g} min)" if self.bot and self.bot.resume_at else ""
-            self.alert_lbl.configure(text=f"🚨 {text}\nResolva no jogo e clique em Retomar{back}.")
+            do = "" if getattr(self.bot, "_resting", False) else f"\nResolva no jogo e clique em Retomar{back}."
+            self.alert_lbl.configure(text=f"🚨 {text}{do}")
             self.alert.pack(fill="x", before=self.body)
             self._come_up()
             self.bell()
