@@ -8,6 +8,7 @@ from ..control.reopen import login_buttons
 from .part import Part
 
 ASK_AT_MOST = 3                   # perguntas à IA por aperto: a mesma tela dá a mesma resposta
+ASK_AFTER_S = 15                  # antes disso quase sempre se resolve sozinho, e carregar a IA pesa no PC
 WARN_AFTER_S = 180                # tentando se achar há esse tempo: avisa (e continua tentando)
 
 
@@ -62,7 +63,8 @@ class Recovery(Part):
         self.bot.walker.walls.clear()
         if n == 3:
             self.save_debug(self.grab(), "fora_da_foto" if kind == "lost" else "travada")
-        if self.bot.dialogs.check() or (n >= 3 and self._ask_rescue(kind)):
+        if self.bot.dialogs.check() or (
+                n >= 3 and now - self.since > ASK_AFTER_S and self._ask_rescue(kind)):
             return
         if now - self.since > WARN_AFTER_S and now - self._warned > WARN_AFTER_S:
             self._warned = now

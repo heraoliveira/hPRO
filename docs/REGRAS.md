@@ -208,7 +208,7 @@ atrás da janela da batalha), e a tecla de parar a cada olhada; nos dois casos s
 ### RN-114 — Travou: resolve sozinho, sem pausar (D)
 Tela não reconhecida ou personagem que não sai do lugar **não pausam** o bot. Ele solta a tecla e tenta, nesta
 ordem: olhar de novo; esquecer as passagens barradas; fechar diálogo conhecido;
-perguntar à IA local (RN-076); esperar um pouco e repetir. Depois de 3 minutos assim apita e avisa no topo, mas
+perguntar à IA local (RN-076), só depois de 15 segundos; esperar um pouco e repetir. Depois de 3 minutos assim apita e avisa no topo, mas
 continua tentando, e volta a caçar sozinho quando se reconhece. Só pausa o que depende dela: janela em tamanho
 diferente do da foto, nenhum caminho até o verde, ou visual da personagem ainda não aprendido.
 
@@ -272,10 +272,12 @@ ou algo para digitar: pausa e avisa.
 Sem botões, golpes nem mensagem que reconheça, o bot espera: quase sempre é animação. Com 3 segundos fecha a mochila
 esquecida aberta, com 6 procura uma janela do jogo por cima (RN-130) e com 20 a IA decide (RN-141).
 
-### RN-141 — Batalha parada: a IA decide (D)
-Sem jogada nem mensagem nova por 20 segundos, a IA local olha a tela e escolhe o próximo passo de uma lista fechada: trocar
-de Pokémon, atacar, fechar a lista aberta, responder à janela, fugir ou esperar. O bot só faz o que é possível naquela hora;
-sem IA, tenta na ordem mais provável o que ainda não tentou. Um raro não é atacado nem abandonado assim. Depois de 6
+### RN-141 — Batalha parada: primeiro as regras, depois a IA (D)
+Sem jogada nem mensagem nova por 20 segundos, o bot tenta até 3 vezes o que a tela pede, sem IA: responde a uma janela aberta,
+põe outro no lugar de quem desmaiou, fecha a mochila esquecida ou, se é a vez dele e o Pokémon está de pé, usa outro golpe
+disponível (RN-011). Só se a tela não for clara, ou se isso não resolver, a IA local olha a tela e escolhe o próximo passo de uma lista fechada: trocar
+de Pokémon, atacar, fechar a lista aberta, responder à janela, fugir ou esperar. O bot só faz o que é possível naquela hora e
+descarta resposta que contradiz a tela, como “desmaiou” com HP na barra; sem IA, tenta na ordem mais provável o que ainda não tentou. Um raro não é atacado nem abandonado assim. Depois de 6
 tentativas pausa, avisa e volta sozinho no tempo da RN-061. O que só a jogadora sabe responder fica com ela.
 Pokémon que desmaia é trocado assim que a lista abre, mesmo com a mensagem ainda na tela (RN-015).
 

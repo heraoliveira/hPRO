@@ -18,6 +18,12 @@ from hpro.vision.battle import AnchorFinder, BattleState
 from .sim_world import FakeGame, battle_frame
 
 
+@pytest.fixture(autouse=True)
+def _ask_right_away(monkeypatch):
+    """O tempo antes de perguntar à IA tem um teste só dele."""
+    monkeypatch.setattr("hpro.play.recovery.ASK_AFTER_S", 0)
+
+
 class FakeWin:
     def __init__(self, img=None):
         self.img = img if img is not None else np.zeros((819, 1456, 3), np.uint8)

@@ -97,9 +97,9 @@ def test_rn141_without_ai_tries_everything_then_calls_her(bot, monkeypatch):
 
 def test_rn141_team_list_that_does_not_open_is_not_an_empty_team(bot, monkeypatch):
     monkeypatch.setattr(bot.battle, "choose", lambda *_a: False)
-    stuck(bot, monkeypatch, Advice("switch", 0.9), own_hp=0.8)
+    stuck(bot, monkeypatch, Advice("switch", 0.9), own_hp=None)
     monkeypatch.setattr(bot.battle, "choose", lambda *_a: True)
-    stuck(bot, monkeypatch, Advice("wait", 0.9), own_hp=0.8)
+    stuck(bot, monkeypatch, Advice("wait", 0.9), own_hp=None)
     assert not bot._pause.is_set() and bot.battle.impasse.tried == ["switch", "wait"]
 
 
@@ -124,3 +124,38 @@ def test_rn141_job_validates_the_answer():
     seen = []
     job = make_impasse_job(np.zeros((9, 9, 3), np.uint8), 30, "Natu has fainted!", 0.0, "pokemon", ["fight"])
     assert job(client).action == "switch" and "HP do meu Pokémon: 0%" in seen[0] and "- fight:" not in seen[0]
+
+
+def test_rn141_a_clear_screen_never_goes_to_the_ai(bot, monkeypatch):
+    """27/12: golpes abertos, Granbull de pé com Fire Fang 10/15, e a IA respondia “o Pokémon desmaiou”."""
+    turns, asked = [], []
+    monkeypatch.setattr(bot.dialogs, "check", lambda *_a: False)
+    monkeypatch.setattr(bot.battle, "_take_turn", lambda st: turns.append(st.panel))
+    monkeypatch.setattr(bot.battle.impasse, "ask_ai", lambda *_a: asked.append(1))
+    bot.battle.progress_at = time.time() - 60
+    img = np.zeros((819, 1456, 3), np.uint8)
+    for kw in ({"panel": "attack"}, {"panel": "", "buttons_ready": True}, {"panel": "attack"}):
+        bot.battle.impasse.solve(img, BattleState(True, anchor=Anchor(0, 0, 1.0), own_hp=0.67, **kw))
+    assert turns == ["attack", "", "attack"] and not asked and not bot.battle.impasse.tried
+    bot.battle.impasse.solve(img, BattleState(True, anchor=Anchor(0, 0, 1.0), own_hp=0.67, panel="attack"))
+    assert asked                                             # três vezes sem efeito: aí sim
+
+
+def test_rn141_an_answer_that_contradicts_the_screen_is_dropped(bot, monkeypatch):
+    turns = []
+    monkeypatch.setattr(bot.dialogs, "check", lambda *_a: False)
+    monkeypatch.setattr(bot.battle, "_take_turn", lambda st: turns.append(1))
+    i = bot.battle.impasse
+    i._by_rules, i.tried = 3, ["window"]
+    stuck(bot, monkeypatch, Advice("switch", 1.0, "o Pokémon desmaiou"), own_hp=0.67, panel="attack")
+    assert turns == [1] and i.tried == ["window", "fight"] and not any("desmaiou" in m for m in bot.logs_)
+
+
+@pytest.mark.ocr
+def test_rn141_the_granbull_screen_ends_in_fire_fang(bot, fx, monkeypatch):
+    img = fx("batalha_golpes_apagados")
+    hud_scale(img)
+    st = bot.battle.reader.read(img, want_moves=True)
+    assert [m.pp for m in st.moves] == [10, 0, 15, 0] and st.own_hp > 0.5
+    act = bot.battle.brain.decide(st, bot.battle.ctx)
+    assert (act.kind, act.index) == ("attack", 0)            # Thunder Fang não afeta o Onix

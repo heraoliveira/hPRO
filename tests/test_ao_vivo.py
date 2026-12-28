@@ -193,3 +193,20 @@ def test_rn013_trainer_battle_is_fought_without_balls_or_running(tmp_path):
             assert act.kind == "attack"
     finally:
         bot.vision.stop()
+
+
+def test_rn114_a_short_loss_does_not_wake_the_ai(tmp_path, monkeypatch):
+    bot, _, _ = make_bot(tmp_path, enabled=False)
+    asked = []
+    r = bot.recovery
+    monkeypatch.setattr(r, "_ask_rescue", lambda kind: asked.append(kind) or True)
+    monkeypatch.setattr(bot, "wait", lambda _s: None)
+    monkeypatch.setattr(bot.dialogs, "check", lambda *_a: False)
+    monkeypatch.setattr("hpro.play.recovery.time.sleep", lambda _s: None)
+    for _ in range(5):
+        r.handle("lost")
+    assert not asked
+    r.since -= 20
+    r.handle("lost")
+    assert asked == ["lost"]
+    bot.vision.stop()
