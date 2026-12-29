@@ -274,7 +274,9 @@ Windows ou o teclado virtual por cima não entram na leitura. Antes de cada cliq
 se outra janela cobre o jogo, o jogo passa por cima de todas até o hPRO parar ou ela voltar ao PC; se nem assim, não clica.
 Enquanto caça, em qualquer modo, o PC não dorme; nos cliques reais, a tela também não apaga. Na reabertura, se o jogo nasce
 atrás de outra janela, vem para a frente depois de 10 s sem ninguém mexer. O jogo que ela abriu nunca é fechado por uma nova
-tentativa.
+tentativa. Se os toques reais não chegam ao jogo (ele não vem para a frente em 2 tentativas, o login não aceita os cliques,
+ou ela não sai do lugar em 3), o bot passa a cliques injetados até o fim daquela caça, em vez de ficar parado. Com duas
+cópias do jogo abertas, continua na que já usava.
 
 ### RN-127 — Cliques injetados ou reais, ela escolhe (D)
 Dois modos (`window.input`). **Injetados** (padrão): o PC é dela, e nada do que o bot faz aparece. Os comandos vão só

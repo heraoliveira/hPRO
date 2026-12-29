@@ -104,6 +104,7 @@ class Bot:
         self._take_front = True          # mandou começar/retomar: aí sim traz o jogo para a frente
         self._away_since = 0.0           # desde quando ela está em outra janela
         self._away_said = False
+        self._refused = 0                # vezes seguidas em que o jogo não veio para a frente (cliques reais)
         self._blind_since = 0.0          # desde quando o Windows não entrega a imagem do jogo
         self._blind_said = False
         self._reopen_at = 0.0            # quando fechar e abrir o jogo (0 = ainda não sorteado)
@@ -126,8 +127,8 @@ class Bot:
         self._pause = threading.Event()
         self._thread: threading.Thread | None = None
 
-    def _make_window(self):
-        win = make_window(self.cfg.window.title, self.cfg.window.input)
+    def _make_window(self, mode: str = ""):
+        win = make_window(self.cfg.window.title, mode or self.cfg.window.input)
         win.shy = True                   # nunca rouba a tela de quem está usando o PC (RN-125)
         win.halted = lambda: self._stop.is_set()             # depois de Parar, nenhum comando a mais (RN-136)
         return win
@@ -433,7 +434,7 @@ class Bot:
                 away, self._away_since = time.time() - self._away_since, 0.0
                 if self._away_said:
                     self.log("▶ de volta à caça")
-                self._away_said = False
+                self._away_said, self._refused = False, 0
                 self.walker.reset()
                 # o tempo parado não conta como batalha travada nem como estar perdida
                 self.battle.progress_at = time.time()
@@ -462,6 +463,27 @@ class Bot:
         hud = self.win.hud_in_front()                # só clicou no HUD: espera pouco
         if wait and idle_seconds() >= (min(10, wait) if hud else wait) and now - self._away_since > 1.5:
             self.win.focus(force=True)
+            if not self.win.usable():
+                self._refused += 1
+                if self._refused >= 2:
+                    self.inject("o jogo não vem para a frente")
+        return True
+
+    def inject(self, why: str) -> bool:
+        """Os toques reais não estão chegando: troca para os injetados até o fim desta caça. False = não trocou.
+
+        29/12: algo por cima do jogo barrava o teclado e o mouse, e a caça ficou 3 horas parada."""
+        if self.win.background:
+            return False
+        win = self._make_window("background")
+        win.hwnd = getattr(self.win, "hwnd", 0)          # a mesma janela, se houver duas cópias do jogo
+        if not win.find():
+            return False
+        win.process = getattr(self.win, "process", None)
+        self.win.release_all()
+        self.win = self.walker.win = win
+        self._refused, self._away_since, self._away_said = 0, 0.0, False
+        self.log(f"⚙ {why}: sigo com cliques injetados até você parar a caça")
         return True
 
     def _blind(self) -> None:
@@ -753,6 +775,8 @@ class Bot:
         if why:
             self._left = 0 if r.hers else self.win.hwnd        # a que ela abriu não é fechada na próxima tentativa
             self._try_later(why)
+            if "login" in why:
+                self.inject("os cliques não chegam à tela de entrada")
             return
         self._back_in_game()
 

@@ -64,7 +64,8 @@ class GameWindow:
 
         api.user32.EnumWindows(WNDENUMPROC(cb), 0)
         # congelada, o Windows põe uma cópia no lugar e esconde a verdadeira: continua sendo ela
-        self.hwnd = found[0] if found else self.hwnd if self.hung() else 0
+        # com duas cópias abertas, continua na que já usava: a outra pode estar parada na entrada
+        self.hwnd = self.hwnd if self.hwnd in found else found[0] if found else self.hwnd if self.hung() else 0
         return bool(self.hwnd)
 
     def client_rect(self) -> tuple[int, int, int, int]:

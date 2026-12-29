@@ -56,6 +56,8 @@ class Recovery(Part):
                                  "ainda não conheço o visual dela: leve-a para um tile verde com os quatro lados "
                                  "verdes e livres")
             return
+        if kind == "stuck" and n == 3 and self.bot.inject("os toques não estão chegando ao jogo"):
+            return
         self.bot.walker.reset()
         if n == 1 and kind != "stuck":
             time.sleep(0.4)                         # quase sempre é só uma animação ou a batalha abrindo

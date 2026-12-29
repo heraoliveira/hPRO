@@ -455,6 +455,57 @@ def test_rn102_stop_hotkey_stops_walking_at_once(tmp_path, monkeypatch):
     assert g.clock.now() - t0 < 1.5 and bot._stop.is_set() and g.key is None   # parou em ~0,6 s
 
 
+def injected(monkeypatch, g):
+    """A janela dos cliques injetados, no lugar da do Windows."""
+    from hpro import bot as botmod
+
+    class Behind:
+        background, shy, process, halted, hwnd = True, True, None, staticmethod(lambda: False), 0
+
+        def __getattr__(self, name):
+            return getattr(g, name)
+
+        def usable(self):
+            return True
+    monkeypatch.setattr(botmod, "make_window", lambda _t, mode: Behind() if mode == "background" else g)
+
+
+def test_rn163_real_touches_that_do_not_arrive_become_injected(tmp_path, monkeypatch):
+    """29/12: algo por cima do jogo barrava tudo, o jogo não vinha para a frente, e a caça ficou 3 horas parada."""
+    from hpro import bot as botmod
+    bot, logs, g = sim_bot(tmp_path)
+    injected(monkeypatch, g)
+    clock, idle = [5000.0], [99.0]
+    monkeypatch.setattr(botmod.time, "time", lambda: clock[0])
+    monkeypatch.setattr(botmod, "idle_seconds", lambda: idle[0])
+    assert not bot._she_is_busy()
+    g.front = False
+    monkeypatch.setattr(g, "focus", lambda force=False: None)             # o Windows não deixa
+    for _ in range(3):
+        bot._she_is_busy()
+        clock[0] += 5
+    assert bot.win.background and bot.walker.win is bot.win and not bot._she_is_busy()
+    assert sum("cliques injetados" in m for m in logs) == 1 and not bot.inject("de novo")
+
+
+def test_rn163_stuck_or_refused_at_the_door_also_changes(tmp_path, monkeypatch):
+    bot, logs, g = sim_bot(tmp_path)
+    injected(monkeypatch, g)
+    monkeypatch.setattr(bot, "wait", lambda _s: None)
+    monkeypatch.setattr(bot.dialogs, "check", lambda *_a: False)
+    for _ in range(3):
+        assert not bot.win.background
+        bot.recovery.handle("stuck")
+    assert bot.win.background
+    bot, logs, g = sim_bot(tmp_path / "b")
+    g.hwnd = 1
+    injected(monkeypatch, g)
+    from hpro import bot as botmod
+    monkeypatch.setattr(botmod.Reopener, "run", lambda *_a: "o jogo não aceitou o login lembrado: entre você na conta")
+    bot.reopen_game("abrindo")
+    assert bot.win.background and bot.win.hwnd == 1 and bot._again_at > 0
+
+
 def test_rn125_waits_while_she_uses_another_window(tmp_path, monkeypatch):
     from hpro import bot as botmod
     bot, logs, g = sim_bot(tmp_path)
