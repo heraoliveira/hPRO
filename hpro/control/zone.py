@@ -4,18 +4,24 @@ Cada passo na grama vale o mesmo para encontrar um Pokémon; o que atrasa é vir
 tile. Por isso a zona vira uma lista de trechos retos (os mais compridos que a cobrem), e o caminho de um
 a outro é o que tem menos passos e menos viradas.
 
-Verde é onde caçar, e é uma cerca: de dentro do verde, todo caminho é só pelo verde. O que não está
+Verde é onde caçar, e é uma cerca: de dentro do verde, todo caminho é só pelo verde, e os trechos compridos dão
+meia-volta um tile antes da borda (depois dela pode haver um degrau sem volta). O que não está
 pintado (e, se a volta for grande, o vermelho) só é atravessado para CHEGAR ao verde quando ela começa fora dele.
 """
 from __future__ import annotations
 
 import heapq
+import random
 
 from .photomap import BLOCK, WALK, Cell, PhotoMap
 
 DIRS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 OPP = {"left": "right", "right": "left", "up": "down", "down": "up"}
+NEAR = 2.0                     # ... e mais isto se for rente à borda, onde ela pode ter de parar para conferir
+ALIKE = 1.0                    # trechos que custam até isto a mais que o melhor valem o mesmo: sorteia entre eles
 TURN = 1.5                     # uma virada custa como andar isso em tiles
+LONG = 5                       # trecho a partir do qual ela dá meia-volta um tile antes da borda
+AGAIN = 6.0                    # tentar de novo ao lado de onde barrou: custa isto por vez que já barrou nessa linha
 Leg = tuple[str, int]          # (tecla, tiles)
 Run = tuple[Cell, Cell]        # trecho reto: de uma ponta à outra
 
@@ -24,10 +30,11 @@ class ZoneError(ValueError):
     """A zona ainda não dá para caçar (o texto diz o que falta)."""
 
 
-def straight_runs(cells: set[Cell]) -> list[Run]:
+def straight_runs(cells: set[Cell], lean: int | None = None) -> list[Run]:
     """Trechos retos que cobrem a zona, dos mais compridos para os mais curtos.
 
-    Tile solto, que só daria para alcançar andando de um em um, fica de fora: ela passa por ele no caminho."""
+    Tile solto, que só daria para alcançar andando de um em um, fica de fora: ela passa por ele no caminho.
+    `lean`: 0 prefere linhas, 1 prefere colunas, quando as duas rendem quase o mesmo."""
     runs = []
     for dx, dy in ((1, 0), (0, 1)):
         for c in cells:
@@ -43,13 +50,27 @@ def straight_runs(cells: set[Cell]) -> list[Run]:
     left, out = set(cells), []
     runs = [r for r in runs if _length(r) >= least]
     while runs:
-        new, best = max((len(left & set(_tiles(r))), r) for r in runs)
+        _, best = max((len(left & set(_tiles(r))) * (1.25 if _axis(r) == lean else 1.0), r) for r in runs)
+        new = len(left & set(_tiles(best)))
         if new < min(2, least):
             break
         out.append(best)
         left -= set(_tiles(best))
         runs.remove(best)
     return out
+
+
+def _axis(r: Run) -> int:
+    return int(r[0][0] == r[1][0])
+
+
+def _short_of_edge(r: Run) -> Run:
+    """O trecho sem os dois tiles das pontas, que são a borda da zona."""
+    (x0, y0), (x1, y1) = r
+    if _length(r) < LONG:
+        return r
+    dx, dy = int(x1 > x0), int(y1 > y0)
+    return (x0 + dx, y0 + dy), (x1 - dx, y1 - dy)
 
 
 def _length(r: Run) -> int:
@@ -91,13 +112,30 @@ class Zone:
     def __init__(self, photo: PhotoMap):
         self.photo = photo
         self.walk, self.block = photo.of(WALK), photo.of(BLOCK)
-        self.runs = straight_runs(self.walk)
+        self.rnd = random.Random()
+        # as mesmas linhas todas as voltas seriam sempre o mesmo desenho no chão: alterna entre linhas e colunas
+        self.covers = [[_short_of_edge(r) for r in straight_runs(self.walk, lean)] for lean in (0, 1)]
+        self.runs = self.covers[0]
         if not self.runs:
             raise ZoneError("pinte de verde pelo menos 2 tiles seguidos onde ela vai caçar")
         self.parts = _parts(self.walk)       # pedaços de verde que não se encostam
         self.todo = set(self.runs)
+        self.shut: set[tuple[Cell, str]] = set()     # passos que barraram nesta volta ao verde
         self.goal: Cell | None = None        # ponta para onde está indo
         self._then: Cell | None = None       # a outra ponta, depois de chegar
+
+    def edge(self, c: Cell, key: str) -> bool:
+        """Um passo a mais para `key`, a partir de `c`, sairia do verde?"""
+        dx, dy = DIRS[key]
+        return (c[0] + dx, c[1] + dy) not in self.walk
+
+    def tight(self, corner: Cell, came: str, key: str) -> bool:
+        """Virar em `corner` um tile antes ou depois a poria fora do verde? Então não dá para emendar a curva."""
+        if key in (came, OPP[came]):
+            return False
+        (cx, cy), (kx, ky) = DIRS[came], DIRS[key]
+        return any((corner[0] + s * cx + i * kx, corner[1] + s * cy + i * ky) not in self.walk
+                   for s in (-1, 1) for i in (0, 1, 2) if (corner[0] + i * kx, corner[1] + i * ky) in self.walk)
 
     def reset(self) -> None:
         self.goal = self._then = None
@@ -112,13 +150,15 @@ class Zone:
             self.reset()
             got = self._route(here, self.walk, wall)
             return legs(got[1]) if got else None
+        self.shut.clear()
         if self.goal is not None:
             got = self._route(here, {self.goal}, wall)
             if got:
                 return legs(got[1])
         for fresh in (False, True):
             if fresh or not self.todo:
-                self.todo = set(self.runs)                 # percorreu tudo: recomeça
+                self.runs = self.rnd.choice(self.covers)   # percorreu tudo: recomeça
+                self.todo = set(self.runs)
             picked = self._pick(here, wall)
             if picked:
                 return legs(picked)
@@ -134,7 +174,7 @@ class Zone:
             for a, b in (r, r[::-1]):
                 ends.setdefault(a, []).append((r, b))
         cost, prev = self._reach(here, wall, 0)
-        best = None
+        found = []
         for a, opts in ends.items():
             s = min((s for s in ((a, k) for k in DIRS) if s in cost), key=cost.get, default=None)
             if a == here:
@@ -143,11 +183,12 @@ class Zone:
                 continue
             for r, b in opts:
                 score = cost[s] - 0.8 * min(_length(r), 12)
-                if best is None or score < best[0]:
-                    best = (score, s, r, b)
-        if best is None:
+                found.append((score, s, r, b))
+        if not found:
             return None
-        _, s, r, b = best
+        least = min(f[0] for f in found)
+        _, s, r, b = self.rnd.choice([f for f in found if f[0] <= least + ALIKE])
+        b = self._turn_early(s[0], b)
         self.todo.discard(r)
         self.goal, self._then = s[0], b
         path = self._back(prev, s)
@@ -158,6 +199,13 @@ class Zone:
         if got:
             return got[1]
         return self._pick(here, wall) if self.todo else None
+
+    def _turn_early(self, a: Cell, b: Cell) -> Cell:
+        """Num trecho comprido, nem sempre vai até o fim antes de virar. Não custa nada: a grama rende igual."""
+        size = _length((min(a, b), max(a, b)))
+        cut = self.rnd.choice((0, 0, 0, 1, 2)) if size >= 8 else 0
+        dx, dy = (b[0] > a[0]) - (b[0] < a[0]), (b[1] > a[1]) - (b[1] < a[1])
+        return b[0] - dx * cut, b[1] - dy * cut
 
     def _route(self, here: Cell, goals: set[Cell], wall) -> tuple[Cell, list[str]] | None:
         cost, prev = self._reach(here, wall, 0 if here in self.walk else 1, goals)
@@ -174,6 +222,19 @@ class Zone:
             out.append(s[1])
             s = prev[s]
         return out[::-1]
+
+    def _ledge(self, c: Cell, key: str) -> int:
+        """Quantas vezes já barrou nesta mesma linha, por perto. Um degrau é comprido, e subir por ele não dá em lugar
+        nenhum: depois de umas tentativas vale mais a pena dar a volta."""
+        i = 1 if DIRS[key][0] else 0                   # a linha do degrau é a do outro eixo
+        spots = sorted(s[i] for s, k in self.shut if k == key and s[1 - i] == c[1 - i])
+        n = 0
+        for s in (1, -1):
+            at = c[i]
+            for x in spots[::s]:
+                if (x - c[i]) * s >= (0 if s == 1 else 1) and abs(x - at) <= 3:
+                    n, at = n + 1, x
+        return n
 
     def _price(self, c: Cell, level: int) -> float | None:
         if c in self.walk:
@@ -203,7 +264,11 @@ class Zone:
                 p = self._price(to, level)
                 if p is None or wall(c, k):
                     continue
+                if self.shut and c not in self.walk:
+                    p += AGAIN * self._ledge(c, k)
                 g2 = g + p + (TURN if came and came != k else 0.0)
+                if came and came != k and level == 0 and self.tight(c, came, k):
+                    g2 += NEAR
                 if g2 < cost.get((to, k), 1e9):
                     cost[(to, k)], prev[(to, k)] = g2, s
                     n += 1

@@ -58,7 +58,8 @@ Existe um só. Com a tecla pressionada, a posição é medida ~20 vezes por
 segundo e a tecla é solta (ou trocada, na esquina) quando a personagem entra no último tile: o jogo sempre
 termina esse passo. Vale para qualquer velocidade.
 
-O verde é uma **cerca**: nenhum caminho sai dele. Com o PC lento, a tecla é solta na hora prevista, sem esperar a
+O verde é uma **cerca**: nenhum caminho sai dele, e a borda é tratada com folga (pode haver um degrau sem volta depois
+dela). O percurso varia a cada volta, sem perder ritmo. Com o PC lento, a tecla é solta na hora prevista, sem esperar a
 próxima imagem, e o bot confere onde ela parou antes de seguir.
 
 A posição compara o **desenho** do cenário, não o brilho, então uma foto feita à noite serve de dia.

@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 
 from . import winapi as api
+from .keytimer import KeyTimer
 
 
 class Elsewhere(Exception):
@@ -38,6 +39,7 @@ class GameWindow:
         self.hwnd = 0
         self.shy = False                     # True: nunca toma o lugar da janela que ela está usando
         self.halted = lambda: False          # o bot diz se a jogadora mandou parar
+        self._timer = KeyTimer(self._time_up)
         self._down: set[str] = set()         # teclas que o hPRO está segurando
         self._button = False                 # ... e o botão do mouse
         self._lifted = False                 # o jogo está por cima de tudo, porque algo o cobria
@@ -213,14 +215,27 @@ class GameWindow:
     # ------------------------------------------------------------ teclado
     def key_down(self, key: str) -> None:
         self._ready()
+        self._timer.cancel()
         self._key(key, False)
         self._down.add(key)
 
+    def key_until(self, key: str, t: float) -> None:
+        """Solta `key` na hora `t` (time.time()), aconteça o que acontecer: a captura seguinte pode demorar."""
+        self._timer.at(t, key)
+
     def key_up(self, key: str) -> None:
+        self._timer.cancel()
         self._down.discard(key)
         try:
             self._key(key, True)
         except OSError:                      # o jogo fechou: não há onde soltar, e o erro que importa é outro
+            pass
+
+    def _time_up(self, key: str) -> None:
+        self._down.discard(key)
+        try:
+            self._key(key, True)
+        except OSError:
             pass
 
     def _key(self, key: str, up: bool) -> None:

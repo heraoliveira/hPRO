@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-173**.
+  só fica o que vale hoje. O próximo código livre é o **RN-176**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -215,7 +215,11 @@ lento ela anda em trechos com paradas, mas não passa do ponto.
 
 ### RN-122 — Linhas compridas (D)
 A zona é percorrida pelos trechos retos mais compridos, dando preferência ao que está há mais tempo sem
-visita. Passo de 1 tile só onde a forma da zona obriga.
+visita (RN-175). Passo de 1 tile só onde a forma da zona obriga.
+
+### RN-175 — O percurso varia, no mesmo ritmo (D)
+A cada volta ela varre a zona por linhas ou por colunas, sorteia o próximo trecho entre os que custam praticamente o mesmo
+e, num trecho comprido, às vezes vira um ou dois tiles antes do fim. O sorteio é só do caminho: não há espera a mais.
 
 ### RN-123 — Vermelho se evita, mas não prende (D)
 Vermelho é onde não caçar, não uma parede: nunca entra no caminho de quem caça no verde. Fora da caça (chegar ao verde,
@@ -226,6 +230,18 @@ De dentro do verde, nenhum caminho planejado passa fora dele, nem com passagem f
 troca de mapa. Se aparecer fora, a tecla é solta na hora e o próximo caminho é a volta mais curta ao verde. Parede
 só é anotada na segunda batida seguida no mesmo lugar. Posição muito longe da anterior precisa de duas olhadas
 iguais para valer.
+
+### RN-173 — A borda do verde nunca é ultrapassada (D)
+Depois da borda pode haver um degrau que só se desce. Toda tecla de andar é apertada já com hora marcada para ser solta,
+contada pela última posição vista e pela velocidade dela: se o PC engasga e a olhada seguinte demora, a tecla é solta do
+mesmo jeito. Num trecho que termina na borda, a hora marcada é a do tile anterior até uma olhada recente e coerente liberar
+o último; sem ela, para antes, confere onde está e dá um toque de um tile. Curva rente à borda só é emendada quando ela foi
+vista no tile certo. Trechos de 5 tiles ou mais dão meia-volta um tile antes da borda.
+
+### RN-174 — Caiu fora do verde: procura a entrada (D)
+Fora do verde, um passo que barra não é repetido até ela voltar, e os passos ao lado dele, na mesma direção, vão ficando
+menos preferidos: depois de umas tentativas num degrau comprido ela dá a volta. Essas batidas não ficam guardadas como paredes
+da zona. Se em 3 minutos não achar a volta, pausa e avisa.
 
 ### RN-102 — Batalha e tecla de parar soltam a tecla na hora (D)
 Durante a caminhada o bot confere a batalha a cada quarto de segundo, também ao parar (o mapa continua visível

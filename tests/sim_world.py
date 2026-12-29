@@ -64,7 +64,8 @@ class FakeGame:
 
     def __init__(self, layout: list[str], start: tuple[int, int], tps: float = 12.0, battle_every: int = 0,
                  odd_grass: np.ndarray | None = None, clock: Clock | None = None,
-                 edge: bool = False, seed: int = 7):
+                 edge: bool = False, seed: int = 7, ledges=()):
+        self.ledges = set(ledges)            # (tile, tecla) que não passa: por ali só se vem
         self.clock = clock or Clock()
         self.edge = edge                     # a câmera para na borda do mapa e ela anda pela tela
         self.light = lambda img: img          # noite, dia, chuva...
@@ -75,6 +76,7 @@ class FakeGame:
         self.tps = tps
         self.x, self.y = float(start[0]), float(start[1])
         self.key: str | None = None
+        self.until: float | None = None      # hora marcada para a tecla ser solta
         self.stops = 0                       # vezes em que ficou sem tecla depois de andar
         self.last = self.clock.now()
         self.keys: list[str] = []            # histórico de key_down
@@ -133,6 +135,16 @@ class FakeGame:
 
     def _update(self) -> None:
         now = self.clock.now()
+        if self.until is not None and now >= self.until:       # o relógio solta a tecla, mesmo sem ninguém olhar
+            t, self.until = max(self.last, self.until), None
+            self._advance(t)
+            if self.key:
+                self.events.append(("up", self.key))
+                self._finish_tile()
+                self.key = None
+        self._advance(now)
+
+    def _advance(self, now: float) -> None:
         dt, self.last = now - self.last, now
         if self.in_battle or self.key is None:
             return
@@ -144,7 +156,7 @@ class FakeGame:
             sign = dx or dy
             nxt = np.floor(cur + 1e-9) + 1 if sign > 0 else np.ceil(cur - 1e-9) - 1
             tc = (int(nxt), int(round(self.y))) if dx else (int(round(self.x)), int(nxt))
-            if abs(cur - round(cur)) < 1e-9 and not self.walkable(*tc):
+            if abs(cur - round(cur)) < 1e-9 and (not self.walkable(*tc) or (self.here, self.key) in self.ledges):
                 break                                   # parede: fica parada (no tile)
             step = min(dist, abs(nxt - cur))
             if dx:
@@ -171,6 +183,7 @@ class FakeGame:
     # -------------------------------------------------------------- janela
     def key_down(self, k: str) -> None:
         self._update()
+        self.until = None
         if self.key and self.key != k:
             self._finish_tile()
         self.key = k
@@ -180,9 +193,13 @@ class FakeGame:
     def key_up(self, k: str) -> None:
         self.events.append(("up", k))
         self._update()
+        self.until = None
         if self.key == k:
             self._finish_tile()
             self.key = None
+
+    def key_until(self, k: str, t: float) -> None:
+        self.until = t if self.key == k else None
 
     def hold(self, k: str, s: float) -> None:
         self.key_down(k)

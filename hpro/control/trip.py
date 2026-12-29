@@ -293,9 +293,16 @@ class Track:
         self.lead = set(lead)                            # por onde ela quer que chegue ao caminho
         self.walk = set(path) | set(also) | self.lead | photo.of(WALK)
         self._i = 0                                      # até que passo já chegou
+        self.shut: set[tuple[Cell, str]] = set()
 
     def reset(self) -> None:
         pass
+
+    def edge(self, c: Cell, key: str) -> bool:
+        return False                                     # o trajeto não tem cerca: ela passou por ali na gravação
+
+    def tight(self, corner: Cell, came: str, key: str) -> bool:
+        return False
 
     def next_legs(self, here: Cell, wall) -> list[tuple[str, int]] | None:
         if here == self.goal:

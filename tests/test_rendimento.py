@@ -124,7 +124,7 @@ def walker(monkeypatch, wrong):
     w = Walker(SimpleNamespace(key_up=lambda _k: None, key_down=lambda _k: None), SimpleNamespace(), lambda _t: None)
     w.cell, w.settled, w.where = (5, 3), 0, (5, 3)
 
-    def leg(key, n):
+    def leg(key, n, edge=False):
         dx, dy = {"up": (0, -1), "left": (-1, 0)}[key]
         if key == "left" and w.settled == 0 and wrong:
             w.where = (5, 1)
@@ -132,13 +132,15 @@ def walker(monkeypatch, wrong):
         w.where = (w.cell[0] + dx * n, w.cell[1] + dy * n)
         return "done"
 
-    def settle():
+    def settle(goal=None):
         w.settled, w.cell = w.settled + 1, w.where
         return True
 
     def route(here, _wall):
         return [("up", here[1]), ("left", 3)] if here[1] else [("left", here[0] - 2)] if here[0] > 2 else []
-    w.zone = SimpleNamespace(next_legs=route, reset=lambda: None, walk=set())
+    field = {(x, y) for x in range(-20, 21) for y in range(-20, 21)}
+    w.zone = SimpleNamespace(next_legs=route, reset=lambda: None, walk=field, shut=set(),
+                             edge=lambda c, k: False, tight=lambda c, came, k: False)
     monkeypatch.setattr(w, "_leg", leg)
     monkeypatch.setattr(w, "_settle", settle)
     monkeypatch.setattr(w, "clock", lambda: 0.0)

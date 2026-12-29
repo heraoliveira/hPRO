@@ -9,6 +9,10 @@ próxima medida só chegaria depois da hora, a tecla é solta na hora prevista, 
 A zona verde é uma cerca: de dentro dela o bot nunca planeja um passo para fora, e se ela aparecer fora a
 tecla é solta na mesma hora e o próximo caminho é a volta mais curta.
 
+Depois da borda pode haver um degrau que só se desce (29/12: caiu dele na Route 25). Por isso toda tecla já nasce com
+hora para ser solta, mesmo que a olhada seguinte demore; e a hora marcada é a do tile ANTES da borda até que uma olhada
+recente e coerente com as anteriores libere o último. Sem ela, para antes, confere e dá um toque de um tile só.
+
 Na esquina a tecla é trocada na mesma hora, sem parar. Só pára quando há batalha, algo no caminho ou
 quando não se reconhece a tela.
 """
@@ -31,9 +35,14 @@ SPEED = 10.0               # tiles por segundo até medir: supor rápido demais 
 FRAME_S = 0.045            # ritmo das medidas andando, perto da hora de soltar
 REST_S = 0.13              # ... e no meio de um trecho comprido, onde não há o que decidir
 FROZEN_S = 4.0             # sem sair do lugar há esse tempo: há algo na frente (uma janela do jogo, por exemplo)
+LATE = 0.6                 # a tecla é solta sozinha, no mais tardar, com isto do último tile andado
+LATE_EDGE = 0.4            # ... e com isto, se o último tile é a borda do verde
+TAP = 0.75                 # toque de 1 tile: nunca mais longo que isto de um tile
+TOP = 4.0                  # tiles por segundo: ninguém anda mais devagar que isto na conta do toque
 STALL_S = 0.7              # tecla pressionada sem sair do lugar: tem algo na frente
 FAR_SCORE = 0.72           # encaixe mínimo para acreditar que ela foi parar longe
 KNOWN_S = 3.0              # por quanto tempo a posição anterior ainda diz onde ela pode estar
+OUT_S = 180.0              # fora do verde há esse tempo: não há volta que ela conheça
 WALL_S = 60.0              # por quanto tempo uma passagem barrada é evitada (pode ser alguém parado)
 
 
@@ -75,6 +84,10 @@ class Walker:
         self._ran = False                              # apertou tecla desde a última posição confirmada parada
         self._timed = False                            # já mediu a velocidade dela nesta sessão
         self._slow = 0                                 # solturas previstas seguidas em que ela nem se mexeu
+        self._seen = False                             # o último trecho terminou com ela VISTA no tile certo
+        self._due: float | None = None                 # hora marcada para a tecla ser solta
+        self._out = 0.0                                # segundos andando fora do verde sem achar a volta
+        self._gave_up = 0                              # vezes seguidas em que disse que não há volta
         self.grown = False                             # a foto cresceu: gravar no fim
         self.img: np.ndarray | None = None             # última tela vista (para quem precisar explicar)
 
@@ -111,13 +124,18 @@ class Walker:
             try:
                 self.win.key_up(self.held)
             finally:
-                self.held = None
+                self.held = self._due = None
 
     def _press(self, key: str) -> None:
         if self.held != key:
             self.release()
             self.win.key_down(key)
             self.held, self._ran = key, True
+
+    def _until(self, t: float) -> None:
+        """A tecla é solta em `t`, mesmo que ninguém volte aqui a tempo."""
+        self._due = t
+        self.win.key_until(self.held, t)
 
     def _wall(self, c: Cell, key: str) -> bool:
         dx, dy = DIRS[key]
@@ -300,8 +318,10 @@ class Walker:
                 self._last = self.fix
         return ""
 
-    def _settle(self) -> bool:
-        """Solta a tecla, espera o passo terminar e confirma o tile. False = não reconheceu."""
+    def _settle(self, goal: Cell | None = None) -> bool:
+        """Solta a tecla, espera o passo terminar e confirma o tile. False = não reconheceu.
+
+        Parada bem no centro de `goal`, onde devia parar, uma olhada basta."""
         self.release()
         last, t_end = None, self.clock() + 1.0
         while self.clock() < t_end:
@@ -313,7 +333,8 @@ class Walker:
             if at is None:
                 last = None
                 continue
-            if last is not None and max(abs(at[0] - last[0]), abs(at[1] - last[1])) < 0.05:
+            if goal and max(abs(at[0] - goal[0]), abs(at[1] - goal[1])) < 0.04 or \
+                    last is not None and max(abs(at[0] - last[0]), abs(at[1] - last[1])) < 0.05:
                 self.cell = (round(at[0]), round(at[1]))
                 return True
             last = at
@@ -331,10 +352,18 @@ class Walker:
             why = self.look()
             while not why and not self.should_stop() and self.clock() < t_end:
                 now = self.clock()
-                self.walls = {w: t for w, t in self.walls.items() if now - t < WALL_S}
+                if self.cell in self.zone.walk:
+                    self._out = self._gave_up = 0
+                    self.walls = {w: t for w, t in self.walls.items() if now - t < WALL_S}
+                elif self._out > OUT_S:
+                    self._gave_up += 1
+                    if self._gave_up > 4:                  # já avisou: se mandarem continuar, tenta de novo
+                        self._out = self._gave_up = 0
+                    return Step("fora do verde", moved, trouble="no_path")
                 path = self.zone.next_legs(self.cell, self._wall)
                 if not path and (self.walls or self.lessons.walls):
                     self.walls.clear()
+                    self.zone.shut.clear()
                     self.lessons.doubt()
                     self._bumps.clear()                    # alguém fechou a passagem: tenta de novo por ela
                     path = self.zone.next_legs(self.cell, self._wall)
@@ -355,6 +384,8 @@ class Walker:
             return Step("andando", moved, trouble=why)
         finally:
             self.release()
+            if self.zone and self.cell not in self.zone.walk:
+                self._out += self.clock() - t0
             if moved:
                 self.trace(f"ritmo: {moved} tiles, {self._looks / max(0.1, self.clock() - t0):.0f} olhadas/s, "
                            f"{self.speed:.1f} tiles/s, em {self.cell[0]},{self.cell[1]}")
@@ -363,19 +394,24 @@ class Walker:
         """Anda os trechos sem parar entre eles. ('done' | 'blocked' | 'battle' | 'lost' | 'stop', tiles)"""
         todo, moved, came = list(path), 0, ""
         while todo:
-            if came and self.lessons.corner(self.cell, came, todo[0][0]):
-                came = ""                                 # aqui ela já virou fora do lugar: para e confere antes
-                if not self._settle():
+            key, n = todo[0]
+            green = self.cell in self.zone.walk
+            end = self.cell[0] + DIRS[key][0] * n, self.cell[1] + DIRS[key][1] * n
+            edge = green and self.zone.edge(end, key) and not self._wall(end, key)
+            if came and (self.lessons.corner(self.cell, came, key) or edge and n == 1
+                         or green and not self._seen and self.zone.tight(self.cell, came, key)):
+                came = ""                       # já virou aqui fora do lugar, ou é rente à borda: para e confere antes
+                if not self._settle(self.cell):
                     img = self.img
                     return ("battle" if img is not None and self.quick_battle(img) else "lost"), moved
                 todo = self.zone.next_legs(self.cell, self._wall) or []
                 continue
-            key, n = todo.pop(0)
+            todo.pop(0)
             a = self.cell
-            how = self._leg(key, n)
-            blind = how == "blind"
+            how = self._leg(key, n, edge)
+            blind = how == "blind" or edge and how == "done"
             if blind:
-                if not self._settle():
+                if not self._settle(end):
                     img = self.img
                     return ("battle" if img is not None and self.quick_battle(img) else "lost"), moved
                 went = abs(self.cell[0] - a[0]) + abs(self.cell[1] - a[1])
@@ -415,7 +451,7 @@ class Walker:
             if not todo:
                 todo = self.zone.next_legs(self.cell, self._wall) or []
         goal = self.cell
-        if not self._settle():
+        if not self._settle(goal):
             img = self.img
             return ("battle" if img is not None and self.quick_battle(img) else "lost"), moved
         if self.cell != goal:
@@ -425,6 +461,10 @@ class Walker:
     def _bump(self, c: Cell, key: str) -> None:
         """Não saiu do lugar: pode ter sido só um engasgo do jogo. Parede é quando acontece de novo."""
         now = self.clock()
+        if c not in self.zone.walk:                       # fora do verde: tenta por outro lado, sem insistir
+            self.walls[(c, key)] = now
+            self.zone.shut.add((c, key))
+            return
         if now - self._bumps.get((c, key), -1e9) < WALL_S:
             if (c, key) not in self.walls and self.lessons.hit(c, key):
                 self.trace(f"🧱 {c[0]},{c[1]} {key}: barra sempre, não tento mais")
@@ -446,7 +486,12 @@ class Walker:
         o próximo trecho sem parar para conferir."""
         return self._timed and self._lag * self.speed <= 0.5
 
-    def _leg(self, key: str, n: int) -> str:
+    def _agrees(self, last: tuple[float, float], along: float) -> bool:
+        """A posição de agora é a que se espera, pela anterior e pela velocidade dela?"""
+        dt = self.t_shot - last[1]
+        return last[0] > 0.08 and dt < 0.4 and abs(along - last[0] - self.speed * dt) < 0.35
+
+    def _leg(self, key: str, n: int, edge: bool = False) -> str:
         """Segura `key` até entrar no n-ésimo tile. Não solta no fim ('done'): quem segue troca a tecla.
 
         'blind': as medidas estão demorando mais que meio tile (PC ocupado, ela muito rápida); a soltura foi
@@ -455,24 +500,39 @@ class Walker:
         a = self.cell
         inside = a in self.zone.walk
         self._press(key)
+        self._seen = False
         best, t_best, blind, still = -9.0, self.clock(), 0, 0
         t_down = t_best
+        full, late = n, LATE
+        if edge and n == 1:                                        # já está parada e conferida: um tile, pelo relógio
+            pace = max(self.speed, TOP) if self._timed else 1.5 * TOP
+            self._until(t_down + min(AIM / pace + 0.12 * self._slow, TAP / pace))
+            self.sleep(max(0.0, self._due - self.clock()))
+            self.release()
+            return "blind"
+        if edge:                                       # até ter certeza de onde está, para um tile antes
+            n -= 1
+        self._until(t_down + (n - 1 + LATE) / max(self.speed, TOP) + 0.12 * self._slow)
         t_check, last = t_best, None                   # last: (posição no trecho, hora da captura)
         while True:
             t0 = self.clock()
             if self.should_stop():
                 return "stop"
+            if t0 >= self._due:                                # o relógio já soltou
+                self.release()
+                return "blind"
             # quando ela terá entrado no último tile, pelo que se sabe até aqui
             if last is not None and last[0] > 0.08:
                 due = last[1] + (n - 1 + AIM - last[0]) / self.speed
             else:                                              # ainda parada: supõe que sai já
                 due = max(t_down, last[1] if last else t_down) + (n - 1 + AIM) / self.speed + 0.12 * self._slow
             if t0 + self._lag > due:                           # a próxima medida chegaria tarde
-                self.sleep(max(0.0, due - t0))
                 if self._sharp() and last is not None and last[0] > 0.08:
-                    return "done"
-                self.release()
-                return "blind"
+                    self.sleep(max(0.0, due - 0.2 / self.speed - t0))    # olha logo que ela entra
+                else:
+                    self.sleep(max(0.0, due - t0))
+                    self.release()
+                    return "blind"
             img = self._shot()
             at = self.observe(img) if img is not None else None
             now = self.clock()
@@ -486,23 +546,34 @@ class Walker:
                 if blind >= 3 or now - self._t_fix > 0.8:      # segurando a tecla sem ver: melhor soltar
                     return "off"
                 continue
+            if now >= self._due:                               # soltou enquanto a tela era lida: vê onde ela parou
+                self.release()
+                return "blind"
             blind = 0
             along = (at[0] - a[0]) * dx + (at[1] - a[1]) * dy
             side = abs((at[0] - a[0]) * dy) + abs((at[1] - a[1]) * dx)
             if inside and (round(at[0]), round(at[1])) not in self.zone.walk:
                 return "off"                                   # saiu do verde: solta já
+            if n < full and along >= n - 2 and last is not None and self._timed and side < 0.2 and self.sure \
+                    and self.fix.score >= FAR_SCORE and now - self.t_shot < 0.2 and self._agrees(last, along):
+                n, late = full, LATE_EDGE
             if last is not None and self.t_shot > last[1]:
                 v = (along - last[0]) / (self.t_shot - last[1])
                 if 1.5 < v < 25 and last[0] > 0.1:              # andando de verdade nas duas medidas
                     self.speed += (0.4 if self._timed else 1.0) * (v - self.speed)
                     self._timed = True
             last = (along, self.t_shot)
+            if along > 0.08:
+                self._until(self.t_shot + max(0.0, n - 1 + late - along) / self.speed)
+            elif now - t_down < STALL_S:                       # ainda não saiu: a hora conta de quando sair
+                self._until(max(self._due, self.t_shot + (n - 1 + LATE) / max(self.speed, TOP) + 0.12 * self._slow))
             # onde ela está agora: o que se viu, mais o que andou desde aquela captura
             going = along > 0.08
             ahead = along + (self.speed * (now - self.t_shot) if going else 0.0)
             if ahead >= n - 1 + INTO and (side < 0.6 or along >= n):
                 if side >= 0.6 or along >= n + 0.6:
                     return "off"
+                self._seen = side < 0.3 and n - 1 <= along < n - 0.1
                 return "done" if self._sharp() else "blind"
             self._lag = max(FRAME_S, now - t0, 0.93 * self._lag)
             if along > best + 0.08:

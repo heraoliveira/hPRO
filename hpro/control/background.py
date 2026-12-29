@@ -77,8 +77,9 @@ class BackgroundWindow(GameWindow):
         """Ela saiu da janela do jogo no meio de um passo: o jogo soltou a tecla sozinho; aperta de novo."""
         if self._down and self._was_front and not self.in_front():
             self._awaken()
-            for key in tuple(self._down):
-                self._key(key, False)
+            with self._timer.lock:                   # a hora marcada não pode soltar a tecla no meio disto
+                for key in tuple(self._down):
+                    self._key(key, False)
 
     def _ready(self) -> None:
         if self.halted():
