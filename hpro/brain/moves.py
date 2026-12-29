@@ -3,7 +3,8 @@
 Avalia os 5 golpes (4 atuais + o novo) e mantém os 4 melhores para caçar **para aquele Pokémon**: um de status que ajude
 na captura (sono, ou paralisia) e três de ataque. False Swipe fica fora dessa conta: entra sempre, nunca sai e não tira
 o lugar do status (RN-157). A força de um ataque é o dano que ele tira, em média, de todas as
-espécies: conta o atributo que ele usa (Atk. ou Sp. Atk.) e a defesa que ele enfrenta.
+espécies: conta o atributo que ele usa (Atk. ou Sp. Atk.) e a defesa que ele enfrenta. Entre dois quase iguais, do
+mesmo tipo, fica o de mais PP: dura mais até o Pokécenter e gasta menos Ether (RN-170).
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from .damage import HITS, PENALTY, attack_guard
 
 RESERVE = (1.0, 0.15, 0.05)      # contra cada espécie vale o melhor golpe; o 2º e o 3º contam um pouco (PP, variedade)
 WORTH = 1.03                     # trocar um golpe por menos de 3% de ganho não vale
+ALIKE = 0.85                     # dois do mesmo tipo são “quase iguais” se o mais fraco tem ao menos isto do outro
 
 
 @dataclass(frozen=True)
@@ -94,6 +96,14 @@ def set_value(moves: list[Move], who: Learner) -> tuple[float, ...]:
     return spares, min(3, len(attacks)), status, total
 
 
+def alike(a: Move, b: Move, who: Learner) -> bool:
+    """Dois ataques do mesmo tipo e de força parecida naquele Pokémon: tanto faz qual, a não ser pelo PP."""
+    if a.type != b.type or not (a.can_ko and b.can_ko):
+        return False
+    low, high = sorted(float(strength(m, who).mean()) for m in (a, b))
+    return low >= ALIKE * high > 0
+
+
 def worth_forgetting(pokemon: str | None, old: str, new: str, attack: tuple[int, int] | None = None) -> bool:
     """O golpe novo vale mais que o que vai embora? (quando os outros três não estão à vista)"""
     d = get_data()
@@ -103,6 +113,8 @@ def worth_forgetting(pokemon: str | None, old: str, new: str, attack: tuple[int,
     if _spares(a.name) or _spares(b.name):               # False Swipe nunca sai; e entra, menos no lugar do status
         return _spares(b.name) > _spares(a.name) and not d.status_value(a.name, [])
     who = Learner.of(pokemon, attack)
+    if a.pp != b.pp and alike(a, b, who):
+        return b.pp > a.pp
     if a.is_damaging and b.is_damaging:
         return float(strength(b, who).mean()) > WORTH * float(strength(a, who).mean())
     helps = [d.status_value(m.name, []) for m in (a, b)]
@@ -131,7 +143,14 @@ def choose_forget(pokemon: str | None, current: list[str], new: str,
     if n in keep and _spares(nm.name) > now[0]:
         out = next(i for i in range(n) if i not in keep)
         return cur[out].name, f"{nm.name} entra sempre: sai {cur[out].name}"
+    twins = [c for c in cur if c.pp != nm.pp and alike(c, nm, who)]
+    drop = cur[next((i for i in range(n) if i not in keep), 0)]
+    if n not in keep or drop in twins:                   # entrar por outro lugar, com os dois no conjunto, é melhor
+        worse = min(twins, key=lambda c: c.pp, default=nm)
+        if worse.pp < nm.pp:
+            return worse.name, f"troca {worse.name} por {nm.name}: quase iguais, mais PP ({nm.pp} contra {worse.pp})"
+        if drop in twins and n in keep:
+            return None, f"{nm.name} é quase igual a {drop.name}, que tem mais PP ({drop.pp} contra {nm.pp})"
     if n not in keep or best[:-1] == now[:-1] and best[-1] < WORTH * now[-1]:
         return None, f"{nm.name}{kind} não melhora o conjunto; {who}"
-    drop = next(i for i in range(n) if i not in keep)
-    return cur[drop].name, f"troca {cur[drop].name} por {nm.name}{kind}; {who}"
+    return drop.name, f"troca {drop.name} por {nm.name}{kind}; {who}"

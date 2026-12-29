@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-170**.
+  só fica o que vale hoje. O próximo código livre é o **RN-171**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -37,6 +37,11 @@ precisão, tipo (e o bônus de ser do mesmo tipo), o atributo que ele usa **naqu
 que enfrenta. Os atributos são os da ficha dele (RN-134), já com nível, natureza, IV e EV; sem a ficha, a média da
 espécie. Vale o melhor golpe do conjunto contra cada espécie, e só troca com pelo menos 3% de ganho.
 `skip` nunca aprende; `pause` pausa para a jogadora decidir.
+
+### RN-170 — Entre dois golpes quase iguais, o de mais PP (D)
+Dois ataques do mesmo tipo, em que o mais fraco tira pelo menos 85% do que o outro tira **naquele Pokémon**, valem o mesmo:
+fica o de mais PP, que dura mais até o Pokécenter e gasta menos Ether e Leppa. Só desempata: não passa na frente do atributo
+dele, de um golpe bem mais forte, nem da variedade do conjunto.
 
 ### RN-157 — False Swipe nunca sai (P)
 Quebra a RN-012: é golpe, mas conta como status. Quando aparece, é sempre aprendido, e nenhum golpe o tira depois. O status
@@ -473,7 +478,8 @@ aparece e no fim: só o título, a cena e a mensagem da batalha, sem o chat. Se 
 ### RN-168 — A mesma conversa no Discord (D)
 O hPRO entra no Discord como o robô dela, sem outro programa aberto, e faz tudo o que faz no Telegram: avisos,
 fotos, painéis, ordens e conversa (RN-145, RN-158, RN-159). No privado há **um menu só, sempre embaixo**: ele se atualiza no
-lugar, e desce quando a conversa anda. Com os canais do servidor criados, os avisos vão só para eles. Os dois podem ficar ligados juntos. O Discord diz quem é a dona
+lugar, e desce quando a conversa anda. Os avisos
+de raro e os menus que as versões antigas deixaram ali são apagados uma vez. Com os canais do servidor criados, os avisos vão só para eles. Os dois podem ficar ligados juntos. O Discord diz quem é a dona
 do robô: só ela é ouvida, no privado e nos
 botões dos avisos; o que se escreve no servidor nem chega. O robô aparece desconectado para os
 outros, e os “/comandos” que ele já tinha não são mudados. A chave vem da variável ou da credencial do Windows, da pasta do

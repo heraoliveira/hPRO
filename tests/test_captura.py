@@ -125,6 +125,20 @@ def test_rn012_confirming_keeps_the_same_idea():
     assert not worth_forgetting("pikachu", "Spark", "Growl")
 
 
+def test_rn170_between_two_alike_the_one_with_more_pp_stays():
+    three = ["Psychic", "Ice Beam", "Thunder Wave"]
+    forget, why = choose_forget("starmie", ["Hydro Pump", *three], "Surf")              # 88 contra 90, 5 PP contra 15
+    assert forget == "hydro-pump" and "mais PP" in why
+    assert choose_forget("starmie", ["Surf", *three], "Hydro Pump")[0] is None
+    sea = ["Earthquake", "Bounce", "Thunder Wave"]
+    assert choose_forget("gyarados", ["Aqua Tail", *sea], "Waterfall")[0] == "aqua-tail"
+    assert choose_forget("gyarados", ["Waterfall", *sea], "Aqua Tail")[0] is None       # um pouco mais forte, menos PP
+    assert choose_forget("starmie", ["Surf", *three], "Water Gun")[0] is None           # mais PP, mas bem mais fraco
+    assert choose_forget("starmie", ["Water Gun", *three], "Surf")[0] == "water-gun"
+    assert worth_forgetting("gyarados", "Aqua Tail", "Waterfall")                       # a confirmação pensa igual
+    assert not worth_forgetting("gyarados", "Waterfall", "Aqua Tail")
+
+
 # ---------------------------------------------------------------- tamanho do HUD
 @pytest.mark.parametrize("name, times", [("hud_100.png", 1.0), ("hud_131.png", 1.315), ("hud_176.png", 1.757)])
 def test_rn133_finds_the_hud_size_by_itself(name, times):

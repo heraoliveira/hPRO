@@ -29,6 +29,7 @@ class Server:
 
     def __init__(self):
         self.calls, self.fail, self.last, self.can, self.channels, self.n = [], [], [], 0, [], 1000
+        self.old = []
         self.guilds = {GUILD: ("Hera News", HER), 41: ("De um amigo", 5)}
 
     def __call__(self, req, timeout=0):
@@ -60,6 +61,8 @@ class Server:
             self.channels.append(out)
         elif path.endswith("?limit=1"):
             out = self.last
+        elif path.endswith("?limit=100"):
+            out = self.old
         else:
             out = {"id": str(self.n)}
         r = io.BytesIO(json.dumps(out).encode())
@@ -304,7 +307,7 @@ def calls(dc, n=0):
 
 
 def test_rn168_one_menu_always_at_the_bottom(dc):
-    link(dc)
+    link(dc).tidied = True
     r = Remote(App(dc), dc)
 
     def go(said):
@@ -326,6 +329,23 @@ def test_rn168_one_menu_always_at_the_bottom(dc):
     assert dc.web.calls[-2][2] == {"components": []}
     gone, dc.web.fail = dc.menu, [404]                                  # ela apagou o menu: faz outro
     assert go(Said(tap="p:caca", message=gone))[:2] == [("PATCH", f"/{gone}"), ("POST", "")] and dc.menu != gone
+
+
+def test_rn168_old_warnings_and_menus_leave_the_private_chat_once(dc):
+    link(dc)
+    dc.channels = {"raros": 1}
+    who = {"me": ME, "her": HER}
+    rows = ((1, "me", "✅ hPRO ligado.", []), (2, "me", "", [{"type": 1}]),
+            (3, "me", "✨ Apareceu um Christmas: Caterpie", []), (4, "me", "🎉 Caterpie: capturado", []),
+            (5, "her", "🎉 oba", []), (6, "me", "", []))
+    dc.web.old = [{"id": str(n), "author": {"id": str(who[a])}, "content": text, "components": b}
+                  for n, a, text, b in rows]
+    n = len(dc.web.calls)
+    dc.show("menu", [], 0, True)
+    assert [c for c in calls(dc, n) if c[0] == "DELETE"] == [("DELETE", "/2"), ("DELETE", "/3"), ("DELETE", "/4")]
+    n = len(dc.web.calls)
+    dc.show("menu", [], dc.menu, True)
+    assert calls(dc, n) == [("PATCH", f"/{dc.menu}")] and dc.remake().tidied
 
 
 def test_rn168_she_answers_on_the_warning_itself(dc):

@@ -84,6 +84,7 @@ class Discord(Messenger):
 
     def _clear(self) -> None:
         self.key, self.chat, self.owner, self.me, self.robot, self.her = "", 0, 0, 0, "", ""
+        self.tidied = False                                  # já tirou do privado o que as versões antigas deixaram
         self.menu = 0                                        # a mensagem do menu, a última do privado
         self.greeted, self.server, self.channels = "", "", {}        # `channels`: os do servidor {raros: número}
 
@@ -94,12 +95,12 @@ class Discord(Messenger):
         self.chat, self.owner, self.me = int(raw["chat"]), int(raw["owner"]), int(raw["me"])
         self.robot, self.her, self.greeted = str(raw["robot"]), str(raw["her"]), str(raw.get("greeted", ""))
         self.server, self.channels = str(raw.get("server", "")), {k: int(v) for k, v in raw["channels"].items()}
-        self.menu, self.key = int(raw.get("menu", 0)), key
+        self.menu, self.tidied, self.key = int(raw.get("menu", 0)), bool(raw.get("tidied")), key
 
     def _save(self) -> None:
         self._keep({"chat": self.chat, "owner": self.owner, "me": self.me, "robot": self.robot, "her": self.her,
                     "greeted": self.greeted, "server": self.server, "channels": self.channels,
-                    "menu": self.menu})
+                    "menu": self.menu, "tidied": self.tidied})
 
     @property
     def ready(self) -> bool:
@@ -230,7 +231,24 @@ class Discord(Messenger):
                 self._save()
                 if old:
                     self._quietly("DELETE", f"{url}/{old}")
+            if panel and not self.tidied:
+                self._tidy()
             return at
+
+    def _tidy(self) -> None:
+        """Uma vez só: até a 1.28 os avisos de raro e os menus se acumulavam no privado. Só apaga o que ela não perde:
+        os avisos que já estão nos canais e os menus velhos. Nada que ela tenha escrito."""
+        try:
+            said = self._call("GET", f"{self._post_url()}?limit=100")
+        except DiscordError:
+            return                                           # tenta no próximo painel
+        for m in said:
+            told = str(m.get("content")).startswith(("✨ Apareceu", "🎉 ", "⚔ "))
+            old = m.get("components") or self.channels and told
+            if int(m["author"]["id"]) == self.me and int(m["id"]) != self.menu and old:
+                self._quietly("DELETE", f"{self._post_url()}/{m['id']}")
+        self.tidied = True
+        self._save()
 
     def _changed(self, url: str, page: dict) -> bool:
         try:
