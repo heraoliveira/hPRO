@@ -1,6 +1,6 @@
 """O que o bot aprende sozinho e guarda em calib/calibration.json (fora do git).
 
-Tamanho do tile, recortes da personagem e tamanho da janela de batalha.
+Tamanho do tile, recortes da personagem, tamanho da janela de batalha e velocidade dela.
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ class Calibration:
     player_offset: tuple[float, float] = (0.0, -0.014)
     sprites: list[str] = field(default_factory=list)      # recortes da personagem (PNG base64)
     battle_scale: float = 0.0         # tamanho da janela de batalha (ela pode ser aumentada no jogo)
+    walk_speed: float = 0.0           # tiles por segundo, da última caça (0 = nunca medida)
 
     # ------------------------------------------------------------ IO
     @classmethod
@@ -39,7 +40,8 @@ class Calibration:
         except (OSError, ValueError):
             return cls()                      # estragado: o bot reaprende sozinho
         return cls(d.get("tile", 0.0), tuple(d.get("resolution", (0, 0))),
-                   tuple(d.get("player_offset", (0.0, -0.014))), d.get("sprites", []), d.get("battle_scale", 0.0))
+                   tuple(d.get("player_offset", (0.0, -0.014))), d.get("sprites", []), d.get("battle_scale", 0.0),
+                   float(d.get("walk_speed", 0.0)))
 
     def save(self, folder: Path | None = None) -> Path:
         folder = folder or CALIB_DIR
@@ -47,7 +49,7 @@ class Calibration:
         p = folder / "calibration.json"
         write_atomic(p, json.dumps({"tile": self.tile, "resolution": list(self.resolution),
                                     "player_offset": list(self.player_offset), "sprites": self.sprites,
-                                    "battle_scale": self.battle_scale}, indent=1))
+                                    "battle_scale": self.battle_scale, "walk_speed": self.walk_speed}, indent=1))
         return p
 
     def remember_scale(self, scale: float) -> None:

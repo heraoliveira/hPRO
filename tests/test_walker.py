@@ -109,6 +109,26 @@ def test_rn173_released_during_a_slow_look_she_stops_to_check():
     assert w._settle() and w.cell[0] <= 9
 
 
+def test_rn173_reaches_full_speed_at_once():
+    """29/12: enquanto não media a velocidade, andava aos soquinhos: 2 tiles por segundo no lugar de 4."""
+    def pace(speed):
+        g, w, a, _ = make((5, 5), tps=3.8)
+        w.calib.walk_speed = speed
+        w = Walker(g, w.calib, trace=lambda _t: None, clock=g.clock.now, sleep=g.clock.sleep)
+        w.budget_s = 6.0
+        g.clock.capture_cost = 0.09
+        zone(w, a, rect(0, 0, 5, 2))
+        g.visited, t0 = [g.here], g.clock.now()
+        for _ in range(3):
+            assert not w.step().trouble
+        assert set(g.visited) <= at((5, 5), rect(0, 0, 5, 2)) and w._timed
+        w.flush()
+        assert abs(w.calib.walk_speed - 3.8) < 0.8
+        return len(g.visited) / (g.clock.now() - t0)
+    first, known = pace(0.0), pace(3.8)
+    assert first > 3.7 and known > 3.7
+
+
 def test_rn174_finds_the_way_around_a_ledge():
     """Do lado de baixo de um degrau comprido, subir não dá em nenhum tile dele: a volta é pela ponta."""
     field = ["#" * 24] + ["#" + "." * 22 + "#"] * 7 + ["#" * 24]

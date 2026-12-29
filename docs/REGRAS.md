@@ -236,7 +236,8 @@ Depois da borda pode haver um degrau que só se desce. Toda tecla de andar é ap
 contada pela última posição vista e pela velocidade dela: se o PC engasga e a olhada seguinte demora, a tecla é solta do
 mesmo jeito. Num trecho que termina na borda, a hora marcada é a do tile anterior até uma olhada recente e coerente liberar
 o último; sem ela, para antes, confere onde está e dá um toque de um tile. Curva rente à borda só é emendada quando ela foi
-vista no tile certo. Trechos de 5 tiles ou mais dão meia-volta um tile antes da borda.
+vista no tile certo. Trechos de 5 tiles ou mais dão meia-volta um tile antes da borda. A velocidade dela fica guardada de uma caça para a
+outra, para já começar no ritmo certo.
 
 ### RN-174 — Caiu fora do verde: procura a entrada (D)
 Fora do verde, um passo que barra não é repetido até ela voltar, e os passos ao lado dele, na mesma direção, vão ficando

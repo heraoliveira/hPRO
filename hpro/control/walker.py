@@ -75,7 +75,7 @@ class Walker:
         self.walls: dict[tuple[Cell, str], float] = {}
         self._bumps: dict[tuple[Cell, str], float] = {}   # barrada uma vez: só vira parede na segunda
         self.lessons = Lessons()                       # o que esta zona já ensinou
-        self.speed = SPEED                             # tiles por segundo, medida enquanto anda
+        self.speed = self._first_speed()               # tiles por segundo, medida enquanto anda
         self.t_shot = 0.0                              # quando a última tela foi capturada
         self._t_fix = 0.0                              # ... e a da última posição
         self._lag = 0.25                            # tempo entre uma medida e a seguinte (as piores recentes)
@@ -91,6 +91,11 @@ class Walker:
         self._gave_up = 0                              # vezes seguidas em que disse que não há volta
         self.grown = False                             # a foto cresceu: gravar no fim
         self.img: np.ndarray | None = None             # última tela vista (para quem precisar explicar)
+
+    def _first_speed(self) -> float:
+        """Até medir nesta sessão: a da última caça, com folga para o caso de ela estar mais rápida agora."""
+        known = float(getattr(self.calib, "walk_speed", 0.0) or 0.0)
+        return min(SPEED, 1.25 * known) if known > 1.5 else SPEED
 
     def set_map(self, photo: PhotoMap) -> None:
         self.zone = Zone(photo)                        # ZoneError se não der para caçar nela
@@ -112,6 +117,12 @@ class Walker:
             self.lessons.save()
         except OSError as e:
             self.trace(f"não consegui gravar o que aprendi da zona: {e!r}")
+        if self._timed and abs(self.calib.walk_speed - self.speed) > 0.3:
+            self.calib.walk_speed = round(self.speed, 1)
+            try:
+                self.calib.save()
+            except OSError as e:
+                self.trace(f"não consegui guardar a velocidade dela: {e!r}")
         if self.grown and self.photo is not None:
             self.grown = False
             try:
@@ -423,6 +434,8 @@ class Walker:
                     img = self.img
                     return ("battle" if img is not None and self.quick_battle(img) else "lost"), moved
                 went = abs(self.cell[0] - a[0]) + abs(self.cell[1] - a[1])
+                if not self._timed and went < n:          # soltou cedo demais para medir: ela é mais lenta que isso
+                    self.speed = max(TOP, 0.8 * self.speed)
                 moved += went
                 self._slow = 0 if went else self._slow + 1
                 if self._slow >= 4:                       # nem segurando mais tempo ela sai do lugar
