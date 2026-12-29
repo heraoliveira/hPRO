@@ -65,6 +65,7 @@ class Rares(Part):
             try:
                 job.result()
                 self._announced()
+                self.bot.contacts.chat(self.reader.lines)
             except Exception as e:  # noqa: BLE001 - OCR falhou: tenta na próxima
                 self.trace(f"⚠ leitura do chat falhou: {e!r}")
         if self.job is None and self.reader.due():

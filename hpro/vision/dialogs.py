@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
+from ..contact import is_direct
 from ..gamedata import get_data
 from .battle import crop
 from .hud import REF_W, chat_box, last_scale, zoom
@@ -25,12 +26,6 @@ class LearnMoveDialog:
     no: tuple[int, int] | None = None
 
 
-# pergunta à pessoa, ou algo para digitar (o OCR às vezes come os espaços)
-_PERSONAL = re.compile(r"areyou(still|really)*(there|here|afk|abot|botting|online|real)|youthere|captcha|verif|"
-                       r"botcheck|antibot|type(the|this|in)|answer(me|this|the)|please(respond|reply|answer)|"
-                       r"(respond|reply)(to|in|within)|(the|this|your|enter|security)code")
-
-
 @dataclass
 class QuestionDialog:
     """Outra janela do jogo com botões."""
@@ -44,8 +39,8 @@ class QuestionDialog:
 
     @property
     def personal(self) -> bool:
-        """Só quem está jogando sabe responder."""
-        return bool(_PERSONAL.search(re.sub(r"[^a-z]", "", self.text.lower())))
+        """Pergunta direta a quem joga (contact.py)."""
+        return is_direct(self.text)
 
 
 DIALOG_AREA = (0.30, 0.22, 0.70, 0.84)       # onde as janelas do jogo abrem (frações da tela)
@@ -128,12 +123,16 @@ def maybe_dialog(img: np.ndarray) -> bool:
     return float(cv2.morphologyEx(gray, cv2.MORPH_OPEN, np.ones((9, 45), np.uint8)).mean()) > 0.08
 
 
-def read_dialog(img: np.ndarray) -> LearnMoveDialog | QuestionDialog | None:
-    """A janela aberta no meio da tela, fora ou dentro da batalha. None = nenhuma que peça resposta."""
+def read_dialog(img: np.ndarray, heard: list[str] | None = None) -> LearnMoveDialog | QuestionDialog | None:
+    """A janela aberta no meio da tela, fora ou dentro da batalha. None = nenhuma que peça resposta.
+
+    `heard` recebe o texto lido mesmo quando não há botão conhecido (RN-171)."""
     x0, y0, x1, y1 = _dialog_area(img)
     size = max(0.5, min(1.5, 1.5 * 1920 / REF_W / last_scale(img.shape)))      # letra maior não precisa ser ampliada
     lines = [(t, (x0 + cx, y0 + cy)) for t, (cx, cy) in read_block(img[y0:y1, x0:x1], upscale=size)
              if not _on_chat(img, x0 + cx, y0 + cy)]
+    if heard is not None:
+        heard.append(" ".join(t for t, _ in lines))
     flat = [t.replace(" ", "").lower() for t, _ in lines]
     evolution = any(re.search(r"evolv|evolution|isevo|toevo", t) for t in flat)
     # o aviso “X has evolved” abre por cima do Learn Move: responde primeiro ao que está na frente

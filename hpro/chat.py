@@ -4,12 +4,16 @@ from __future__ import annotations
 import re
 import time
 
+import cv2
 import numpy as np
 
 from .vision.hud import REF_W, chat_box, hud_scale, last_scale
 from .vision.motion import same_picture
 
 CHAT_OCR = 1920 / REF_W                # escala do HUD em que o texto do chat já tem o tamanho que o OCR lê melhor
+
+KEPT = 30                              # linhas lembradas, contando as que já subiram
+KNOWN_H = 27                           # altura, no HUD, do pedaço de baixo procurado na leitura seguinte (duas linhas)
 
 _TS = re.compile(r"^\s*\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*")
 _RARE = re.compile(r"^\s*(?P<who>[A-Za-z0-9_]{3,20}|A player)\s+encountered\s+an?\s+"
@@ -43,6 +47,25 @@ def clean_line(text: str) -> str:
     return " ".join(_TS.sub("", text).split())
 
 
+def _ink(crop: np.ndarray) -> np.ndarray:
+    """Só as letras: o fundo do chat é transparente e muda enquanto ela anda."""
+    return cv2.threshold(crop.max(axis=2), 140, 255, cv2.THRESH_BINARY)[1]
+
+
+def _new_part(old: np.ndarray | None, new: np.ndarray, s: float) -> int:
+    """De que altura para baixo o chat é novo: acha as duas últimas linhas da leitura anterior. 0 = tudo é novo."""
+    high = round(KNOWN_H * s)
+    if old is None or old.shape[1] != new.shape[1] or min(old.shape[0], new.shape[0]) <= high:
+        return 0
+    side = round(8 * s)                              # a barra de rolagem não sobe junto
+    last, now = _ink(old[-high:, :-side]), _ink(new[:, :-side])
+    if cv2.countNonZero(last) < 0.01 * last.size:
+        return 0
+    match = cv2.matchTemplate(now, last, cv2.TM_CCOEFF_NORMED)[:, 0]
+    y = int(match.argmax())
+    return y + high if match[y] > 0.85 else 0
+
+
 class ChatReader:
     """Lê as últimas linhas do chat de tempos em tempos, à procura de anúncios novos."""
 
@@ -59,6 +82,10 @@ class ChatReader:
         self.anonymous: list[tuple[str, str]] = []  # (hora, o quê) dos novos anúncios sem nome
         self.rare = ""                  # encontro raro anunciado na última leitura ("Christmas Dunsparce")
 
+    @property
+    def lines(self) -> list[str]:
+        return self._lines
+
     def due(self, now: float | None = None) -> bool:
         return (now or time.time()) - self._last >= self.interval_s
 
@@ -70,23 +97,29 @@ class ChatReader:
         s = last_scale(img.shape)
         if self._crop is not None and self._crop.shape == crop.shape and same_picture(self._crop, crop):
             return self._lines                      # ninguém escreveu nada desde a última leitura
-        rows = sorted(self._ocr(crop, max(0.5, min(1.5, CHAT_OCR / s))), key=lambda t: t[1][1])
+        top = _new_part(self._crop, crop, s)        # o que já foi lido só subiu: lê o resto
+        part, before = (crop[top:], self._lines) if top else (crop, [])
+        rows = []
+        if top:                                      # sem uma folga, o OCR erra a linha encostada na beira
+            part = cv2.copyMakeBorder(part, m := round(5 * s), m, 0, 0, cv2.BORDER_CONSTANT, value=(40, 25, 20))
+        if crop.shape[0] - top > 6 * s:
+            rows = sorted(self._ocr(part, max(0.5, min(1.5, CHAT_OCR / s))), key=lambda t: t[1][1])
         # junta pedaços da mesma linha (o OCR às vezes quebra)
-        lines: list[tuple[int, str]] = []
-        for text, (_, cy) in rows:
+        lines: list[tuple[int, list[tuple[int, str]]]] = []
+        for text, (cx, cy) in rows:
             if lines and abs(lines[-1][0] - cy) < 4.6 * s:
-                lines[-1] = (lines[-1][0], lines[-1][1] + " " + text)
+                lines[-1][1].append((cx, text))
             else:
-                lines.append((cy, text))
+                lines.append((cy, [(cx, text)]))
         # mensagem longa quebra em 2 linhas: a continuação não começa com [hh:mm] — junta na anterior
-        out: list[str] = []
-        for _, t in lines:
+        out = list(before)
+        for t in (" ".join(t for _, t in sorted(parts, key=lambda p: p[0])) for _, parts in lines):
             if out and not _TS.match(t) and _TS.match(out[-1]):
                 out[-1] = out[-1] + " " + t
             else:
                 out.append(t)
-        self._crop, self._lines = crop.copy(), out
-        return out
+        self._crop, self._lines = crop.copy(), out[-KEPT:]
+        return self._lines
 
     def _new_rare(self, lines: list[str]) -> str:
         """Anúncio que ainda não tinha aparecido. A hora faz parte: a mesma espécie pode vir de novo mais tarde."""

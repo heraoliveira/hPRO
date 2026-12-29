@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-171**.
+  só fica o que vale hoje. O próximo código livre é o **RN-173**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -315,9 +315,23 @@ hora. **Aprender golpe**: decide uma vez (RN-012) e confirma a própria decisão
 golpe ou de não aprender. **Evolução** (`evolve`): deixa evoluir, não deixa ou pausa; o aviso “has evolved” é fechado
 no Ok, mesmo aberto por cima de outra janela.
 **Convite de outro jogador** (batalha, troca, amizade, grupo; `safety.decline_invites`, ligado): recusa no No e segue
-caçando, também no meio de uma batalha. Desligado: pausa e a jogadora escolhe. Aviso de encontro raro: RN-024.
-Outra pergunta com Yes e No: RN-138. Pergunta que só a jogadora sabe responder,
-ou algo para digitar: pausa e avisa.
+caçando, também no meio de uma batalha. Desligado: pausa. Aviso de encontro raro: RN-024. Outra pergunta com Yes e No:
+RN-138.
+
+### RN-171 — Quem falou com ela (D)
+O hPRO identifica quando alguém fala com ela, no chat ou numa janela, e anota em `frames/contatos.csv`: a hora, onde foi, quem é
+(**equipe** do jogo, **jogador** ou o próprio **jogo**), o nome, o cargo, o texto e o que pede (código, resposta, ação ou
+pergunta). É da equipe quem traz a marca do cargo (“[GM]”, “(ADM)”…) ou está na lista pública do jogo
+(`data/equipe.json`). De jogador só conta o que é com ela: mensagem particular, o nome dela, ou alguém por perto. Conversa dos
+outros, anúncio de raro e o que ela escreve não são anotados. O que pode não ser com ela fica marcado como sem certeza.
+Cada contato novo passa por `Contacts.on_contact`, onde outras funções podem se ligar.
+Usa o texto que o bot já leu, sem OCR próprio. O chat é olhado a cada 12 s e só as linhas novas passam pelo
+OCR. Quando é da equipe, a tela fica guardada em `frames/` (`_contato.png`).
+
+### RN-172 — Chat sempre aberto na Local (D)
+Caçando no mapa, a cada 5 s o hPRO confere pela cor, sem OCR, se o chat está aberto e na aba Local, e clica se não estiver.
+Os nomes das abas só são lidos quando elas mudam: uma que não é canal conta como contato (RN-171). Depois de 3 cliques sem
+efeito, espera 5 minutos.
 
 ### RN-131 — Tela de batalha que não entende (P)
 Sem botões, golpes nem mensagem que reconheça, o bot espera: quase sempre é animação. Com 3 segundos fecha a mochila
@@ -329,7 +343,7 @@ põe outro no lugar de quem desmaiou, fecha a mochila esquecida ou, se é a vez 
 disponível (RN-011). Só se a tela não for clara, ou se isso não resolver, a IA local olha a tela e escolhe o próximo passo de uma lista fechada: trocar
 de Pokémon, atacar, fechar a lista aberta, responder à janela, fugir ou esperar. O bot só faz o que é possível naquela hora e
 descarta resposta que contradiz a tela, como “desmaiou” com HP na barra; sem IA, tenta na ordem mais provável o que ainda não tentou. Um raro não é atacado nem abandonado assim. Depois de 6
-tentativas pausa, avisa e volta sozinho no tempo da RN-061. O que só a jogadora sabe responder fica com ela.
+tentativas pausa, avisa e volta sozinho no tempo da RN-061.
 Pokémon que desmaia é trocado assim que a lista abre, mesmo com a mensagem ainda na tela (RN-015).
 
 ### RN-138 — A IA responde às janelas desconhecidas (D)
@@ -460,11 +474,11 @@ Configuração, calibração e mapas são gravados inteiros ou não são gravado
 `config.estragado-<data>.yaml` e o HUD abre com o padrão, avisando. Só um valor que não serve: ele volta ao padrão, o
 resto fica, e o aviso diz qual foi. Um número pela metade num campo do HUD não é gravado.
 
-### RN-144 — O hPRO só mexe no jogo, e nada sai do PC (P)
-A janela do jogo é reconhecida pelo título **e pelo programa** escolhido em Ajustes: pasta ou página com o mesmo nome nunca
-é clicada nem fechada. As telas vão só para o Ollama do endereço configurado (o do próprio PC), direto, sem o proxy do
-Windows. Se ela ligar o Telegram ou o Discord, saem também o texto dos avisos, a foto da batalha com um raro (RN-145) e as respostas ao que ela pede (RN-158): nunca a tela toda. Configuração, mapas, registro e telas ficam fora do GitHub. O hPRO não pede nem guarda senha, e só olha o
-que ela aperta gravando um trajeto, com o jogo na frente e só as teclas do jogo (a de parar vale sempre).
+### RN-144 — Reconhecer a janela do jogo, e para onde vão os dados (P)
+A janela do jogo é reconhecida pelo título **e pelo programa** escolhido em Ajustes: pasta ou página com o mesmo nome
+fica de fora. As telas vão só para o Ollama do endereço configurado (o do próprio PC), direto, sem o proxy do
+Windows. Se ela ligar o Telegram ou o Discord, saem também o texto dos avisos, a foto da batalha com um raro (RN-145) e as respostas ao que ela pede (RN-158): nunca a tela toda. Configuração, mapas, registro e telas ficam fora do GitHub. As teclas são lidas
+ao gravar um trajeto, com o jogo na frente e só as do jogo (a de parar vale sempre).
 
 ### RN-145 — Aviso no celular, pelo Telegram (D)
 Desligado por padrão (`notify.enabled`), em Avisos e limites. Quem manda é um robô criado por ela no BotFather; o hPRO usa
@@ -513,8 +527,7 @@ responde fazia cada uma levar 20 s ou mais. Abrir um painel não espera nada; s�
 ### RN-159 — Conversar com a IA do PC (D)
 O que não é painel nem ordem vai para a IA local (`vision.enabled`), que responde com o que o hPRO já contou: sessão,
 equipe, encontros por parte do dia, sessões anteriores, achados e limites. Frase que só começa com o nome de uma ordem é
-conversa. A IA nunca age: se entendeu um pedido, o hPRO mostra a ordem e só faz com o sim dela, que vale uma vez e por 10 minutos. Nada escrito por outros
-jogadores (chat, perguntas do jogo) entra no que ela lê. Espera a batalha acabar, porque a placa de vídeo é da caça, e
+conversa. Se a IA entendeu um pedido, o hPRO mostra a ordem com um botão de sim, que vale uma vez e por 10 minutos. Espera a batalha acabar, porque a placa de vídeo é da caça, e
 responde uma pergunta por vez.
 
 ### RN-146 — Rendimento da sessão (D)
@@ -576,9 +589,8 @@ volta para a anterior e nada fecha. Arquivo do programa mudado nesta pasta não 
 
 ### RN-061 — Volta sozinho depois do aviso (D)
 Depois de uma pausa com aviso, o bot retoma sozinho em `safety.attention_resume_min` minutos
-(padrão 30; 0 = só manual). Retomar pelo HUD também vale. Só volta com ela o que é escolha dela ou precisa das mãos dela:
-golpe e evolução no modo “pausa”, raro no modo “pausa”, outro jogador na batalha, janela que só ela sabe responder ou
-executável do jogo que não existe. Pausa pedida por ela também espera.
+(padrão 30; 0 = só manual). Retomar pelo HUD também vale. Esperam o Retomar: golpe e
+evolução no modo “pausa”, outro jogador na batalha, executável do jogo que não existe e a pausa pedida por ela.
 
 ### RN-063 — Limites da sessão (D)
 Com `safety.max_battles` ou `safety.max_minutes` (0 = sem limite), o bot termina a batalha em que está e para sozinho.
@@ -611,7 +623,7 @@ Pergunta > impasse > resgate > batalha.
 ### RN-076 — Resgate pela IA: rótulo fechado, saída segura (D)
 Travada (RN-114), a IA escolhe **um** rótulo de uma lista fechada e o bot aplica a saída fixa dele: menu do jogo
 → Esc; caixa de texto sem pergunta → Espaço; batalha → procura a janela em outro tamanho; mapa, carregando ou
-“não sei” → espera e tenta de novo; por aperto, pergunta no máximo 3 vezes. Caixa de opções → Esc. Janela para digitar algo → pausa e avisa. Tela de entrada: reabre o jogo, se
+“não sei” → espera e tenta de novo; por aperto, pergunta no máximo 3 vezes. Caixa de opções → Esc. Tela de entrada: reabre o jogo, se
 `reopen.enabled`. Com menos de 50% de confiança, não faz nada.
 
 ## Configuração

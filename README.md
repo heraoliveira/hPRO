@@ -41,7 +41,8 @@ captura → leitura (OpenCV/OCR) → regras → tecla ou clique → olha de novo
 | Gravação | `control/recorder.py`, `control/trip_recorder.py` | fotografar, marcar andando e gravar trajetos |
 | Trajetos | `control/trip.py`, `play/trips.py` | ir ao Pokécenter e ao Pokémart e voltar |
 | Batalha | `vision/battle.py`, `brain/rules.py` | leitura da janela e decisão (golpe, captura, fuga, troca, itens) |
-| Chat | `chat.py` | anúncio de encontro raro |
+| Chat | `chat.py`, `vision/chat_tabs.py` | anúncio de encontro raro, e a aba Local sempre aberta |
+| Contatos | `contact.py`, `play/contacts.py` | identificar quem fala com você: equipe do jogo ou jogador |
 | IA local | `ai/` | dúvida de batalha, batalha parada, janelas desconhecidas e resgate |
 | Partes da caçada | `play/` | equipe, batalha, mochila, janelas do jogo, encontro raro e destravar |
 | Laço | `bot.py` | caça ↔ batalha, dividir o PC com você, pausa, retomada e reabertura |
@@ -111,8 +112,7 @@ ele avisa e continua tentando.
 Convites de outros jogadores são recusados (dá para desligar em **Avisos e limites**). Pergunta que ele não conhece, a IA
 responde e a caça segue.
 
-Pausa e chama você apenas quando é com você:
-- janela com pergunta que só você sabe responder;
+Pausa e chama você em:
 - desconexão;
 - equipe sem PP ou sem HP, sem item, sem ninguém para entrar e sem trajeto gravado até o Pokécenter;
 - janela (ou “Game Zoom”) em tamanho diferente do da foto, ou nenhum caminho até o verde. O “GUI Scale” pode ser

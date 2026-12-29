@@ -42,7 +42,12 @@ class Dialogs(Part):
         found = False
         for _ in range(6):
             img = img if img is not None else self.grab()
-            d = None if img is None else read_dialog(img)
+            heard: list[str] = []
+            d = None if img is None else read_dialog(img, heard)
+            if isinstance(d, QuestionDialog) and not (d.evolution or d.rare):
+                self.bot.contacts.window(d.text, True, d.invite)
+            elif d is None and heard:
+                self.bot.contacts.window(heard[0], False)
             if d is not None and isinstance(d, QuestionDialog) and d.notice and not self.bot.battle.active:
                 d = None                            # no mapa, um “Ok” solto pode ser só parte do cenário
             if d is None:
@@ -149,7 +154,7 @@ class Dialogs(Part):
                 return False
             if answer != "player":
                 return self._click(d.yes if answer == "yes" else d.no)
-        if not d.evolution:                         # é com ela: convite que quer decidir ou pergunta direta
+        if not d.evolution:                         # convite com a recusa desligada, ou pergunta direta
             self.attention_pause("o jogo fez uma pergunta", img, d.text[:160], resume=False)
             return False
         if not self._evolving:

@@ -29,7 +29,7 @@ def bot(tmp_path, monkeypatch):
 
     def show(*dialogs):
         seq = [*dialogs, None]
-        monkeypatch.setattr("hpro.play.dialogs.read_dialog", lambda _i: seq.pop(0) if len(seq) > 1 else seq[0])
+        monkeypatch.setattr("hpro.play.dialogs.read_dialog", lambda _i, *_a: seq.pop(0) if len(seq) > 1 else seq[0])
         b.clicks.clear()
         return b.dialogs.check()
     b.show = show
@@ -161,7 +161,7 @@ def test_rn139_stops_walking_and_reads_at_once(bot, fx, monkeypatch):
     img, read = fx("convite_batalha"), []
     from hpro.vision.hud import zoom
     zoom(img)
-    monkeypatch.setattr("hpro.play.dialogs.read_dialog", lambda _i: read.append(1))
+    monkeypatch.setattr("hpro.play.dialogs.read_dialog", lambda _i, *_a: read.append(1))
     assert bot._interrupted(img) and bot.dialogs.asking(img)
     for _ in range(3):                                        # ainda abrindo: segura e lê de novo
         assert bot.dialogs.check(img) and bot.dialogs.asking(img)

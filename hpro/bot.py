@@ -23,6 +23,7 @@ from .control.walker import Walker
 from .control.win import CaptureLost, Elsewhere, make_window
 from .control.winapi import idle_seconds, keep_awake, key_pressed
 from .play.battle import Battle
+from .play.contacts import Contacts
 from .play.cure import Cure
 from .play.dialogs import Dialogs
 from .play.ledger import Finds, Ledger
@@ -87,6 +88,7 @@ class Bot:
         self.dialogs = Dialogs(self)
         self.rares = Rares(self)
         self.recovery = Recovery(self)
+        self.contacts = Contacts(self)
         self.breaks = Rest(self)
         self.ledger = Ledger(self.frames_dir / "sessoes.csv")
         self.finds = Finds(self.frames_dir / "achados.csv")
@@ -196,7 +198,7 @@ class Bot:
         self.beep()
 
     def attention_pause(self, reason: str, img=None, text: str = "", resume: bool = True) -> None:
-        """Só a jogadora resolve: pausa, alerta e, com `resume`, volta sozinho depois do tempo configurado."""
+        """Pausa, alerta e, com `resume`, volta sozinho depois do tempo configurado."""
         mins = self.cfg.safety.attention_resume_min if resume else 0
         self.alert = reason + (f": {text}" if text else "")
         self.save_debug(img if img is not None else self._last_look(), "atencao")
@@ -617,6 +619,8 @@ class Bot:
             return
         if not self.recovery.since:
             self.stats.state = "caçando"
+            if self.contacts.keep_chat_open(img):
+                return
         r = self.walker.step()
         if r.moved or r.battle:
             self.recovery.found()
