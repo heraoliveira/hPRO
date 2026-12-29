@@ -83,7 +83,7 @@ def walk(w, rec, keys):
             rec.tick()
 
 
-def record(bot, w, kind="pokecenter", clicks=()):
+def record(bot, w, kind="pokecenter", clicks=(), only_there=False):
     watch = Watch()
     rec = TripRecorder(bot.walker, bot.zone, kind, log=bot.logs.append, watch=watch)
     bot.walker.reset()
@@ -105,6 +105,10 @@ def record(bot, w, kind="pokecenter", clicks=()):
         rec.tick()
         w.clock.sleep(1.0)
     w.clock.sleep(2)
+    if only_there:                                       # concluiu no balcão
+        rec.tick()
+        rec.finish()
+        return rec
     walk(w, rec, ["down", "down", "down"])
     for _ in range(25):
         rec.tick()
@@ -397,3 +401,80 @@ def test_rn136_pause_at_the_counter_continues_where_it_stopped(world):
     bot.resume()
     travel(bot, w)
     assert taps.count("space") == 2 and taps.count("up") == ups and w.at == 0, (taps, bot.logs)
+
+
+@pytest.mark.parametrize("kind", ["pokecenter", "pokemart"])
+def test_rn181_only_the_way_there_is_recorded_and_the_way_back_is_proven_at_once(world, monkeypatch, kind):
+    bot, w = world
+    t = record(bot, w, kind, only_there=True).trip
+    assert t.one_way and "faltou a volta" in t.problem(), [(k.place, k.counter, len(k.path)) for k in t.legs]
+    t.mirror()
+    assert t.problem() == "" and not t.one_way and [(k.place, k.exit) for k in t.legs] == \
+        [(0, "up"), (1, ""), (1, "down"), (0, "")]
+    assert t.legs[-1].path == t.legs[0].path[::-1]
+    t.save(bot.zone)
+    from hpro.control.trip import unproven
+    assert unproven(bot.zone.slug) == [t.title] and not load_tested(bot, kind)
+    # na hora: do balcão até a zona de caça, e para ali
+    bot.hp[0] = 1.0
+    monkeypatch.setattr(bot.shop, "close", lambda: True)
+    bot.trips.check_back = kind
+    bot.trips.restart(bot.zone)
+    assert w.at == 1 and bot.trips.trip
+    for _ in range(60):
+        bot._walk()
+        if bot.trips.trip is None:
+            break
+    assert w.at == 0 and w.now.here == (8, 3) and not bot._pause.is_set(), bot.logs
+    assert bot._stop.is_set() and any("conferida" in m for m in bot.logs)
+    assert load_tested(bot, kind) and not unproven(bot.zone.slug)
+
+
+def load_tested(bot, kind):
+    return tr.load(bot.zone, kind).tested
+
+
+def test_rn181_a_way_back_that_does_not_work_says_what_to_do(world, monkeypatch):
+    bot, w = world
+    t = record(bot, w, only_there=True).trip
+    t.mirror()
+    t.save(bot.zone)
+    bot.hp[0] = 1.0
+    bot.trips.check_back = "pokecenter"
+    bot.trips.restart(bot.zone)
+    w.games[1].ledges = {((x, y), "down") for x in range(20) for y in range(20)}         # só se sobe
+    for _ in range(60):
+        bot._walk()
+        if bot._pause.is_set():
+            break
+    assert bot._pause.is_set() and "Gravar a partir daqui" in bot.alert and not load_tested(bot, "pokecenter")
+
+
+def test_rn181_the_recording_asks_and_nothing_is_lost_on_closing(world, monkeypatch):
+    from types import SimpleNamespace
+
+    from hpro.ui import map_tools
+    bot, w = world
+    rec = record(bot, w, only_there=True)
+    said, went = [], []
+    app = SimpleNamespace(log=said.append, trace=said.append, check_way_back=went.append)
+    maps = map_tools.MapTools(app)
+    used = []
+    monkeypatch.setattr(maps, "use", used.append)
+    monkeypatch.setattr(map_tools.messagebox, "askyesno", lambda *_a, **_k: False)
+    maps._finish_trip(rec)
+    assert tr.load(bot.zone, "pokecenter") is None and any("faltou a volta" in x for x in said) and not went
+    maps._finish_trip(rec, ask=False)                    # fechou o hPRO: guarda, sem sair andando
+    assert not load_tested(bot, "pokecenter") and not went
+    rec = record_again(bot, w)
+    monkeypatch.setattr(map_tools.messagebox, "askyesno", lambda *_a, **_k: True)
+    maps._finish_trip(rec)
+    assert went == ["pokecenter"] and used == [bot.zone.slug]
+
+
+def record_again(bot, w):
+    """O mesmo, sem refazer o caminho."""
+    t = tr.load(bot.zone, "pokecenter")
+    del t.legs[2:]
+    from types import SimpleNamespace
+    return SimpleNamespace(finish=t.tiles, trip=t, into=None, zone=bot.zone, last_look=None)

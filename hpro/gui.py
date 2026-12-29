@@ -377,12 +377,18 @@ class App(tk.Tk):
             return
         self._hunt()
 
-    def _hunt(self, open_game: bool = False) -> None:
+    def check_way_back(self, kind: str) -> None:
+        """Gravou só a ida: leva a personagem de volta agora, pela ida ao contrário, e para ao chegar."""
+        if self.save() and self.maps.ready():
+            self._hunt(check_back=kind)
+
+    def _hunt(self, open_game: bool = False, check_back: str = "") -> None:
         if self.cfg.window.input == "real" and self.covers_game():
             self.iconify()
         self.bot = Bot(self.cfg, log=self.log, trace=self.trace, persist=lambda: self.cfg.save(CFG_PATH),
                        tell=self.tell_her,
                        pin=lambda where, text, jpg, quiet: self.discord.pin(where, esc(text), jpg, quiet))
+        self.bot.trips.check_back = check_back
         self.bot.start(open_game)
 
     def tell_her(self, text: str, photo: bytes | None = None) -> None:

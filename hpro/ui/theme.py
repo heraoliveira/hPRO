@@ -34,7 +34,7 @@ C = {
     "ok": "#34D399",
 }
 
-SIDEBAR_W = 208
+SIDEBAR_W = 228
 TITLE_H = 60
 
 

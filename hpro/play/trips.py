@@ -28,6 +28,7 @@ class Trips(Part):
         self._did = 0                            # quantas ações deste trecho já fez (não repete depois de uma pausa)
         self._faced = False                      # já está de frente para o balcão
         self._want = ""
+        self.check_back = ""                     # acabou de gravar só a ida: volta agora do balcão, para conferir
         self._not_before: dict[str, float] = {}
         self._idle = 0.0                         # segundos andando sem chegar a um tile novo (batalha não conta)
         self._been: set[tuple[int, int]] = set()     # por onde já passou neste trecho
@@ -45,6 +46,10 @@ class Trips(Part):
             except ValueError as e:
                 self.log(f"⚠ {e}")
                 self._known[kind] = None
+        if (trip := self._known.get(self.check_back)) is not None:
+            self.trip = trip
+            self._enter(next(i for i, k in enumerate(trip.legs) if k.counter) + 1)
+            self.log(f"👣 voltando do {trip.title} pelo caminho da ida, para conferir")
         have = [t.title for t in self._known.values() if t]
         if have and self.cfg.trips.enabled:
             self.log(f"👣 trajetos desta zona: {' e '.join(have)}")
@@ -89,6 +94,8 @@ class Trips(Part):
         self.stats.state = f"indo ao {self.trip.title}" if not self._done_acts() else "voltando à zona de caça"
         leg = self.trip.legs[self._i]
         w = self.bot.walker
+        if self.check_back == "pokemart" and self._idle == 0.0 and not self._been:
+            self.bot.shop.close()                    # ela pode ter concluído com a loja aberta
         if not leg.path or (w.fix and w.cell == leg.path[-1]):
             self._arrived(leg)
             return True
@@ -157,8 +164,12 @@ class Trips(Part):
         self._enter(self._i + 1, door=bool(leg.exit))
 
     def _finish(self) -> None:
-        kind, title = self.trip.kind, self.trip.title
+        trip, kind, title = self.trip, self.trip.kind, self.trip.title
         self.trip = None
+        if not trip.tested:
+            trip.tested = True
+            trip.save_route(self._home)
+            self.log(f"✅ a volta do {title} pelo caminho da ida funcionou: conferida")
         self.bot.walker.flush()
         self.bot.walker.set_map(self._home)
         self.bot.battle.no_items_until = {"hp": 0.0, "pp": 0.0}
@@ -166,6 +177,10 @@ class Trips(Part):
         broke = kind == "pokemart" and self.bot.shop.broke
         self._not_before[kind] = time.time() + (BROKE_S if broke else AGAIN_S)
         self.bot.recovery.found()
+        if self.check_back:
+            self.check_back = ""
+            self.bot.stop("ela voltou à zona de caça pelo caminho da ida")
+            return
         self.log(f"✅ voltei do {title}: continuando a caça")
 
     # ------------------------------------------------------------ no balcão
@@ -346,7 +361,10 @@ class Trips(Part):
 
     def _fail(self, why: str, img) -> None:
         kind = self.trip.kind
-        self.trip = None
+        if not self.trip.tested and self._done_acts():
+            why += (". A volta igual à ida não deu certo aqui (um degrau, talvez): em “Ver o caminho”, escolha o "
+                    "trecho da volta e use “Gravar a partir daqui”")
+        self.trip, self.check_back = None, ""
         self._not_before[kind] = time.time() + AGAIN_S
         self.bot.walker.release()
         self.bot.walker.set_map(self._home)

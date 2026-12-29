@@ -175,12 +175,16 @@ def test_rn180_counts_the_backpack_tab_by_tab(monkeypatch):
 
     def pack(*_a):
         pages = tabs[now["tab"]]
-        return Backpack([], (9, 9), (1, 3), (5, 5), list(tabs), pages[min(now["page"], len(pages) - 1)]) \
-            if now["open"] else None
+        return Backpack([], (9, 9), (1, 3), (5, 5), list(tabs), pages[min(now["page"], len(pages) - 1)],
+                        list=(0, 0, 40, 40)) if now["open"] else None
+
+    def screen():                                    # cada aba e cada página, com um desenho diferente
+        page = min(now["page"], len(tabs[now["tab"]]) - 1)
+        return np.full((50, 50, 3), 60 * now["tab"][1] + 45 * page, np.uint8)
 
     def click(x, y):
         now.update(open=(x, y) != (9, 9)) if (x, y) in ((0, 0), (9, 9)) else now.update(tab=(x, y), page=0)
-    game = SimpleNamespace(click=click, scroll=lambda *_a: now.update(page=now["page"] + 1), capture=lambda: 1)
+    game = SimpleNamespace(click=click, scroll=lambda *_a: now.update(page=now["page"] + 1), capture=screen)
     shop, logs = shopping(monkeypatch, game, balls={"Pokéball": [50, 100]}, potions={"Hyper Potion": [0, 5]})
     s = shop.bot.stock
     s.restart()
@@ -202,6 +206,29 @@ def test_rn180_reads_amounts_and_tabs_of_the_real_backpack(fx):
     p = read_backpack(img, hud_scale(img))
     assert p.counts == {"Antidote": 1, "Potion": 1, "Super Potion": 1}
     assert [y for _, y in p.tabs] == pytest.approx([198, 229, 260], abs=3)
+
+
+def test_rn176_the_real_shop_window(fx):
+    """29/12, Cerulean: a primeira compra de verdade."""
+    img = fx("loja_aberta")
+    v = read_shop(img, 157)
+    assert v.prices == {"Pokéball": 200, "Escape Rope": 550, "Potion": 300, "Revive": 1500, "Repel": 350, "Ether": 600}
+    assert v.buy == pytest.approx((834, 414), abs=4) and v.close == pytest.approx((930, 200), abs=6)
+    assert v.amount == pytest.approx((832, 338), abs=4)
+    again = read_shop(img, 157, v.area)                          # a olhada seguinte, só no pedaço da janela
+    assert again.prices == v.prices and again.buy == pytest.approx(v.buy, abs=3)
+    assert (v.area[2] - v.area[0]) * (v.area[3] - v.area[1]) < 0.3 * img.shape[0] * img.shape[1]
+
+
+def test_rn180_the_real_backpack_again_only_where_it_is(fx):
+    from hpro.vision.bag import read_backpack
+    from hpro.vision.hud import hud_scale
+    img = fx("mochila_misc")
+    s = hud_scale(img)
+    p = read_backpack(img, s)
+    assert p.counts == {"Escape Rope": 11, "Repel": 10} == read_backpack(img, s, p.area).counts
+    x1, _, x2, _ = p.list
+    assert x2 < p.side[0] < p.close[0]               # rola na beirada: a dica de um item não cobre os outros
 
 
 # ---------------------------------------------------------------- alguém no caminho

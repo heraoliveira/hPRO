@@ -87,6 +87,9 @@ class Backpack:
     middle: tuple[int, int]            # meio da lista, para rolar
     tabs: list[tuple[int, int]] = field(default_factory=list)      # as abas com coisas que se compram
     counts: dict[str, int] = field(default_factory=dict)           # {nome na loja: quantidade} à vista
+    area: tuple[int, int, int, int] = (0, 0, 0, 0)                 # onde está a janela: a próxima leitura olha só ali
+    list: tuple[int, int, int, int] = (0, 0, 0, 0)                 # ... e a lista, dentro dela
+    side: tuple[int, int] = (0, 0)     # onde rolar sem que a dica de um item cubra os outros
 
 
 def find_backpack_button(img: np.ndarray, s: float) -> tuple[int, int] | None:
@@ -98,10 +101,11 @@ def find_backpack_button(img: np.ndarray, s: float) -> tuple[int, int] | None:
     return None
 
 
-def read_backpack(img: np.ndarray, s: float) -> Backpack | None:
-    """A mochila aberta no mapa, em duas colunas. None = não está aberta."""
-    x0 = int(112 * s)
-    boxes = [(t.strip(), (x0 + b[0], b[1], x0 + b[2], b[3])) for t, b in read_boxes(img[:, x0:], max(0.6, 1.6 / s))]
+def read_backpack(img: np.ndarray, s: float, area: tuple[int, int, int, int] | None = None) -> Backpack | None:
+    """A mochila aberta no mapa, em duas colunas. None = não está aberta. `area`: onde ela estava na última leitura."""
+    x0, y0, right, low = area or (int(112 * s), 0, img.shape[1], img.shape[0])
+    boxes = [(t.strip(), (x0 + b[0], y0 + b[1], x0 + b[2], y0 + b[3]))
+             for t, b in read_boxes(img[y0:low, x0:right], max(0.6, 1.6 / s))]
     head = next((b for t, b in boxes if t.lower().startswith("search")), None)
     if head is None:
         return None
@@ -124,4 +128,6 @@ def read_backpack(img: np.ndarray, s: float) -> Backpack | None:
         if name:
             items.append(BagItem(name, qty, (round((b[0] + b[2]) / 2), round((b[1] + b[3]) / 2))))
     return Backpack(items, at(*PACK_X), at(*PACK_MEDICINE), ((x1 + x2) // 2, (y1 + y2) // 2),
-                    [at(*t) for t in PACK_TABS], counts)
+                    [at(*t) for t in PACK_TABS], counts,
+                    (max(0, x1 - 8), max(0, at(0, -14)[1]), at(140, 0)[0], y2 + 8), (x1, y1, x2, y2),
+                    at(108, (PACK_LIST[1] + PACK_LIST[3]) / 2))

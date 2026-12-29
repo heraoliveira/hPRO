@@ -79,7 +79,7 @@ class ShopDialog(tk.Toplevel):
         if need > 470:
             bar.pack(side="right", fill="y")
         self.update_idletasks()
-        w, h = 620, self.winfo_reqheight()
+        w, h = 700, self.winfo_reqheight()
         x = parent.winfo_rootx() + max(0, (parent.winfo_width() - w) // 2)
         y = parent.winfo_rooty() + max(0, (parent.winfo_height() - h) // 3)
         self.geometry(f"{w}x{h}+{x}+{y}")

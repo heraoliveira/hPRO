@@ -170,8 +170,9 @@ class OptionPages:
         self._header(p, "🏥  Pokécenter e Pokémart", "Quando ir curar a equipe, quando ir às compras e o que trazer.")
         maps = self.app.maps
         c = self._card(p, "Trajetos", "Leve-a uma vez da zona de caça até o balcão e de volta: o hPRO guarda o caminho "
-                                      "e repete quando precisar. Batalha no caminho não atrapalha, e quem estiver na "
-                                      "frente é contornado. Cada zona de caça tem os seus.")
+                                      "e repete quando precisar. Se a volta é pelo mesmo caminho, conclua no "
+                                      "balcão: grave só a ida. Batalha no caminho não atrapalha. Cada zona de caça "
+                                      "tem os seus.")
         self._check(c, "Ir sozinha quando precisar", "trips.enabled")
         self.trip_state = ttk.Label(c, style="Hint.TLabel", justify="left")
         self.trip_state.grid(row=c._row, column=0, columnspan=2, sticky="we", pady=(4, 0))

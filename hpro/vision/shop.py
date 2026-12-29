@@ -26,6 +26,7 @@ class ShopView:
     ok: Point | None = None
     amount: Point | None = None
     close: Point | None = None
+    area: tuple[int, int, int, int] | None = None
     width: float = 0.0                                          # largura do botão Buy
     said: str = ""                                              # o que mais está escrito, para o registro
 
@@ -39,10 +40,11 @@ class ShopView:
         return spots[len(spots) // 2] if spots else None
 
 
-def read_shop(img: np.ndarray, left: int = 0) -> ShopView:
-    """`left`: onde acaba o painel da equipe, que não interessa."""
-    out, boxes = ShopView(), [(t.strip(), (x1 + left, y1, x2 + left, y2))
-                              for t, (x1, y1, x2, y2) in read_boxes(img[:, left:], 1.0)]
+def read_shop(img: np.ndarray, left: int = 0, area: tuple[int, int, int, int] | None = None) -> ShopView:
+    """`left`: onde acaba o painel da equipe, que não interessa. `area`: onde a loja estava na última leitura."""
+    x0, y0, right, low = area or (left, 0, img.shape[1], img.shape[0])
+    out, boxes = ShopView(), [(t.strip(), (x1 + x0, y1 + y0, x2 + x0, y2 + y0))
+                              for t, (x1, y1, x2, y2) in read_boxes(img[y0:low, x0:right], 1.0)]
     rest = []
     for text, (x1, y1, x2, y2) in boxes:
         at = (x1 + x2) // 2, (y1 + y2) // 2
@@ -61,6 +63,10 @@ def read_shop(img: np.ndarray, left: int = 0) -> ShopView:
             out.items[name], out.prices[name] = at, price
         else:
             rest.append(text)
+    if out.buy and out.items:
+        w, (x, y) = out.width, out.buy
+        out.area = (max(0, round(min(p[0] for p in out.items.values()) - 1.2 * w)), max(0, round(y - 2.6 * w)),
+                    round(x + 1.4 * w), round(y + 2.6 * w))
     out.said = " · ".join(rest)[:300]
     return out
 

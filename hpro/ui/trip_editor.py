@@ -155,6 +155,7 @@ class TripEditor(AreaEditor):
             i, path = go[m], self.path(go[m])[0][::-1]
             back.append(self._append(legs[i].place, path, OPP.get(self.sides[go[m - 1]], "down") if m else ""))
         self.keep = [*go, *back]
+        self.trip.tested = False
         self.which.set(back[0])
         self._pick()
         self.say(f"A volta agora é a ida ao contrário: trechos {n + 2} a {len(self.keep)}. Confira e salve.")

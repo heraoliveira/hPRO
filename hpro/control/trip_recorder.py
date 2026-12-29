@@ -73,7 +73,7 @@ class TripRecorder(MapRecorder):
             self.watch.start()
             return True
         self.log(f"👣 gravando o trajeto: vá até o {KINDS[self.trip.kind]}, faça o que precisa no balcão, volte à "
-                 "zona de caça e clique em “Concluir gravação”")
+                 "zona de caça e clique em “Concluir gravação”. Se a volta é pelo mesmo caminho, conclua já no balcão")
         self.watch.start()
         return True
 
@@ -85,6 +85,9 @@ class TripRecorder(MapRecorder):
     def finish(self) -> int:
         """Fecha o trajeto. Devolve quantos passos ele tem."""
         self._arrive()
+        k = self.leg
+        if not self.into and k.acts and k.place != 0 and not k.counter and self.last_look is not None:
+            k.counter = self._served(self.last_look)     # concluiu ali mesmo, de frente para o balcão: só a ida
         self._close()
         self.trip.legs = [k for k in self.trip.legs if k.path]
         served = [k for k in self.trip.legs if k.counter]

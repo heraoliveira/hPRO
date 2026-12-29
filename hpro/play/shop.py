@@ -14,6 +14,7 @@ class Shop(Part):
     def __init__(self, bot):
         super().__init__(bot)
         self.unsold: set[str] = set()                # o que a loja daqui não vende: não é motivo para voltar a ela
+        self._area: tuple[int, int, int, int] | None = None      # onde a janela da loja está
         self.broke = False                           # o dinheiro acabou na última visita
 
     def visit(self) -> str:
@@ -39,7 +40,7 @@ class Shop(Part):
                     if why.startswith("dinheiro"):
                         self.broke = True
                         break
-        return "" if self._close() else "não consegui fechar a janela da loja"
+        return "" if self.close() else "não consegui fechar a janela da loja"
 
     # ------------------------------------------------------------ um item
     def _buy(self, name: str, n: int, spot: tuple[int, int]) -> str:
@@ -103,7 +104,7 @@ class Shop(Part):
                 time.sleep(0.5)
         return None
 
-    def _close(self) -> bool:
+    def close(self) -> bool:
         for _ in range(4):
             view = self._look()
             if view is None or not view.open:
@@ -122,7 +123,9 @@ class Shop(Part):
         if img is None:
             return None
         s = hud_scale(img)
-        return read_shop(img, int(112 * s) if s else 0)
+        view = read_shop(img, int(112 * s) if s else 0, self._area)
+        self._area = view.area or (self._area if view.yes or view.ok else None)
+        return view
 
     def _wait(self, good, seconds: float) -> ShopView | None:
         end = time.time() + seconds

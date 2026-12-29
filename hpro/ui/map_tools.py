@@ -32,7 +32,7 @@ class MapTools:
         """HUD fechando no meio de uma gravação: guarda o que já tinha."""
         rec, self.rec = self.rec, None
         if rec is not None and rec.stop() and getattr(rec, "trip", None):
-            self._finish_trip(rec)
+            self._finish_trip(rec, ask=False)
         elif rec is not None and rec.begun:
             rec.finish()
             self._store(rec.map)
@@ -180,9 +180,11 @@ class MapTools:
     def trips(self, name: str) -> str:
         """Que trajetos a zona tem, para mostrar na página."""
         from ..control.photomap import slug
-        from ..control.trip import recorded
+        from ..control.trip import recorded, unproven
         have = recorded(slug(name))
-        return f"Gravados nesta zona: {' e '.join(have)}." if have else "Nenhum trajeto gravado nesta zona ainda."
+        new = [t for t in have if t in unproven(slug(name))]
+        tail = f" A volta do {' e do '.join(new)} é a ida ao contrário e será conferida no primeiro uso." if new else ""
+        return f"Gravados nesta zona: {' e '.join(have)}.{tail}" if have else "Nenhum trajeto gravado nesta zona ainda."
 
     def _keep_look(self, rec) -> None:
         """A última tela da gravação que não serviu: mostra onde ela estava quando não foi reconhecida."""
@@ -197,7 +199,15 @@ class MapTools:
         except OSError as e:
             self.app.trace(f"⚠ não consegui guardar a tela: {e!r}")
 
-    def _finish_trip(self, rec) -> None:
+    def _same_way_back(self, trip, ask: bool) -> bool:
+        """Só a ida foi gravada. Fechando o hPRO (`ask` falso), guarda assim mesmo, para não perder a gravação."""
+        return not ask or messagebox.askyesno(
+            "hPRO", f"Você gravou só a ida até o {trip.title}. A volta é pelo mesmo caminho?\n\n"
+                    "Sim: guardo a volta como a ida ao contrário e já levo a personagem de volta agora, para conferir "
+                    "que funciona. Deixe-a onde está.\n\nNão: a gravação não é guardada, porque falta a volta.",
+            parent=self.app)
+
+    def _finish_trip(self, rec, ask: bool = True) -> None:
         steps = rec.finish()
         trip = rec.trip
         if rec.into:                                 # só um pedaço: encaixa no trajeto que já existe
@@ -209,6 +219,9 @@ class MapTools:
                 self._keep_look(rec)
                 self._say(f"Nada mudou no trajeto: {e}.")
                 return
+        back = not rec.into and trip.one_way and self._same_way_back(trip, ask)
+        if back:
+            trip.mirror()
         why = trip.problem()
         if why:
             self.app.log(f"⚠ o trajeto não foi guardado: {why}")
@@ -223,6 +236,9 @@ class MapTools:
             self.app.log(f"⚠ a linha do trajeto pula {n} vez(es): confira em “Ver o caminho” e pinte o que faltar")
         self.app.log(f"✅ trajeto até o {rec.trip.title} guardado em “{rec.zone.name}”: {steps} passos, "
                      f"{len(trip.places)} lugares" + (": confira em “Ver o caminho”" if rec.into else ""))
+        if back and ask:
+            self.use(rec.zone.slug)                  # ela pode ter escolhido outra zona durante a gravação
+            self.app.check_way_back(trip.kind)
 
     def finish(self) -> None:
         rec, self.rec = self.rec, None

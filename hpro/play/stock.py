@@ -9,6 +9,7 @@ import time
 from ..items import SHOP, shop_item
 from ..vision.bag import Backpack, find_backpack_button, read_backpack
 from ..vision.hud import hud_scale
+from ..vision.motion import same_picture
 from .part import Part
 
 AGAIN_S = 40 * 60                 # de quanto em quanto tempo confere a mochila (ela também mexe nela)
@@ -22,6 +23,7 @@ class Stock(Part):
         self.have: dict[str, int] = {}
         self.known = False                           # a mochila já foi lida nesta caça
         self._next = 0.0
+        self._area: tuple[int, int, int, int] | None = None      # onde a janela da mochila está
 
     def restart(self) -> None:
         self.have, self.known, self._next = {}, False, 0.0
@@ -98,8 +100,7 @@ class Stock(Part):
             time.sleep(0.6)
             ok = self._read_tab(got) and ok
         for _ in range(3):
-            pack = self._pack()
-            if pack is None:
+            if (pack := self._pack()) is None and (pack := self._pack()) is None:      # a 2ª olha a tela toda
                 break
             self.win.click(*pack.close)
             time.sleep(0.5)
@@ -107,23 +108,30 @@ class Stock(Part):
 
     def _read_tab(self, got: dict[str, int]) -> bool:
         """Lê a aba aberta, rolando até o fim. False = a mochila fechou no meio."""
-        before: dict[str, int] | None = None
+        before = pack = None
         for _ in range(PAGES):
-            pack = self._pack()
+            if (img := self.grab()) is None:
+                return False
+            if pack is not None:
+                x1, y1, x2, y2 = pack.list
+                if same_picture(before, img[y1:y2, x1:x2]):          # não rolou mais: acabou
+                    return True
+            pack = self._pack(img) or self._pack(img)            # a 2ª olha a tela toda
             if pack is None:
                 return False
-            if pack.counts == before:
-                return True
             got.update(pack.counts)
-            before = pack.counts
-            self.win.scroll(*pack.middle, -3)
+            x1, y1, x2, y2 = pack.list
+            before = img[y1:y2, x1:x2].copy()
+            self.win.scroll(*pack.side, -3)
             time.sleep(0.4)
         return True
 
-    def _pack(self) -> Backpack | None:
-        img = self.grab()
+    def _pack(self, img=None) -> Backpack | None:
+        img = self.grab() if img is None else img
         s = None if img is None else hud_scale(img)
-        return read_backpack(img, s) if s else None
+        pack = read_backpack(img, s, self._area) if s else None
+        self._area = pack.area if pack else None
+        return pack
 
     def _wait(self, seconds: float = 3.0) -> Backpack | None:
         end = time.time() + seconds

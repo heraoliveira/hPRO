@@ -17,7 +17,7 @@ import numpy as np
 
 from ..files import write_atomic
 from .photomap import BLOCK, WALK, Cell, PhotoMap
-from .zone import DIRS, legs
+from .zone import DIRS, OPP, legs
 
 KINDS = {"pokecenter": "Pokécenter", "pokemart": "Pokémart"}
 FULL = 0.97                            # HP de quem acabou de ser curado
@@ -57,6 +57,7 @@ class Trip:
     legs: list[Leg] = field(default_factory=list)
     names: list[str] = field(default_factory=list)       # como o jogo chama cada lugar ('' = não foi lido)
     lead: list[Cell] = field(default_factory=list)       # da grama ao começo do caminho, se ela quis escolher (RN-165)
+    tested: bool = True                # False = a volta é a ida ao contrário, e ainda não foi usada
 
     @property
     def title(self) -> str:
@@ -118,6 +119,27 @@ class Trip:
         self.places, self.names = piece.places, piece.names
         return " → ".join(self.name_of(k.place, "zona de caça") for k in new)
 
+    @property
+    def one_way(self) -> bool:
+        """Só falta a volta: a ida e o atendimento estão gravados."""
+        n = next((i for i, k in enumerate(self.legs) if k.counter), -1)
+        return n > 0 and self.legs[-1].place != 0
+
+    def mirror(self) -> None:
+        """A volta inteira pelo caminho da ida, ao contrário: os mesmos lugares e as mesmas portas (RN-181)."""
+        n = next(i for i, k in enumerate(self.legs) if k.counter)
+        back: list[Leg] = []
+        for i in range(n, -1, -1):
+            path = self.legs[i].path[::-1]
+            door = OPP.get(self.legs[i - 1].exit, "") if i else ""
+            if back and not back[-1].exit:               # parou no caminho para uma conversa: na volta passa direto
+                back[-1].path = straighten(fill([*back[-1].path, *path]))
+                back[-1].exit = door
+            else:
+                back.append(Leg(self.legs[i].place, straighten(path), exit=door))
+        self.legs[n + 1:] = back
+        self.tested = False
+
     def tiles(self) -> int:
         return sum(len(k.path) for k in self.legs)
 
@@ -154,7 +176,7 @@ class Trip:
         self._write(folder(zone, self.kind), zone)
 
     def _write(self, where: Path, zone: PhotoMap) -> None:
-        data = {"zona": zone.name, "destino": self.title, "nomes": self.names,
+        data = {"zona": zone.name, "volta_conferida": self.tested, "destino": self.title, "nomes": self.names,
                 "chegada": [f"{x},{y}" for x, y in self.lead], "trechos": [
             {"lugar": k.place, "passos": [f"{x},{y}" for x, y in k.path], "virada": k.facing, "saida": k.exit,
              "balcao": k.counter, "acoes": [_pack(a) for a in k.acts]} for k in self.legs]}
@@ -171,6 +193,20 @@ def recorded(key: str) -> list[str]:
     return [t for k, t in KINDS.items() if (AREAS_DIR / key / "trajetos" / k / "trajeto.json").exists()]
 
 
+def unproven(key: str) -> list[str]:
+    """Os trajetos desta zona em que a volta é a ida ao contrário e ainda não foi usada."""
+    from .photomap import AREAS_DIR
+    out = []
+    for k, title in KINDS.items():
+        try:
+            data = json.loads((AREAS_DIR / key / "trajetos" / k / "trajeto.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not data.get("volta_conferida", True):
+            out.append(title)
+    return out
+
+
 def load(zone: PhotoMap, kind: str) -> Trip | None:
     """None = não há esse trajeto nesta zona. ValueError se os arquivos estão estragados."""
     base = folder(zone, kind)
@@ -184,7 +220,7 @@ def load(zone: PhotoMap, kind: str) -> Trip | None:
         places = [PhotoMap.load(f"lugar-{i}", base) for i in range(max(k.place for k in out) + 1)]
     except (OSError, KeyError, TypeError, ValueError) as e:
         raise ValueError(f"o trajeto até o {KINDS[kind]} está estragado ({e}): grave de novo") from e
-    return Trip(kind, places, out, names, lead)
+    return Trip(kind, places, out, names, lead, bool(data.get("volta_conferida", True)))
 
 
 def _cell(text: str) -> Cell:

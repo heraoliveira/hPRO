@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-181**.
+  só fica o que vale hoje. O próximo código livre é o **RN-182**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -425,6 +425,13 @@ mochila, compra 53. Na mesma ida completa todos os outros da lista. Lista vazia:
   wiki do jogo), e uma estimativa de quanto custa cada ida.
 - **Quanto há**: a mochila é aberta no mapa no começo da caça e a cada 40 minutos (itens, bolas e remédios). No meio, a conta
   segue pelo que o bot usa e compra, e pelo que a mochila da batalha mostra.
+
+### RN-181 — Gravar só a ida (D)
+Quando a volta é pelo mesmo caminho, a gravação pode ser concluída no balcão. O hPRO pergunta se a volta é igual e, se for,
+monta a volta com a ida ao contrário: os mesmos lugares e as mesmas portas. Na mesma hora leva a personagem de volta por ela e
+para ao chegar à zona de caça: só então a volta fica marcada como conferida. Se não conseguir (um degrau que só se desce, por
+exemplo), pausa e diz como gravar a volta. O mesmo vale para “Volta igual à ida”, em “Ver o caminho”: é conferida no primeiro
+uso, e a página mostra enquanto não foi.
 
 ### RN-177 — Gente no caminho (D)
 Pessoas e Pokémon andam pelos mapas. Quem barra um tile do trajeto é contornado na primeira batida, pelo lado mais curto.
