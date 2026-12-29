@@ -243,7 +243,8 @@ novo recomeça. Se as passagens guardadas fecharem todos os caminhos, elas são 
 ### RN-125 — Nos cliques reais, o PC é da jogadora (D)
 Neste modo o bot usa o teclado e o mouse de verdade do Windows, que só chegam à janela ativa. Se a jogadora abre outra janela, a tecla é solta e o bot espera, sem tomar a frente e sem ler a tela.
 Volta quando o jogo volta para a frente ou depois de `window.share_wait_s` segundos sem ninguém mexer no PC
-(0 = só quando ela voltar). Iniciar e Retomar trazem o jogo para a frente na hora.
+(0 = só quando ela voltar). Iniciar e Retomar trazem o jogo para a frente na hora; se o Windows recusar, tenta de outros
+dois jeitos.
 
 ### RN-163 — Cliques reais com o PC sozinho (D)
 Neste modo o hPRO pode passar a noite sem ninguém por perto. A imagem é pedida à própria janela do jogo, então um aviso do

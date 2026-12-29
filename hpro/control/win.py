@@ -194,6 +194,13 @@ class GameWindow:
             finally:
                 api.send(api.key_input(0x12, 0x38, False, True))
             time.sleep(0.08)
+            if force and not self.in_front():        # o Discord aberto na frente fazia o Windows recusar
+                api.give_focus(self.hwnd)
+                time.sleep(0.08)
+            if force and not self.in_front():        # como ela faria pela barra de tarefas: minimiza e abre
+                api.user32.ShowWindow(self.hwnd, 6)
+                api.user32.ShowWindow(self.hwnd, 9)
+                time.sleep(0.3)
             if not force and not self.in_front():
                 raise Elsewhere("o Windows não deixou o jogo vir para a frente")
 

@@ -76,6 +76,23 @@ def test_rn136_everything_pressed_is_released(real):
     assert not real._down and not real._button
 
 
+def test_rn125_when_windows_refuses_it_tries_the_other_ways(real, monkeypatch):
+    tried = []
+    real.u.front, real.u.allow_front = 5, False                        # outro programa na frente, e o Windows recusa
+    monkeypatch.setattr(winapi, "give_focus", lambda h: tried.append(("junto", h)))
+
+    def show(h, how):
+        tried.append((how, h))
+        if how == 9:
+            real.u.front = h
+    real.u.ShowWindow = show
+    with pytest.raises(win.Elsewhere):
+        real.focus()                                                    # no meio de uma jogada: não insiste
+    assert not tried
+    real.focus(force=True)
+    assert real.in_front() and tried == [("junto", 99), (6, 99), (9, 99)]
+
+
 def test_rn136_an_error_in_the_middle_still_releases(real, monkeypatch):
     calls = []
 

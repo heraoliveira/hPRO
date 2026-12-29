@@ -70,7 +70,11 @@ class Pages:
             return f"🔴 <b>Preciso de você</b>\n{esc(bot.alert)}.{back}"
         if bot.paused:
             return "⏸ <b>Pausado</b>"
-        return f"🟢 <b>{esc((bot.stats.state or 'começando').capitalize())}</b> em {esc(self.zone())}"
+        return f"🟢 <b>{esc(self._doing(bot).capitalize())}</b> em {esc(self.zone())}"
+
+    @staticmethod
+    def _doing(bot) -> str:
+        return "começando" if bot.stats.state in ("", "parado") else bot.stats.state      # “parado” é o de antes
 
     def zone(self) -> str:
         from ..control.photomap import list_areas
