@@ -15,7 +15,7 @@ from .theme import C
 TOOLS = (("walk", "🟩  Caçar aqui"), ("block", "🟥  Não caçar aqui"), ("erase", "🧽  Apagar"),
          ("pan", "✋  Mover o mapa"))
 COLORS = {WALK: (80, 220, 60), BLOCK: (60, 60, 235),           # BGR
-          "path": (240, 170, 30), "loose": (200, 60, 230)}      # só no editor de trajeto
+          "path": (240, 170, 30), "loose": (200, 60, 230), "lead": (255, 255, 255)}      # só no editor de trajeto
 ZOOMS = (0.15, 0.2, 0.3, 0.4, 0.5, 0.7, 1.0)
 
 

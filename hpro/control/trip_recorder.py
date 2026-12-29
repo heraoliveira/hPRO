@@ -1,5 +1,7 @@
 """Grava um trajeto enquanto a jogadora anda: cada tile, cada troca de lugar e o que ela faz parada (RN-135).
 
+Pode passar por quantos mapas for preciso (rota, cidade, Pokécenter): cada um vira um lugar, com o nome que o jogo
+mostra sob o relógio. Também grava só um pedaço, para encaixar num trajeto que já existe (RN-165).
 Batalha no caminho não faz parte do trajeto: as teclas dela não são gravadas e o lugar continua o mesmo (RN-149)."""
 from __future__ import annotations
 
@@ -7,7 +9,7 @@ import time
 
 import numpy as np
 
-from ..vision.hud import hud_scale, party_hp, place_tag, same_tag
+from ..vision.hud import hud_scale, party_hp, place_name, place_tag, same_tag
 from .photomap import Cell, PhotoMap
 from .recorder import MapRecorder, fill
 from .trip import FULL, KINDS, Act, Leg, Trip, patch, straighten
@@ -18,14 +20,22 @@ ACT_KEYS = ("space", "enter", "esc", "backspace", *"0123456789")
 ARROWS = {**{k: k for k in DIRS}, "w": "up", "a": "left", "s": "down", "d": "right"}
 LOST = 6                          # olhadas seguidas sem se reconhecer: mudou de lugar (porta, outro mapa)
 SURE = 0.7                        # com outro nome de lugar na tela, só um encaixe bom vale como o mapa de antes
+NEIGHBOR_S = 2.0                  # outro nome com o mesmo cenário por isso tudo: é um vizinho, a pé. Menos, é uma porta
 UNDO_S = 2.5                      # “lugar novo” seguido de batalha: era só a janela dela abrindo
 
 
 class TripRecorder(MapRecorder):
-    def __init__(self, walker, zone: PhotoMap, kind: str, log=print, interval: float = 0.12, watch=None):
-        # uma cópia da foto da zona: a gravação a aumenta sem mexer na da caça
-        super().__init__(walker, PhotoMap.load(zone.slug, zone.folder), log, new=False, interval=interval)
-        self.zone, self.trip = zone, Trip(kind, [self.map], [Leg(0)])
+    def __init__(self, walker, zone: PhotoMap, kind: str, log=print, interval: float = 0.12, watch=None,
+                 into: tuple[Trip, int] | None = None):
+        """`into`: (trajeto, trecho) = grava só o que falta depois deste trecho, a partir do lugar dele."""
+        self.into = into
+        if into:
+            old, i = into
+            trip = Trip(kind, old.places, [Leg(old.legs[i].place)], list(old.names))
+        else:                                    # uma cópia da foto da zona: a gravação não mexe na da caça
+            trip = Trip(kind, [PhotoMap.load(zone.slug, zone.folder)], [Leg(0)])
+        super().__init__(walker, trip.places[trip.legs[0].place], log, new=False, interval=interval)
+        self.zone, self.trip = zone, trip
         win = walker.win
         self.watch = watch or InputWatch((*ACT_KEYS, *ARROWS),
                                          lambda: win.client_rect() if self._front() else None)
@@ -37,16 +47,26 @@ class TripRecorder(MapRecorder):
         self._seen = 0.0                         # última vez em que se reconheceu
         self._talk_from = 0.0                    # as teclas de antes disto ainda eram da batalha
         self.tags: dict[int, list[np.ndarray]] = {}          # {lugar: nomes que o jogo mostrou nele}
+        self._named: set[int] = set()            # lugares cujo nome já foi lido
         self._spots: list[tuple[float, float]] = []          # por onde passou neste trecho, com fração de tile
         self._open: set[int] = set()             # eixos em que ainda não sei onde os tiles do lugar novo começam
         self._undo: tuple | None = None
+        self._other: tuple[float, np.ndarray] | None = None  # outro nome, com este cenário: (desde quando, qual)
 
     # ------------------------------------------------------------ começo e fim
     def _begin(self) -> bool:
         if not super()._begin():
             return False
+        if not self.path and self.into:
+            where = self.trip.name_of(self.leg.place, self.zone.name)
+            return self._fail(f"comece em {where}, num ponto que está na foto deste trecho")
         if not self.path:
             return self._fail("comece dentro da zona de caça, num lugar que está na foto dela")
+        if self.into:
+            self.log("👣 gravando o que falta: ande e faça o que precisa e, já no lugar do trecho seguinte, clique em "
+                     "“Concluir gravação”")
+            self.watch.start()
+            return True
         self.log(f"👣 gravando o trajeto: vá até o {KINDS[self.trip.kind]}, faça o que precisa no balcão, volte à "
                  "zona de caça e clique em “Concluir gravação”")
         self.watch.start()
@@ -75,11 +95,11 @@ class TripRecorder(MapRecorder):
 
     def _arrive(self) -> None:
         """Clicou em Concluir assim que chegou: confere com calma se ela já está de volta à zona."""
-        if self.leg.place == 0 or self.last_look is None or not any(k.counter for k in self.trip.legs):
+        if self.into or self.leg.place == 0 or self.last_look is None or not any(k.counter for k in self.trip.legs):
             return
         pos = self.walker.find_player(self.last_look, near=False)
         fix = self.trip.places[0].locate(self.last_look, pos)
-        if fix is not None and self._may_be(0, self.last_look, fix.score):
+        if fix is not None and self.walker.sure and self._may_be(0, self.last_look, fix.score):
             at = self.trip.places[0].world(fix, pos)
             self._go(0)
             self.path = [(round(at[0]), round(at[1]))]
@@ -99,6 +119,7 @@ class TripRecorder(MapRecorder):
 
     def tick(self) -> None:
         n, w = len(self.path), self.walker
+        w.led = self._dir
         super().tick()
         if not self.begun or not self._front():
             self._before = None
@@ -109,9 +130,20 @@ class TripRecorder(MapRecorder):
             self._battle()
             return
         tag = place_tag(img)
-        if self.at is not None and tag is not None and not self._known(self.leg.place, tag):
-            if w.fix.score >= SURE:              # a pé, de um lugar para o vizinho: o mapa continua o mesmo
-                self.tags.setdefault(self.leg.place, []).append(tag)
+        if self.at is None:
+            self._other = None
+        elif tag is not None and self._known(self.leg.place, tag):
+            self._other = None
+            if self.leg.place not in self._named:
+                self._name(img)
+        elif tag is not None:
+            if w.fix.score >= SURE:
+                # o nome muda um instante antes de o lugar sumir da tela: só depois de um tempo é que se sabe que ela
+                # foi a pé para o vizinho e o mapa continua o mesmo. Aprender já escondia a porta do Pokécenter
+                if self._other is None or not same_tag(self._other[1], tag):
+                    self._other = time.time(), tag
+                elif time.time() - self._other[0] >= NEIGHBOR_S:
+                    self.tags.setdefault(self.leg.place, []).append(tag)
             else:                                # outro mapa, parecido com este (duas cavernas)
                 del self.path[n:]
                 self._waiting.clear()
@@ -120,14 +152,16 @@ class TripRecorder(MapRecorder):
         if moved and self.leg.acts:              # voltou a andar: a conversa acabou
             self.leg.counter = self._served(img)
             if self.leg.counter:
-                self.log("✅ atendimento gravado: agora leve-a de volta à zona de caça")
+                self.log("✅ atendimento gravado: agora " + (
+                    "leve-a ao lugar do trecho seguinte" if self.into else "leve-a de volta à zona de caça"))
             c = self.path.pop()
             self._next(self.leg.place)
             self.path = [c]
         self._inputs(img)
         if self.at is not None:
             self._seen = time.time()
-            self._align(self.at)
+            if w.sure:
+                self._align(self.at)
         elif self.calm() and self._walked_out(tag) and (
                 self.lost == LOST or self.lost > LOST and self.lost % 3 == 0):
             self._elsewhere(img)
@@ -152,7 +186,10 @@ class TripRecorder(MapRecorder):
             _, path, spots, axes, fix = self._undo
             self.trip.legs.pop()
             self.trip.places.pop()
-            self.tags.pop(len(self.trip.places), None)
+            gone = len(self.trip.places)
+            self.tags.pop(gone, None)
+            self._named.discard(gone)
+            del self.trip.names[gone:]
             self.leg.exit = ""
             self.path, self._spots, self._open = path, spots, axes
             self.map = self.walker.photo = self.trip.places[self.leg.place]
@@ -186,6 +223,13 @@ class TripRecorder(MapRecorder):
                 self.path.append(c)
         w.doubt()
 
+    def _name(self, img: np.ndarray) -> None:
+        """O nome do lugar, lido uma vez, para o editor dizer em que mapa está cada trecho."""
+        self._named.add(self.leg.place)
+        if name := place_name(img):
+            self.trip.names += [""] * (self.leg.place + 1 - len(self.trip.names))
+            self.trip.names[self.leg.place] = name
+
     def _known(self, place: int, tag: np.ndarray) -> bool:
         """O nome que o jogo mostra agora já apareceu neste lugar? (o primeiro que aparece é o dele)"""
         have = self.tags.setdefault(place, [])
@@ -196,6 +240,9 @@ class TripRecorder(MapRecorder):
     def _may_be(self, place: int, img: np.ndarray, score: float) -> bool:
         """Este encaixe serve? Com outro nome de lugar na tela, só se for bom: duas cavernas se parecem."""
         tag, have = place_tag(img), self.tags.get(place)
+        if tag is not None and have and not any(same_tag(t, tag) for t in have) and any(
+                same_tag(t, tag) for p, tags in self.tags.items() if p != place for t in tags):
+            return False                         # o nome é o de outro lugar deste trajeto
         return score >= SURE or tag is None or not have or any(same_tag(t, tag) for t in have)
 
     def _served(self, img: np.ndarray) -> bool:
@@ -233,6 +280,8 @@ class TripRecorder(MapRecorder):
         if max(light) - min(light) > 4 and self.lost < 40:
             return                               # ainda aparecendo
         pos = w.find_player(again, near=False)
+        if not w.sure and self.lost < 40:
+            return                               # ainda não a vi: a posição sairia errada
         for i, p in enumerate(self.trip.places):
             fix = p.locate(again, pos)
             if fix is not None and self._may_be(i, again, fix.score):
@@ -257,10 +306,12 @@ class TripRecorder(MapRecorder):
         self.map = w.photo = self.trip.places[place]
         w.fix = w._last = w._jump = None
         self._waiting.clear()
-        self._open = set()
+        self._open, self._other = set(), None
         self.lost, self._warned = 0, False
         self.trace(f"trajeto: lugar {place + 1}")
-        if place == 0 and any(k.counter for k in self.trip.legs):
+        if self.into:
+            self.log("📍 entrou em outro lugar: anotado")
+        elif place == 0 and any(k.counter for k in self.trip.legs):
             self.log("✅ de volta à zona de caça: já pode clicar em “Concluir gravação”")
         else:
             self.log("📍 entrou em outro lugar: anotado")

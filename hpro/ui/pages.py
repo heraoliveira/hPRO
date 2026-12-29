@@ -187,6 +187,10 @@ class OptionPages:
         self._row(c, "Depois de quantos minutos", "safety.max_minutes", NumberField(c, 0, 10000, 15))
         self._row(c, "Às (hora)", "safety.stop_at", ClockField(c), "ex.: 22:30. Vale uma vez; vazio = não parar")
 
+        c = self._card(p, "Descanso")
+        self._check(c, "Ficar parada um pouco entre as batalhas", "rest.enabled",
+                    "a cada 10 a 30 batalhas, de 1 a 3 min sem o hPRO mandar nada ao jogo; os dois são sorteados")
+
         c = self._card(p, "Quando precisar de você", "O bot pausa, apita e avisa no topo.")
         self._check(c, "Recusar convites de outros jogadores", "safety.decline_invites",
                     "batalha, troca, amizade, grupo: clica em No e segue caçando. Desligado: pausa e você escolhe")

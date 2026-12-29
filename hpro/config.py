@@ -39,6 +39,16 @@ class ReopenCfg:
 
 
 @dataclass
+class RestCfg:
+    """Descanso: de tantas em tantas batalhas ela fica parada um pouco, sem o bot mandar nada ao jogo (RN-164)."""
+    enabled: bool = True
+    min_battles: ClassVar[int] = 10   # cada vez um número sorteado entre os dois
+    max_battles: ClassVar[int] = 30
+    min_minutes: ClassVar[float] = 1.0
+    max_minutes: ClassVar[float] = 3.0
+
+
+@dataclass
 class CatchCfg:
     enabled: bool = True
     targets: list[str] = field(default_factory=list)    # sempre capturar estes
@@ -118,6 +128,7 @@ class Config:
     zone: str = ""                    # mapa fotografado e pintado (pasta em calib/areas)
     window: WindowCfg = field(default_factory=WindowCfg)
     reopen: ReopenCfg = field(default_factory=ReopenCfg)
+    rest: RestCfg = field(default_factory=RestCfg)
     catch: CatchCfg = field(default_factory=CatchCfg)
     battle: BattleCfg = field(default_factory=BattleCfg)
     shiny: ShinyCfg = field(default_factory=ShinyCfg)

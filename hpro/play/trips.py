@@ -46,6 +46,11 @@ class Trips(Part):
         if have and self.cfg.trips.enabled:
             self.log(f"👣 trajetos desta zona: {' e '.join(have)}")
 
+    @property
+    def busy(self) -> bool:
+        """Em viagem, ou já decidiu ir."""
+        return bool(self.trip or self._want)
+
     def ready(self, kind: str) -> bool:
         return bool(self.cfg.trips.enabled and self._known.get(kind) and not self.trip
                     and time.time() >= self._not_before.get(kind, 0.0))
@@ -116,7 +121,7 @@ class Trips(Part):
         self._place(leg.place)
         if leg.path:
             also = {c for k in self.trip.legs if k.place == leg.place for c in k.path}
-            w.zone = tr.Track(w.photo, leg.path, also)
+            w.zone = tr.Track(w.photo, leg.path, also, self.trip.lead if i == 0 else ())
         self.trace(f"trajeto: trecho {i + 1} de {len(self.trip.legs)} (lugar {leg.place + 1}, {len(leg.path)} tiles)")
 
     def _place(self, place: int) -> None:

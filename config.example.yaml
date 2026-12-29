@@ -34,6 +34,8 @@ shiny:
 trips:
   enabled: true
   balls_below: 5
+rest:
+  enabled: true              # a cada 10 a 30 batalhas, 1 a 3 min parada (sorteado)
 safety:
   max_battles: 0
   max_minutes: 0

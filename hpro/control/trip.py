@@ -23,6 +23,7 @@ KINDS = {"pokecenter": "Pokécenter", "pokemart": "Pokémart"}
 FULL = 0.97                            # HP de quem acabou de ser curado
 PATCH = (70, 24)                       # em volta de um clique gravado: o bot só clica se a tela estiver igual ali
 RED = 15.0                             # vermelho é o que não é para caçar, não uma parede: só se for bem mais curto
+LEAD = 0.15                            # por onde ela marcou os pontos brancos: quase de graça
 UNKNOWN = 6.0                          # um tile por onde ela nunca passou custa como seis dos conhecidos
 
 
@@ -52,10 +53,46 @@ class Trip:
     kind: str
     places: list[PhotoMap] = field(default_factory=list)
     legs: list[Leg] = field(default_factory=list)
+    names: list[str] = field(default_factory=list)       # como o jogo chama cada lugar ('' = não foi lido)
+    lead: list[Cell] = field(default_factory=list)       # da grama ao começo do caminho, se ela quis escolher (RN-165)
 
     @property
     def title(self) -> str:
         return KINDS[self.kind]
+
+    def name_of(self, place: int, zone: str) -> str:
+        """O nome do lugar para mostrar a ela."""
+        if place == 0:
+            return zone
+        if place < len(self.names) and self.names[place]:
+            return self.names[place]
+        # gravado antes de os nomes serem lidos: se ali se chega ao balcão sem passar por porta, só pode ser ele
+        inside = any(k.counter and k.place == place for k in self.legs)
+        return self.title if inside else f"lugar {place + 1}"
+
+    def insert(self, i: int, piece: Trip) -> None:
+        """Encaixa depois do trecho `i` o que foi gravado a partir do lugar dele (RN-165)."""
+        new = [k for k in piece.legs if k.path]
+        if len(new) < 2 or new[0].place == new[1].place and not any(k.acts for k in new):
+            raise ValueError("não vi você sair deste lugar: passe pela porta durante a gravação")
+        if new[-1].place != (self.legs[i + 1].place if i + 1 < len(self.legs) else 0):
+            raise ValueError("a gravação precisa acabar no lugar do trecho seguinte: volte até ele antes de concluir")
+        here = self.legs[i]
+        first, rest = new[0], new[1:]
+        cut = here.path.index(first.path[0]) if first.path[0] in here.path else len(here.path)
+        here.path = straighten([*here.path[:cut], *first.path])
+        here.exit = first.exit
+        if any(k.counter for k in new):                  # o balcão é o que acabou de ser gravado
+            for k in self.legs:
+                k.counter = False
+            here.acts, here.facing = [], ""
+        if first.acts:
+            here.acts, here.facing, here.counter = first.acts, first.facing, first.counter
+        # terminou no lugar do trecho seguinte: é ele que continua dali
+        if i + 1 < len(self.legs) and rest[-1].place == self.legs[i + 1].place and not rest[-1].acts:
+            rest = rest[:-1]
+        self.legs[i + 1:i + 1] = rest
+        self.places, self.names = piece.places, piece.names
 
     def tiles(self) -> int:
         return sum(len(k.path) for k in self.legs)
@@ -93,7 +130,8 @@ class Trip:
         self._write(folder(zone, self.kind), zone)
 
     def _write(self, where: Path, zone: PhotoMap) -> None:
-        data = {"zona": zone.name, "destino": self.title, "trechos": [
+        data = {"zona": zone.name, "destino": self.title, "nomes": self.names,
+                "chegada": [f"{x},{y}" for x, y in self.lead], "trechos": [
             {"lugar": k.place, "passos": [f"{x},{y}" for x, y in k.path], "virada": k.facing, "saida": k.exit,
              "balcao": k.counter, "acoes": [_pack(a) for a in k.acts]} for k in self.legs]}
         write_atomic(where / "trajeto.json", json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8"))
@@ -118,10 +156,11 @@ def load(zone: PhotoMap, kind: str) -> Trip | None:
         data = json.loads((base / "trajeto.json").read_text("utf-8"))
         out = [Leg(int(k["lugar"]), [_cell(c) for c in k["passos"]], k["virada"], [_unpack(a) for a in k["acoes"]],
                    k["saida"], bool(k.get("balcao"))) for k in data["trechos"]]
+        lead, names = [_cell(c) for c in data.get("chegada", [])], [str(n) for n in data.get("nomes", [])]
         places = [PhotoMap.load(f"lugar-{i}", base) for i in range(max(k.place for k in out) + 1)]
     except (OSError, KeyError, TypeError, ValueError) as e:
         raise ValueError(f"o trajeto até o {KINDS[kind]} está estragado ({e}): grave de novo") from e
-    return Trip(kind, places, out)
+    return Trip(kind, places, out, names, lead)
 
 
 def _cell(text: str) -> Cell:
@@ -204,12 +243,13 @@ class Track:
     Se ela não está sobre o trajeto (saiu da grama em outro ponto, alguém no caminho), vai ao passo mais próximo, de
     preferência por onde já se sabe que dá para andar."""
 
-    def __init__(self, photo: PhotoMap, path: list[Cell], also: set[Cell] = frozenset()):
+    def __init__(self, photo: PhotoMap, path: list[Cell], also: set[Cell] = frozenset(), lead=()):
         self.path = path
         self.goal = path[-1]
         self.photo = photo
         self.block = photo.of(BLOCK)
-        self.walk = set(path) | set(also) | photo.of(WALK)
+        self.lead = set(lead)                            # por onde ela quer que chegue ao caminho
+        self.walk = set(path) | set(also) | self.lead | photo.of(WALK)
         self._i = 0                                      # até que passo já chegou
 
     def reset(self) -> None:
@@ -254,7 +294,8 @@ class Track:
                 n = (c[0] + dx, c[1] + dy)
                 if wall(c, key) or not (n in self.walk or self.photo.photographed(n)):
                     continue
-                e = d + (1.0 if n in self.path else RED if n in self.block else 1.0 if n in self.walk else UNKNOWN)
+                e = d + (LEAD if n in self.lead else 1.0 if n in self.path else RED if n in self.block
+                         else 1.0 if n in self.walk else UNKNOWN)
                 if e < cost.get(n, 1e9):
                     cost[n], prev[n] = e, (c, key)
                     heapq.heappush(heap, (e, n))

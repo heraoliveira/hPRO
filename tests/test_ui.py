@@ -258,6 +258,38 @@ def test_rn155_trip_is_shown_and_corrected_on_the_map(tmp_path, monkeypatch):
         assert t.legs[0].path == [(0, 2), (1, 2), (1, 1), (1, 0), (0, 0)] and t.legs[2].exit == "down"
         assert t.legs[1].path == legs[1].path and [a.key for a in t.legs[1].acts] == ["space"] and t.legs[1].counter
         assert t.places[0].image is not None
+        # RN-165: a volta igual à ida, tirar um trecho, os pontos brancos e a linha que pula
+        ed.which.set(3)
+        ed._pick()
+        ed.mirror()
+        assert ed.path(3)[0] == [(0, 0), (1, 0), (1, 1), (1, 2), (0, 2)]
+        ed.remove()
+        assert len(ed.keep) == 4 and "não pode sair" in ed.status.cget("text")
+        ed.which.set(2)
+        ed._pick()
+        ed.remove()
+        assert not ed.save() and "Desfazer" in ed.status.cget("text")           # sem ele não há porta para a rota
+        assert ed.keep == [0, 1, 3] and ed.list.size() == 3 and ed.list.get(1).startswith("2. Pokécenter: até o balcão")
+        ed.undo_last()
+        assert ed.keep == [0, 1, 2, 3] and ed.list.size() == 4
+        ed.paint([(5, 5)], "lead")
+        assert not ed.lead                                       # só no 1º trecho
+        ed.which.set(0)
+        ed._pick()
+        ed.paint([(1, 3), (0, 3)], "lead")
+        ed.paint([(0, 3)], "erase")
+        assert ed.lead == [(1, 3)] and ed.approach() == ((1, 4), [(1, 3), (1, 2)])
+        started = []
+        monkeypatch.setattr("hpro.ui.trip_editor.messagebox.askokcancel", lambda *_a, **_k: True)
+        ed._record = lambda i: started.append(i)
+        ed.record_after()                                        # salva antes de gravar
+        assert started == [0] and tr.load(zone, "pokecenter").lead == [(1, 3)]
+        ed.trip.legs[2].path = ed.paths[2] = [(0, 0), (4, 2)]
+        ed.ends[2] = (4, 2)
+        ed.which.set(2)
+        ed._pick()
+        assert "pula 1" in ed.status.cget("text")
+        ed._saved = ed._state()
         ed.close()
     finally:
         app.destroy()

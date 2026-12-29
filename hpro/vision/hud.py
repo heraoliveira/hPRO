@@ -5,6 +5,8 @@ então basta descobrir um número: quantos pixels vale uma unidade das medidas d
 da equipe: os selos amarelos “HP” ficam sempre no mesmo desenho, um por Pokémon."""
 from __future__ import annotations
 
+import re
+
 import cv2
 import numpy as np
 
@@ -169,6 +171,16 @@ def place_tag(img: np.ndarray) -> np.ndarray | None:
     outline = cv2.dilate((low < 70).astype(np.uint8), np.ones((5, 5), np.uint8))       # letra branca de contorno preto
     ink = ((low > 150) & (outline > 0)).astype(np.float32)
     return cv2.GaussianBlur(ink, (3, 3), 0) if 60 < ink.sum() < 2500 else None
+
+
+def place_name(img: np.ndarray) -> str:
+    """O mesmo nome, lido (“Cerulean City”). '' = não deu."""
+    from .ocr import read_line
+    h, w = img.shape[:2]
+    s = last_scale(img.shape)
+    text = read_line(img[int(33 * s):int(50 * s), max(0, w - int(150 * s)):w - int(2 * s)], upscale=2.0, detect=True)
+    text = re.sub(r"(?<=[a-z])(?=\d)", " ", text)           # “Route4”
+    return " ".join(text.split()) if sum(c.isalpha() for c in text) >= 4 else ""
 
 
 def same_tag(a: np.ndarray, b: np.ndarray) -> bool:

@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-164**.
+  só fica o que vale hoje. O próximo código livre é o **RN-166**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -381,6 +381,22 @@ Em Caça → “Ver o caminho do Pokécenter” (ou do Pokémart), o trajeto gra
 trecho: por onde anda, em que ordem, onde acaba, para que lado sai ou vira, e como ela sai da grama até o começo dele. Dá
 para pintar outro caminho, mudar o fim e marcar o que evitar. Trecho com buraco não é salvo: o aviso diz qual e o que
 falta. As teclas do balcão não mudam aqui: para isso, grava-se de novo.
+
+### RN-165 — Trajeto por vários mapas (D)
+O Pokécenter nem sempre fica no mapa da caça: o trajeto passa por quantos lugares for preciso (Route 4 → Cerulean City →
+Pokecenter Cerulean, e de volta), com um trecho para cada um e o nome que o jogo mostra sob o relógio.
+- **Trocar de lugar**: o nome muda um instante antes de o cenário sumir. Só vira “o mesmo mapa, com outro nome” se o cenário
+  continua o mesmo por 2 s. Nome que já é de outro lugar do trajeto nunca é aceito neste.
+- **Onde ela está**: perto da borda do mapa a câmera para e é ela que anda pela tela. Olhada em que ela não foi vista não
+  anota passo nem entra na foto; supor o centro da tela gravava a cidade em ziguezague.
+- **No editor**: “Gravar o que vem depois” grava só o lugar que falta e o encaixa, sem mexer no resto (precisa acabar no
+  lugar do trecho seguinte); “Tirar” remove um trecho; “Igual à ida” faz a volta pelo caminho da ida, ao contrário; e os
+  pontos brancos, da grama ao começo do caminho, podem ser pintados. Linha que pula tiles é avisada.
+
+### RN-164 — Descanso entre batalhas (D)
+Com `rest.enabled`, a cada 10 a 30 batalhas ela fica parada de 1 a 3 minutos, os dois sorteados de cada vez. Conta toda
+batalha: vencida, fugida ou de captura. Durante o descanso nada é mandado ao jogo. Só começa no mapa, e nunca no meio de uma
+ida ao Pokécenter ou ao Pokémart. O tempo parado não conta no rendimento por hora.
 
 ### RN-149 — Batalha no meio de uma gravação (D)
 Ao fotografar um lugar ou gravar um trajeto, batalha não atrapalha. Uma tela só entra na foto se nenhuma batalha abrir até

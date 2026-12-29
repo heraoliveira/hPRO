@@ -30,6 +30,7 @@ from .play.ledger import lines as summary
 from .play.part import Stats
 from .play.rares import Rares
 from .play.recovery import Recovery
+from .play.rest import Rest
 from .play.team import Team
 from .play.trips import Trips
 from .vision.dialogs import maybe_dialog
@@ -81,6 +82,7 @@ class Bot:
         self.dialogs = Dialogs(self)
         self.rares = Rares(self)
         self.recovery = Recovery(self)
+        self.breaks = Rest(self)
         self.ledger = Ledger(self.frames_dir / "sessoes.csv")
         self.finds = Finds(self.frames_dir / "achados.csv")
         self.walker = Walker(self.win, self.calib, self.trace, quick_battle=self._interrupted,
@@ -486,6 +488,7 @@ class Bot:
             self.log(f"❌ {e}")
             return False
         self.trips.restart(photo)
+        self.breaks.restart()
         self.log(f"▶ caçando em “{photo.name}” — {self.cfg.hotkey_stop} para parar")
         return True
 
@@ -547,13 +550,17 @@ class Bot:
         img = self.grab()
         if img is None:
             return
-        self.frozen.picture(img)
+        if not self.breaks.until:                  # descansando, a imagem pode mesmo ficar parada
+            self.frozen.picture(img)
         anchor = self.battle.reader.finder.find(img)
         if anchor is None:
             if self.battle.active and time.time() - self.battle.seen_at > (0.5 if self.battle.ctx.result else 1.5):
                 self.battle.end()
             if not self.battle.active:
-                if self._reopen_due():
+                if self.breaks.step():
+                    time.sleep(0.25)
+                    self.stats.waited += 0.25
+                elif self._reopen_due():
                     t0, r = time.time(), self.cfg.reopen
                     if self._reopen_asked:
                         self.reopen_game("fechando e abrindo o jogo, como você pediu")

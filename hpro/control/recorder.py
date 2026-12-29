@@ -137,13 +137,13 @@ class MapRecorder:
             return
         self.at = at
         self.lost, self._warned = 0, False
-        if self.calm():
+        if self.calm() and w.sure:
             ox, oy = self.map.origin
             self._waiting.append((w.clock(), img, w.pos, w.fix.x - ox, w.fix.y - oy, w.fix.score))
         self._photograph(w.clock() - HOLD_S)
         c = (round(at[0]), round(at[1]))
         # no meio do passo ainda não chegou: espera cair perto do centro do tile
-        if max(abs(at[0] - c[0]), abs(at[1] - c[1])) <= 0.3 and (not self.path or self.path[-1] != c):
+        if w.sure and max(abs(at[0] - c[0]), abs(at[1] - c[1])) <= 0.3 and (not self.path or self.path[-1] != c):
             self.path.append(c)
 
     def calm(self) -> bool:

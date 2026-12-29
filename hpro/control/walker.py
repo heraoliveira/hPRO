@@ -58,6 +58,8 @@ class Walker:
         self.pos: tuple[int, int] | None = None        # ela na tela (pixels)
         self.cell: Cell = (0, 0)
         self.held: str | None = None
+        self.led = ""                                  # quem anda é a jogadora: a seta que ela aperta (gravação)
+        self.sure = True                               # a última posição dela na tela foi vista, e não suposta
         self.walls: dict[tuple[Cell, str], float] = {}
         self._bumps: dict[tuple[Cell, str], float] = {}   # barrada uma vez: só vira parede na segunda
         self.lessons = Lessons()                       # o que esta zona já ensinou
@@ -144,7 +146,11 @@ class Walker:
         return fix or self.photo.track(img, self.fix, pos, reach=2.6)
 
     def find_player(self, img: np.ndarray, near: bool) -> tuple[int, int]:
-        """Ela na tela. Perto da borda do mapa a câmera para e é ela que anda pela tela."""
+        """Ela na tela. Perto da borda do mapa a câmera para e é ela que anda pela tela.
+
+        `sure` diz se ela foi mesmo vista. Supor o centro da tela perto da borda erra por vários tiles: a gravação do
+        trajeto na cidade saiu em ziguezague por isso (RN-165)."""
+        self.sure = True
         sprites, tile = self.calib.sprite_images(), self.calib.tile_for(img)
         if sprites:
             if near and self.pos is not None:
@@ -155,9 +161,14 @@ class Walker:
             p, s = find_sprite(img, sprites, tile)
             if p is not None and s >= 0.75:
                 return p
+        ox, oy = self.calib.origin(img)
+        if sprites and not near:                               # correndo, o desenho dela muda: no centro, basta parecer
+            p, s = find_sprite(img, sprites, tile, near=(int(ox), int(oy)), radius_tiles=0.8)
+            if p is not None and s >= 0.55:
+                return p
+        self.sure = False
         if self.pos is not None and near:
             return self.pos
-        ox, oy = self.calib.origin(img)
         return int(ox), int(oy)
 
     def _could_be(self, p: tuple[int, int], tile: float) -> bool:
@@ -165,10 +176,10 @@ class Walker:
 
         Atrás de uma copa ela some, e um detalhe parecido do cenário passava por ela (a câmera o leva para trás)."""
         dx, dy = (p[0] - self.pos[0]) / tile, (p[1] - self.pos[1]) / tile
-        if self.held:
-            hx, hy = DIRS[self.held]
+        if key := self.held or self.led:
+            hx, hy = DIRS[key]
             if (ahead := dx * hx + dy * hy) > 0:
-                reach = 0.35 + self.speed * max(0.0, self.t_shot - self._t_fix)
+                reach = 0.35 + self.speed * (1.0 if self.held else 2.0) * max(0.0, self.t_shot - self._t_fix)
                 return ahead <= reach and abs(dx * hy) + abs(dy * hx) <= 0.35
         return max(abs(dx), abs(dy)) <= 0.35
 
@@ -193,7 +204,11 @@ class Walker:
             if fix is not None and self._too_far(fix):
                 return None
             if fix is not None and self.fix is not None:   # estava enganada: procura ela na tela inteira
-                pos = self.find_player(img, near=False)
+                seen = self.sure
+                again = self.find_player(img, near=False)
+                if self.sure or not seen:
+                    pos = again
+                self.sure = self.sure or seen
         if fix is None:
             return None
         if parked:
