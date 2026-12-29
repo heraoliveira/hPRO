@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 
 from .. import __version__
 from ..telegram import Said, TelegramError
@@ -28,7 +29,7 @@ class Remote:
         self._over = threading.Event()
         self.chat = Chat(app, self.pages, self._show, self._over)
         self._heard: queue.Queue[tuple[Said, bool]] = queue.Queue()          # (o que ela mandou, ficou esperando)
-        self._out: queue.Queue[tuple[Page, int]] = queue.Queue()             # (página, mensagem a trocar; 0 = nova)
+        self._out: queue.Queue[tuple[Page | None, Said]] = queue.Queue()     # (página, a que ela responde)
 
     def start(self) -> None:
         for job, name in ((self._listen, "ordens"), (self._deliver, "respostas")):
@@ -48,7 +49,7 @@ class Remote:
             try:
                 if live and self.tg.greeted != __version__:      # já recebeu o que estava esperando
                     self.tg.greet(__version__, f"✅ hPRO {__version__} no ar.", FIXED, PANELS)
-                    self._out.put((Page("Toque para abrir os painéis.", [[("🏠 Abrir o menu", "p:menu")]]), 0))
+                    self._out.put((Page("Toque para abrir os painéis.", [[("🏠 Abrir o menu", "p:menu")]]), Said()))
                 after, live = self.listen_once(after, live)
                 fails = 0
             except TelegramError as e:
@@ -65,14 +66,23 @@ class Remote:
     def listen_once(self, after: int, live: bool) -> tuple[int, bool]:
         """Uma pergunta ao Telegram. `live`: já estava escutando, então o que chegar é de agora."""
         new, said = self.tg.hear(after, WAIT_S if live else 0)
-        fresh = [(s, not live) for s in said]
+        held = self._pass_on(said, live, [])
         while new > after:                           # dá como recebido antes de agir: nenhuma ordem vale duas vezes
             after = new
             new, said = self.tg.hear(after)
-            fresh += [(s, not live) for s in said]
-        for item in fresh:
-            self._heard.put(item)
+            held = self._pass_on(said, live, held)
+        for s in held:
+            self._heard.put((s, not live))
         return new, True
+
+    def _pass_on(self, said: list[Said], live: bool, held: list[Said]) -> list[Said]:
+        """Só abrir um painel não precisa esperar. Devolve o que precisa; depois de uma ordem, tudo segue a ordem."""
+        for s in said:
+            if held or not (s.tap.startswith("p:") or not s.tap and parse(s.text)[0] in LOOK):
+                held.append(s)
+            else:
+                self._heard.put((s, not live))
+        return held
 
     # ------------------------------------------------------------ responder (relógio do HUD)
     def tick(self) -> None:
@@ -86,8 +96,8 @@ class Remote:
             except Exception as e:  # noqa: BLE001 - uma ordem nunca derruba o HUD
                 self.app.trace(f"💥 ordem do Telegram: {e!r}")
                 page = Page("💥 Algo deu errado do meu lado. O detalhe está no registro completo.")
-            if page:
-                self._out.put((page, said.message))
+            if page or said.id:
+                self._out.put((page, said))
 
     def answer(self, said: Said, late: bool = False) -> Page | None:
         if not self.app.cfg.notify.commands:
@@ -131,10 +141,18 @@ class Remote:
     def _deliver(self) -> None:
         while not self._over.is_set():
             try:
-                page, at = self._out.get(timeout=1)
+                page, said = self._out.get(timeout=1)
             except queue.Empty:
                 continue
-            self._show(page, at)
+            self._reply(page, said)
+
+    def _reply(self, page: Page | None, said: Said) -> None:
+        if page:
+            self._show(page, said.message)
+            if said.text or said.tap:
+                self.app.trace(f"📶 Telegram: respondi em {time.monotonic() - said.at:.1f} s")
+        if said.id:
+            self.tg.seen(said.id)
 
     def _show(self, page: Page, at: int = 0) -> int:
         """Põe a página na conversa, no lugar da mensagem `at` se der. Devolve o número da mensagem."""

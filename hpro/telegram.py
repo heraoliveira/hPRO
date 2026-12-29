@@ -14,11 +14,12 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import calibration
 from .files import read_text, write_atomic
+from .line import Line
 
 API = "https://api.telegram.org"
 LONGEST = 3500                    # o Telegram aceita 4096 por mensagem
@@ -40,6 +41,8 @@ class Said:
     text: str = ""
     tap: str = ""
     message: int = 0                                 # a mensagem em que está o botão
+    id: str = ""                                     # o toque, para tirar o relógio do botão (`seen`)
+    at: float = field(default_factory=time.monotonic, compare=False)
 
 
 def find_key(text: str) -> str:
@@ -51,7 +54,7 @@ def find_key(text: str) -> str:
 class Telegram:
     def __init__(self, trace=print, opener=None, path: Path | None = None):
         self.trace = trace
-        self._open = opener or urllib.request.urlopen       # injetável nos testes
+        self._open = opener or Line().open       # injetável nos testes
         self.path = path or calibration.CALIB_DIR / "telegram.dat"
         self.key, self.chat, self.robot = "", 0, ""
         self.greeted = ""                                    # a versão que já se apresentou na conversa
@@ -161,16 +164,16 @@ class Telegram:
             if where.get("type") != "private" or where.get("id") != chat or who.get("id") != chat:
                 continue
             if tap:
-                self._seen(key, str(tap.get("id", "")))
-                said.append(Said(tap=str(tap.get("data", ""))[:64], message=int(msg.get("message_id", 0))))
+                said.append(Said(tap=str(tap.get("data", ""))[:64], message=int(msg.get("message_id", 0)),
+                                 id=str(tap.get("id", ""))))
             elif msg.get("text"):
                 said.append(Said(str(msg["text"])[:500]))
         return (after, said) if key == self.key and chat == self.chat else (0, [])
 
-    def _seen(self, key: str, tap: str) -> None:
+    def seen(self, tap: str) -> None:
         """Tira o relógio do botão que ela tocou. Um toque antigo o Telegram já não aceita: não faz falta."""
         try:
-            self._call(key, "answerCallbackQuery", callback_query_id=tap)
+            self._call(self.key, "answerCallbackQuery", callback_query_id=tap)
         except TelegramError:
             pass
 

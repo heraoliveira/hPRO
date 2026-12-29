@@ -78,6 +78,7 @@ class App(tk.Tk):
         if warn:
             self.log(f"⚠ {warn}")
         self.after(250, self._poll)
+        self.after(250, self._hear_her)
         self.after(3000, self.update_button.look)
 
     def report_callback_exception(self, exc, val, tb) -> None:
@@ -533,11 +534,15 @@ class App(tk.Tk):
             self._show_alert(bot.alert if bot.running else "")
         self.home.refresh()
         self.pages.telegram.refresh()
-        self.remote.tick()
         put(self.lbl_key, text=f"Parar a qualquer hora: {self.cfg.hotkey_stop}")
         self._update_pill()
         self.after(400, self._poll)
         self.update_button.refresh()                 # por último: pode fechar o HUD
+
+    def _hear_her(self) -> None:
+        """O que veio do Telegram não espera a volta do HUD: ela está do outro lado olhando para o botão."""
+        self.remote.tick()
+        self.after(50, self._hear_her)
 
     def _update_pill(self) -> None:
         bot = self.bot

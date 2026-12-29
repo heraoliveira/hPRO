@@ -85,9 +85,11 @@ def tap(r, what, late=False):
 
 
 def outs(r):
+    """[(página, mensagem a trocar)]"""
     out = []
     while not r._out.empty():
-        out.append(r._out.get_nowait())
+        page, said = r._out.get_nowait()
+        out.append((page, said.message))
     return out
 
 
@@ -131,7 +133,7 @@ def test_rn158_only_her_private_chat_is_heard(tg):  # noqa: F811
     assert all(m == "getUpdates" for m, _ in tg.server.calls[n:])       # ninguém mais recebe resposta
     says(tg, 14, "/status")
     taps(tg, 15, "p:menu")
-    assert tg.hear(14) == (16, [Said("/status"), Said(tap="p:menu", message=50)])
+    assert tg.hear(14) == (16, [Said("/status"), Said(tap="p:menu", message=50, id="q15")])
 
 
 def test_rn158_an_order_is_obeyed_once_and_never_late(hunt):
@@ -238,7 +240,6 @@ def test_rn158_tapping_changes_the_same_message(hunt):
     (page, at), = outs(r)
     assert bot.paused and at == 123 and "Pausei" in page.text and "⏸ <b>Pausado</b>" in page.text
     assert ("▶ Continuar", "d:controle:continuar") in page.buttons[0]    # o botão já é o outro
-    assert r.tg.server.calls[-1][0] in ("getUpdates", "answerCallbackQuery")
     r._show(page, at)
     method, data = r.tg.server.calls[-1]
     assert method == "editMessageText" and data["message_id"] == 123 and data["parse_mode"] == "HTML"
