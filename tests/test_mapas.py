@@ -270,3 +270,32 @@ def test_rn166_an_open_shop_does_not_delay_the_reading(world, monkeypatch):  # n
     rec.watch.got.append((w.clock.now(), "", (300, 200)))
     wait(rec, w, 2)
     assert len(looks) < 25 and [a.key for a in rec.leg.acts] == ["space", ""] and rec.leg.acts[1].look is not None
+
+
+def test_rn169_rests_longer_only_after_catching_a_rare(tmp_path, monkeypatch):
+    bot, _, _ = make_bot(tmp_path, enabled=False)
+    now = [1000.0]
+    monkeypatch.setattr("hpro.play.rest.time.time", lambda: now[0])
+    r = bot.breaks
+
+    def fight(result, rare):
+        bot.battle.active, bot.battle.ctx.enemy, bot.battle.ctx.result = True, "zubat", result
+        bot.battle.ctx.shiny_alerted = rare
+        bot.battle.end()
+        bot.dialogs.due = False
+    try:
+        bot.cfg.rest.enabled = False                        # não depende do descanso entre batalhas
+        r.restart()
+        for result, rare in (("capturado", False), ("derrotado", True), ("fugiu", True)):
+            fight(result, rare)
+            assert not r.step(), (result, rare)
+        fight("capturado", True)
+        bot.dialogs.due = True
+        assert not r.step()                                 # termina o que está na tela antes
+        bot.dialogs.due = False
+        t = now[0]
+        while r.step():
+            now[0] += 1
+        assert 180 <= now[0] - t <= 301 and not r.step()    # uma vez só
+    finally:
+        bot.vision.stop()

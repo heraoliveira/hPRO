@@ -46,6 +46,8 @@ class RestCfg:
     max_battles: ClassVar[int] = 30
     min_minutes: ClassVar[float] = 1.0
     max_minutes: ClassVar[float] = 3.0
+    min_rare_minutes: ClassVar[float] = 3.0       # capturou um shiny ou raro: sempre descansa, e mais (RN-169)
+    max_rare_minutes: ClassVar[float] = 5.0
 
 
 @dataclass

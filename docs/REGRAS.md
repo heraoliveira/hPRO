@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-169**.
+  só fica o que vale hoje. O próximo código livre é o **RN-170**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -412,6 +412,11 @@ posição não é a do centro: é a mais perto de onde ela estava há menos de 3
 Com `rest.enabled`, a cada 10 a 30 batalhas ela fica parada de 1 a 3 minutos, os dois sorteados de cada vez. Conta toda
 batalha: vencida, fugida ou de captura. Durante o descanso nada é mandado ao jogo. Só começa no mapa, e nunca no meio de uma
 ida ao Pokécenter ou ao Pokémart. O tempo parado não conta no rendimento por hora.
+
+### RN-169 — Descanso ao capturar um raro (D)
+Depois de capturar um shiny ou raro, ela sempre fica parada de 3 a 5 minutos, sorteados, e volta a caçar
+sozinha. Só vale se ele foi capturado: encontrar, derrotar ou perder não para. Não depende do descanso entre batalhas, e a
+contagem dele recomeça depois.
 
 ### RN-149 — Batalha no meio de uma gravação (D)
 Ao fotografar um lugar ou gravar um trajeto, batalha não atrapalha. Uma tela só entra na foto se nenhuma batalha abrir até
