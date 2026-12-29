@@ -6,10 +6,8 @@ import numpy as np
 import pytest
 
 from hpro.brain import BattleContext, RuleBrain
-from hpro.brain.damage import damage
 from hpro.brain.moves import choose_forget, worth_forgetting
 from hpro.config import Config
-from hpro.gamedata import get_data
 from hpro.play.team import Team, _same
 from hpro.vision import hud
 from hpro.vision.battle import BattleReader
@@ -30,25 +28,25 @@ def pic(name):
 def catch(moves=SPARK, own=("pikachu", 20), enemy=("pidgey", 5), ctx=None, shiny=False, form="", encounter="wild",
           **kw):
     cfg = Config()
-    cfg.catch.targets, cfg.catch.hp_threshold = [enemy[0]], 0.7
+    cfg.catch.targets = [enemy[0]]
     st = state(enemy[0], moves, **kw)
     st.own, st.own_level, st.enemy_level, st.shiny = *own, enemy[1], shiny
     st.form, st.encounter = form, encounter
     return RuleBrain(cfg).decide(st, ctx or BattleContext())
 
 
-def test_rn020_never_attacks_what_a_hit_could_knock_out():
-    c = BattleContext()
-    act = catch(ctx=c)
-    assert act.kind == "attack" and act.index == 0 and "status" in act.reason      # só o status
-    assert any("nível 20" in n and "nível 5" in n for n in c.notes)
-    assert catch(status="par").kind == "ball"                                      # HP cheio, e bola mesmo assim
-
-
-def test_rn020_weakens_when_it_is_safe():
-    act = catch([("Thunder Wave", 18), ("Tackle", 30)], own=("pikachu", 8), enemy=("snorlax", 20), status="par")
-    assert act.kind == "attack" and act.index == 1
-    assert catch([("Tackle", 30)], own=("pikachu", 8), enemy=("snorlax", 20), status="slp").kind == "ball"
+def test_rn020_a_capture_never_uses_a_damaging_move():
+    """28/12, Route 4: Butterfree 42 lida como 4, “tira ~12%”, e nove Ekans derrubados em vez de adormecidos."""
+    moves = [("Air Slash", 20), ("Bug Buzz", 10), ("Sleep Powder", 12), ("Silver Wind", 5)]
+    asleep = [("Air Slash", 20), ("Bug Buzz", 10), ("Sleep Powder", 0), ("Silver Wind", 5)]
+    for level in (1, 4, 15, 42, None):
+        for foe in (("ekans", 15), ("snorlax", 60), ("ekans", None)):
+            for hp in (1.0, 0.5, None):
+                how = {"own": ("butterfree", level), "enemy": foe, "enemy_hp": hp}
+                act = catch(moves, **how)
+                assert act.kind == "attack" and act.index == 2, how         # primeiro o sono
+                assert catch(moves, status="slp", **how).kind == "ball"
+                assert catch(asleep, **how).kind == "ball"                  # sem PP no sono: bola, nunca ataque
 
 
 def test_rn020_rare_is_never_hit_whatever_the_levels_say():
@@ -59,7 +57,6 @@ def test_rn020_rare_is_never_hit_whatever_the_levels_say():
             c = BattleContext(team=[0.9, 0.9], helpers={1: ["sleep-powder"]})
             act = catch(moves, own=("xatu", level), enemy=("arbok", 14), ctx=c, **how)
             assert act.kind == "switch" and act.index == 1, (level, how)
-            assert any("raro" in n for n in c.notes)
             alone = catch(moves, own=("xatu", level), enemy=("arbok", 14), ctx=BattleContext(team=[0.9]), **how)
             assert alone.kind == "ball" and alone.item == "shiny", (level, how)
     act = catch([("False Swipe", 30), ("Air Slash", 6)], own=("xatu", 41), enemy=("arbok", 14), shiny=True)
@@ -84,23 +81,6 @@ def test_rn020_own_level_never_goes_down(bot):
         st.own, st.own_level, st.enemy_level = "xatu", read, 14
         b._levels(st)
         assert st.own_level == want
-
-
-def test_rn020_unknown_level_means_no_attack():
-    c = BattleContext()
-    assert catch(own=("pikachu", None), status="par", ctx=c).kind == "ball"
-    assert "não consegui ler os níveis" in c.notes[0]
-
-
-def test_rn020_estimate_covers_what_really_happened():
-    d = get_data()
-    feint = damage(d, d.find_move("Feint"), "pikachu", 19, "metapod", 7)
-    assert 0.3 < feint.least < feint.most
-    assert damage(d, d.find_move("Spark"), "pikachu", 20, "pidgey", 5).least > 1.0
-    assert damage(d, d.find_move("Thunder Shock"), "pikachu", 20, "sandshrew", 5).most == 0
-    # o pior caso é o de verdade: ataque treinado ao máximo e natureza a favor (38% do HP)
-    assert damage(d, d.find_move("Tackle"), "bulbasaur", 70, "sandslash", 40).most >= 0.38
-    assert damage(d, d.find_move("Tackle"), None, 20, "pidgey", 5) is None
 
 
 def test_rn134_who_puts_to_sleep_enters_for_the_capture():

@@ -6,7 +6,7 @@ from ..gamedata import FALSE_SWIPE_MOVES, SLEEP_MOVES, Move, get_data, slug
 from ..items import estimate_max_hp
 from ..vision.battle import BattleState, MoveSlot
 from .base import Action, BattleContext, Mate
-from .damage import CRITICAL, PENALTY, damage, fitness
+from .damage import PENALTY, fitness
 
 ALIVE = 0.12                      # com menos HP que isso, quem entra cai no primeiro golpe
 SPARES = 8                        # False Swipes por captura, no máximo
@@ -226,54 +226,22 @@ class RuleBrain:
             if shiny:
                 return Action("pause", reason="✨ shiny: acabaram as tentativas de bola")
             return Action("run", reason="limite de bolas")
-        return self._weaken(state, ctx, moves, shiny) or self._status(state, ctx, moves, shiny) \
+        return self._spare(state, ctx, moves) or self._status(state, ctx, moves, shiny) \
             or self._ball(state, ctx, shiny)
 
-    def _weaken(self, state: BattleState, ctx: BattleContext, moves: list[MoveSlot], shiny: bool) -> Action | None:
-        """1) False Swipe até sobrar 1 de HP, de quem estiver em campo ou de outro da equipe (RN-157). Sem ele, tira HP
-        só com golpe que não derruba nem no pior caso; sem a certeza, não ataca.
+    def _spare(self, state: BattleState, ctx: BattleContext, moves: list[MoveSlot]) -> Action | None:
+        """1) False Swipe até sobrar 1 de HP, de quem estiver em campo ou de outro da equipe (RN-157).
 
-        Em raro, só False Swipe: a conta depende de números lidos na tela, e um errado custou um Arbok de Natal."""
+        Nenhum outro golpe tira HP numa captura (RN-020). Já houve uma conta de quanto cada um tiraria, mas ela dependia
+        do nível lido na tela: um 41 lido como 4 custou um Arbok de Natal, e um 42 lido como 4, nove Ekans."""
         hp = state.enemy_hp if state.enemy_hp is not None else 1.0
-        if ctx.hp_seen and ctx.weaken_turns:
-            ctx.last_hit = max(ctx.last_hit, ctx.hp_seen[-1] - hp)
-        ctx.hp_seen.append(hp)
-        if self._can_go_lower(state, ctx, hp):
-            for m in moves:
-                if m.move and m.move.name in FALSE_SWIPE_MOVES and self._eff_ok(m, state):
-                    ctx.spared, ctx.spare_hp = ctx.spared + 1, hp
-                    return Action("attack", index=m.index, reason=f"False Swipe: deixa com 1 de HP ({hp:.0%})")
-            if swap := self._bring_false_swipe(state, ctx):
-                return swap
-        if ctx.spared or hp <= self.cfg.catch.hp_threshold or ctx.weaken_turns >= 6 or state.enemy_status == "slp":
-            return None                              # dormindo, cada turno conta: vai direto para a bola
-        if shiny:
-            if not ctx.no_attack_said:
-                ctx.no_attack_said = True
-                ctx.notes.append("raro: não uso golpe que tira HP, só sono ou paralisia e a bola")
+        if not self._can_go_lower(state, ctx, hp):
             return None
-        if ctx.last_hit and hp - ctx.last_hit * 1.25 <= 0.04:
-            return None                              # o golpe anterior já mostrou quanto tira
-        safe, unsafe = [], []
         for m in moves:
-            if not m.move or not m.move.is_damaging:
-                continue
-            d = damage(self.data, m.move, state.own, state.own_level, state.enemy, state.enemy_level)
-            worst = None if d is None else d.most * CRITICAL
-            if worst is None or hp - worst <= 0.05:
-                unsafe.append(m.move.name)
-            elif d.least >= 0.02:
-                safe.append((d.least, m))
-        if not safe:
-            if unsafe and not ctx.no_attack_said:
-                ctx.no_attack_said = True
-                ctx.notes.append("não ataco: " + (
-                    f"no nível {state.own_level}, qualquer golpe pode derrubar este nível {state.enemy_level}"
-                    if state.own_level and state.enemy_level else "não consegui ler os níveis"))
-            return None
-        ctx.weaken_turns += 1
-        d, m = max(safe, key=lambda t: t[0])
-        return Action("attack", index=m.index, reason=f"enfraquecer sem derrubar ({hp:.0%}, tira ~{d:.0%})")
+            if m.move and m.move.name in FALSE_SWIPE_MOVES and self._eff_ok(m, state):
+                ctx.spared, ctx.spare_hp = ctx.spared + 1, hp
+                return Action("attack", index=m.index, reason=f"False Swipe: deixa com 1 de HP ({hp:.0%})")
+        return self._bring_false_swipe(state, ctx)
 
     def _can_go_lower(self, state: BattleState, ctx: BattleContext, hp: float) -> bool:
         """Ainda há o que o False Swipe tirar? Não, com 1 de HP: pela conta do HP dele, ou porque dois seguidos não

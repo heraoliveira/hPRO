@@ -67,7 +67,7 @@ def test_rn052_every_setting_is_in_the_hud_once_and_saves_itself(tmp_path, monke
     cfg = Config()
     cfg.catch.targets = ["Pikachu", "Legacy X"]
     cfg.catch.balls = ["Great Ball", "Ultra Ball"]
-    cfg.catch.hp_threshold = 0.4
+    cfg.battle.switch_hp = 0.4
     cfg.save(tmp_path / "c.yaml")
     monkeypatch.setattr(gui, "CFG_PATH", tmp_path / "c.yaml")
     app = open_app(gui)
@@ -76,13 +76,13 @@ def test_rn052_every_setting_is_in_the_hud_once_and_saves_itself(tmp_path, monke
         assert app.fields["catch.balls"].get() == ["Great Ball", "Ultra Ball"]
         assert app.fields["catch.ball_order"].var.get() == ch.BALL_ORDER["worst"]
         app.fields["shiny.ball_order"].var.set(ch.BALL_ORDER["best"])
-        assert app.fields["catch.hp_threshold"].var.get() == "40"
+        assert app.fields["battle.switch_hp"].var.get() == "40"
         assert app.fields["catch.targets"].get() == ["pikachu", "Legacy X"]
-        app.fields["catch.hp_threshold"].var.set("25")
+        app.fields["battle.switch_hp"].var.set("25")
         app._typed = 0.0
         app._autosave()                              # sem botão Salvar: mudou, gravou
         d = Config.load(tmp_path / "c.yaml")
-        assert d.catch.hp_threshold == 0.25
+        assert d.battle.switch_hp == 0.25
         assert d.catch.balls == ["Great Ball", "Ultra Ball"] and d.shiny.ball_order == "best"
         # o bot registrou uma captura: o seletor reflete sem apagar nada
         app.cfg.catch.owned = ["rattata"]

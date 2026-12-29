@@ -46,7 +46,6 @@ class CatchCfg:
     owned: list[str] = field(default_factory=list)      # já capturados (o bot mantém)
     balls: list[str] = field(default_factory=list)      # bolas permitidas; vazio = qualquer uma (menos as raras)
     ball_order: str = "worst"         # worst = pior (mais barata) primeiro | best = maior chance agora
-    hp_threshold: float = 0.35        # joga a bola quando o HP do selvagem estiver abaixo disso
     use_status: bool = True           # paralisar/adormecer antes de jogar a bola
     max_balls: int = 15               # por batalha
 

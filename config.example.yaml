@@ -13,7 +13,6 @@ catch:
   owned: []
   balls: []
   ball_order: worst
-  hp_threshold: 0.35
   use_status: true
   max_balls: 15
 battle:

@@ -43,7 +43,7 @@ Quebra a RN-012: é golpe, mas conta como status. Quando aparece, é sempre apre
 que ajuda na captura fica: o conjunto é False Swipe, sono (ou paralisia) e dois ataques; sem status útil, três ataques.
 Entra mesmo que a leitura dos golpes atuais venha incompleta, saindo o pior dos que foram lidos. `skip` e `pause` valem
 também para ele. Fora da captura não é usado, porque nunca derruba: quem só tem False Swipe com PP está sem PP (RN-011).
-Em toda captura, rara ou não, a ordem é: False Swipe até sobrar 1 de HP (passa do `catch.hp_threshold`), sono ou
+Em toda captura, rara ou não, a ordem é: False Swipe até sobrar 1 de HP, sono ou
 paralisia, bola. Se quem tem False Swipe é outro da equipe, ele entra (RN-134), e quem saiu pode voltar uma vez para dar o
 status. Para quando a barra mostra 1 de HP, quando dois seguidos não mexem nela, ou depois de 8.
 
@@ -89,11 +89,9 @@ Exp.). A janela de raro é lida enquanto os golpes abrem. Nada disso pula a conf
 
 ### RN-020 — Como capturar (P)
 Vale para qualquer alvo: raro, ainda não capturado ou da lista. A cada turno, nesta ordem:
-1. **Enfraquecer**, só até `catch.hp_threshold` e só com golpe que não derruba nem no pior caso. A conta usa os dois
-   níveis, atributos, tipos, STAB e o acerto crítico (`brain/damage.py`). Se qualquer golpe pode derrubar, depois de 6
-   golpes assim, ou se não deu para ler os níveis (duas leituras iguais, terminadas no número; o nível de um da equipe
-   nunca cai), não ataca. **Em raros, nenhum golpe que tira HP**, por mais segura que a conta pareça: só status e bola.
-   False Swipe serve sempre e vem antes dos outros (RN-157).
+1. **False Swipe** até sobrar 1 de HP, se alguém da equipe tem (RN-157). **Nenhum outro golpe que tira HP é usado numa
+   captura**, comum ou rara, nem quando a conta diz que não derruba: ela depende do nível lido na tela, e um nível lido
+   errado derruba o alvo. Quem não tem mais nada a fazer joga a bola com o HP cheio.
 2. **Status** (`catch.use_status`; em raros, sempre): sono, ou paralisia. Se outro da equipe tem um melhor, ele entra
    (RN-134). Até 5 tentativas.
 3. **Bola**. Com o alvo dormindo vai direto para ela. No máximo `catch.max_balls` por batalha.

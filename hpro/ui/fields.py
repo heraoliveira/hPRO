@@ -31,7 +31,7 @@ def wheel_guard(w: tk.Widget) -> None:
 
 
 class Field:
-    """Um controle ligado a uma chave do config ('catch.hp_threshold')."""
+    """Um controle ligado a uma chave do config ('catch.max_balls')."""
     widget: tk.Widget
 
     def get(self):  # pragma: no cover - interface

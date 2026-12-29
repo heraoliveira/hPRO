@@ -147,7 +147,6 @@ class OptionPages:
                       can_edit=self.app.owned_editable)
         self._balls(c, "catch")
         self._row(c, "Máximo de bolas por batalha", "catch.max_balls", NumberField(c, 1, 99))
-        self._row(c, "Jogar a bola com o HP dele abaixo de", "catch.hp_threshold", PercentField(c))
         self._check(c, "Paralisar/adormecer antes de jogar a bola", "catch.use_status")
 
         c = self._card(p, "✨ Shiny", "Antes do primeiro golpe o bot confere o “S” dourado, o título e o anúncio no "

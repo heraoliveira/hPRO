@@ -40,7 +40,7 @@ captura → leitura (OpenCV/OCR) → regras → tecla ou clique → olha de novo
 | Caminhada | `control/walker.py` | segura a tecla e solta pelo que vê |
 | Gravação | `control/recorder.py`, `control/trip_recorder.py` | fotografar, marcar andando e gravar trajetos |
 | Trajetos | `control/trip.py`, `play/trips.py` | ir ao Pokécenter e ao Pokémart e voltar |
-| Batalha | `vision/battle.py`, `brain/rules.py`, `brain/damage.py` | leitura da janela e decisão (golpe, captura, fuga, troca, itens) |
+| Batalha | `vision/battle.py`, `brain/rules.py` | leitura da janela e decisão (golpe, captura, fuga, troca, itens) |
 | Chat | `chat.py` | anúncio de encontro raro |
 | IA local | `ai/` | dúvida de batalha, batalha parada, janelas desconhecidas e resgate |
 | Partes da caçada | `play/` | equipe, batalha, mochila, janelas do jogo, encontro raro e destravar |

@@ -103,18 +103,6 @@ def test_rn024_shiny_is_always_caught():
     assert RuleBrain(cfg).decide(st, BattleContext()).kind == "pause"
 
 
-def test_rn020_catch_throws_ball_when_next_hit_would_ko():
-    cfg = Config()
-    cfg.catch.targets = ["Snorlax"]
-    b, ctx = RuleBrain(cfg), BattleContext()
-    full, half = (state("snorlax", PIKA, enemy_hp=hp, status="par") for hp in (1.0, 0.55))
-    full.own_level = half.own_level = 8
-    full.enemy_level = half.enemy_level = 20
-    assert b.decide(full, ctx).kind == "attack"         # pela conta, enfraquece sem risco
-    a = b.decide(half, ctx)                             # mas tirou 45%
-    assert a.kind == "ball"   # outro golpe igual derrubaria
-
-
 def test_rn021_game_mark_decides_uncaught():
     """RN-021: com 'capturar não-capturados', vale a marca do jogo; a lista 'Já tenho' só sem marca."""
     cfg = Config()

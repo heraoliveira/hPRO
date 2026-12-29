@@ -38,7 +38,6 @@ class BattleContext:
     balls_thrown: int = 0
     last_act: str = ""        # a última jogada que o jogo aceitou
     status_tries: int = 0
-    weaken_turns: int = 0
     spared: int = 0           # False Swipes já usados
     spare_hp: float | None = None     # HP do selvagem antes do último; None = o efeito já foi visto
     spare_stuck: int = 0      # quantos seguidos não mexeram na barra
@@ -57,8 +56,6 @@ class BattleContext:
     no_balls: bool = False    # nenhuma bola permitida na mochila (não tenta de novo nesta batalha)
     shiny_alerted: bool = False
     rare_kind: str = ""       # “Shiny”, “Christmas”… como foi anunciado a ela
-    hp_seen: list = field(default_factory=list)   # HP do selvagem antes de cada decisão
-    last_hit: float = 0.0     # quanto o último golpe de enfraquecer tirou
     team: list = field(default_factory=list)     # HP (0..1) de cada um da equipe; None = lugar vazio
     drained: set = field(default_factory=set)    # lugares da equipe sem PP de dano (vale para a sessão toda)
     helpers: dict = field(default_factory=dict)  # {lugar: golpes de captura com PP} da equipe
@@ -67,7 +64,6 @@ class BattleContext:
     own_seen: tuple = (0, None)                  # (lugar, HP) do ativo na decisão anterior
     last_loss: float = 0.0                       # quanto HP o ativo perdeu desde a decisão anterior
     notes: list = field(default_factory=list)    # o que explicar no registro sobre esta decisão
-    no_attack_said: bool = False
     hurry: bool = False       # a caminho do Pokécenter ou do Pokémart: foge do que não é para capturar
     left: set = field(default_factory=set)       # quem já saiu, ou não pode entrar, nesta batalha
     active_slot: int = 0      # slot da equipe em campo (muda quando o bot troca)

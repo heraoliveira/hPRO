@@ -381,7 +381,7 @@ class Battle(Part):
             self._levels(st)
         self._see_team()
         c = self.ctx
-        before = (c.balls_thrown, c.status_tries, c.weaken_turns, c.spared, c.spare_hp, c.spare_stuck)
+        before = (c.balls_thrown, c.status_tries, c.spared, c.spare_hp, c.spare_stuck)
         self.bot.team.seen(c.active_slot, st.moves)
         c.helpers, c.mates = self.bot.team.helpers(), self.bot.team.mates()
         st.own_attack = self.bot.team.attack_of(st.own, [m.move.name for m in st.moves if m.move])
@@ -395,7 +395,7 @@ class Battle(Part):
                 c.last_act = act.kind
                 self.progress_at = time.time()
         else:                                        # o jogo não viu o clique: a jogada não conta
-            c.balls_thrown, c.status_tries, c.weaken_turns, c.spared, c.spare_hp, c.spare_stuck = before
+            c.balls_thrown, c.status_tries, c.spared, c.spare_hp, c.spare_stuck = before
             self.trace("   o clique não pegou: tento de novo")
             if not self._notice() and act.kind == "attack":      # uma janela por cima, como um convite, não conta
                 self._refuse((c.active_slot, act.index))
@@ -408,7 +408,7 @@ class Battle(Part):
             self.trace(f"   golpe #{move[1] + 1} não está funcionando: uso outro nesta batalha")
 
     def _levels(self, st: BattleState) -> None:
-        """Sem os níveis não dá para calcular o estrago de um golpe (RN-020): insiste um pouco na leitura."""
+        """Os níveis contam para escolher a bola e para saber quando sobrou 1 de HP: insiste um pouco na leitura."""
         c = self.ctx
         for look in range(4):
             c.level, c.own_level = st.enemy_level or c.level, st.own_level or c.own_level

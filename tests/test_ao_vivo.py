@@ -16,17 +16,16 @@ from .test_bot_flow import FakeWin, make_bot, sim_bot
 
 
 # ------------------------------------------------------------ opções
-def test_rn150_the_next_move_already_uses_the_new_threshold(tmp_path):
+def test_rn150_the_next_move_already_uses_the_new_option(tmp_path):
     from .test_brain import state
     bot, _, _ = make_bot(tmp_path, enabled=False)
     try:
         c = bot.cfg.catch
-        c.enabled, c.targets, c.use_status, c.hp_threshold = True, ["pidgey"], False, 0.7
-        st = state("pidgey", [("Tackle", 30)], enemy_hp=0.65)
-        st.enemy_level, st.own_level = 40, 8                 # o golpe não tem como derrubar
+        c.enabled, c.targets, c.use_status = True, ["pidgey"], False
+        st = state("pidgey", [("Tackle", 30), ("Sleep Powder", 10)])
         assert bot.battle.brain.decide(st, bot.battle.ctx).kind == "ball"
-        c.hp_threshold = 0.6                                 # é isto que o HUD faz ao mudar o campo
-        assert bot.battle.brain.decide(st, bot.battle.ctx).kind != "ball"
+        c.use_status = True                                  # é isto que o HUD faz ao mudar o campo
+        assert bot.battle.brain.decide(st, bot.battle.ctx).kind == "attack"
     finally:
         bot.vision.stop()
 
