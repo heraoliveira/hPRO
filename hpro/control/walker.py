@@ -33,6 +33,7 @@ REST_S = 0.13              # ... e no meio de um trecho comprido, onde não há 
 FROZEN_S = 4.0             # sem sair do lugar há esse tempo: há algo na frente (uma janela do jogo, por exemplo)
 STALL_S = 0.7              # tecla pressionada sem sair do lugar: tem algo na frente
 FAR_SCORE = 0.72           # encaixe mínimo para acreditar que ela foi parar longe
+KNOWN_S = 3.0              # por quanto tempo a posição anterior ainda diz onde ela pode estar
 WALL_S = 60.0              # por quanto tempo uma passagem barrada é evitada (pode ser alguém parado)
 
 
@@ -59,6 +60,7 @@ class Walker:
         self.cell: Cell = (0, 0)
         self.held: str | None = None
         self.led = ""                                  # quem anda é a jogadora: a seta que ela aperta (gravação)
+        self._was: tuple[float, float, float] | None = None      # (x, y, hora) da última posição no mapa
         self.sure = True                               # a última posição dela na tela foi vista, e não suposta
         self.walls: dict[tuple[Cell, str], float] = {}
         self._bumps: dict[tuple[Cell, str], float] = {}   # barrada uma vez: só vira parede na segunda
@@ -86,7 +88,7 @@ class Walker:
     def reset(self) -> None:
         """Batalha, pausa ou susto: solta a tecla e não confia mais em onde estava."""
         self.release()
-        self.fix = None
+        self.fix = self._was = None
         if self.zone:
             self.zone.reset()
 
@@ -211,11 +213,43 @@ class Walker:
                 self.sure = self.sure or seen
         if fix is None:
             return None
+        if not self.sure:
+            pos = self._hidden(img, fix, pos)
+        at = self.photo.world(fix, pos)
         if parked:
             self._ran = False
-        self._last = fix
+        self._last, self._was = fix, (*at, self.t_shot)
         self.fix, self.pos, self._t_fix, self._jump = fix, pos, self.t_shot, None
-        return self.photo.world(fix, pos)
+        return at
+
+    def expect(self, cell: Cell) -> None:
+        """Acabou de passar por uma porta: deve aparecer perto deste tile."""
+        self._was = float(cell[0]), float(cell[1]), self.clock()
+
+    def _hidden(self, img: np.ndarray, fix: Fix, pos: tuple[int, int]) -> tuple[int, int]:
+        """Ela não foi vista (o nome de alguém, uma copa por cima). O centro da tela só serve se for perto de onde ela
+        estava: na borda do mapa a câmera para, e o centro fica vários tiles adiante. Aí ela ficou indo e voltando na
+        ponte da Route 24, achando que estava 6 tiles abaixo (RN-167)."""
+        if self._was is None:
+            return pos
+        x, y, t = self._was
+        dt = max(0.0, self.t_shot - t)
+        reach = 1.0 + (self.speed * dt if self.held or self.led or self._ran else 0.0)
+        wx, wy = self.photo.world(fix, pos)
+        if dt > KNOWN_S or max(abs(wx - x), abs(wy - y)) <= reach:
+            return pos
+        t, (ox, oy) = self.photo.tile, self.photo.origin
+        spot = round(ox + x * t - fix.x), round(oy + y * t - fix.y)
+        if not (0 <= spot[0] < img.shape[1] and 0 <= spot[1] < img.shape[0]):
+            return pos
+        p, s = find_sprite(img, self.calib.sprite_images(), self.calib.tile_for(img), near=spot,
+                           radius_tiles=min(2.0, reach))
+        if p is None or s < 0.4:
+            return spot
+        # encoberta, ela se parece pouco com o desenho: só serve se foi para onde a tecla manda
+        dx, dy = DIRS.get(self.held or self.led, (0, 0))
+        mx, my = (p[0] - spot[0]) / t, (p[1] - spot[1]) / t
+        return p if mx * dx + my * dy >= -0.35 and abs(mx * dy) + abs(my * dx) <= 0.35 and (dx or dy) else spot
 
     def _snap(self, fix: Fix, pos: tuple[int, int]) -> Fix:
         """O mesmo encaixe, ajustado para ela cair no centro do tile mais próximo."""

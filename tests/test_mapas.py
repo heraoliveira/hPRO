@@ -251,7 +251,7 @@ def test_rn166_went_through_the_door_with_full_hp_and_goes_on_to_the_counter(wor
     bot.trips.restart(bot.zone)
     bot.walker.set_map(bot.zone)
     bot.trips.request("pokecenter")
-    bot.trips._enter = lambda i, e=bot.trips._enter: seen.append(i) or e(i)
+    bot.trips._enter = lambda i, door=False, e=bot.trips._enter: seen.append(i) or e(i, door)
     seen, bot.hp[:] = [], [1.0] * 6
     bot.trips._healed = lambda: True
     travel(bot, w)

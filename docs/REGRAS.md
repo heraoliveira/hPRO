@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-167**.
+  só fica o que vale hoje. O próximo código livre é o **RN-168**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -402,6 +402,10 @@ Pokecenter Cerulean, e de volta), com um trecho para cada um e o nome que o jogo
 
 - **Na viagem**: perdeu-se e está no lugar do trecho seguinte? Só passou pela porta: segue. Procurar entre todos os trechos
   a mandava para o fim da volta quando a equipe estava com o HP cheio e sem PP.
+
+### RN-167 — Escondida atrás do nome de alguém (D)
+Na borda do mapa a câmera para e ela não fica no centro da tela. Se ali o nome de outra pessoa ou uma copa a cobre, a
+posição não é a do centro: é a mais perto de onde ela estava há menos de 3 segundos, ou da porta por onde acabou de entrar.
 
 ### RN-164 — Descanso entre batalhas (D)
 Com `rest.enabled`, a cada 10 a 30 batalhas ela fica parada de 1 a 3 minutos, os dois sorteados de cada vez. Conta toda

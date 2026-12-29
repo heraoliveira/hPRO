@@ -359,3 +359,32 @@ def test_rn111_scenery_does_not_pass_for_her_behind_a_tree(monkeypatch):
     assert see((960 - 70, 525), 0.9) == (890, 525)            # inconfundível: é ela
     w.held = None
     assert see((960 + 70, 525), 0.6) == home and see((965, 520), 0.6) == (965, 520)
+
+
+def test_rn167_hidden_by_a_name_near_the_edge_she_is_not_at_the_centre():
+    """29/12, ponte da Route 24: o nome “Camper Ethan” a cobria no topo do mapa, e o hPRO a supunha 6 tiles abaixo."""
+    big = ["#" * 40] + ["#" + "." * 38 + "#"] * 28 + ["#" * 40]
+    g, w, a, _ = make((20, 3), layout=big, edge=True, tps=4)               # perto do topo: a câmera já parou
+    w.photo = a
+    first = w.observe(w._shot())
+    assert first is not None and w.sure
+    g.key_down("down")
+    w._press("down")
+    hidden, seen = [True], []
+
+    def cover(img):
+        if hidden[0]:
+            _, _, px, py = g._camera()
+            img[int(py) - 60:int(py) + 50, int(px) - 60:int(px) + 60] = (30, 60, 90)
+        return img
+    g.light = cover
+    for _ in range(12):
+        at = w.observe(w._shot())
+        if at is not None:
+            seen.append((round(at[1] - first[1], 1), g.y - 3, w.sure))
+        g.clock.sleep(0.05)
+    assert seen and not any(s for *_, s in seen)
+    assert all(abs(a - b) <= 2.5 for a, b, _ in seen), seen
+    hidden[0] = False
+    at = w.observe(w._shot())
+    assert w.sure and abs(at[1] - first[1] - (g.y - 3)) < 0.5

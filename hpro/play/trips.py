@@ -115,10 +115,13 @@ class Trips(Part):
     def _done_acts(self) -> bool:
         return not any(k.counter for k in self.trip.legs[self._i:])
 
-    def _enter(self, i: int) -> None:
+    def _enter(self, i: int, door: bool = False) -> None:
+        """`door`: chegou agora, pela porta do trecho anterior."""
         self._i, self._did, self._faced, self._idle, self._been, self._door = i, 0, False, 0.0, set(), 0
         leg, w = self.trip.legs[i], self.bot.walker
         self._place(leg.place)
+        if door and leg.path:
+            w.expect(leg.path[0])
         if leg.path:
             also = {c for k in self.trip.legs if k.place == leg.place for c in k.path}
             w.zone = tr.Track(w.photo, leg.path, also, self.trip.lead if i == 0 else ())
@@ -141,7 +144,7 @@ class Trips(Part):
             return
         if leg.exit and not self._leave(leg, self.trip.legs[self._i + 1].place):
             return
-        self._enter(self._i + 1)
+        self._enter(self._i + 1, door=bool(leg.exit))
 
     def _finish(self) -> None:
         kind, title = self.trip.kind, self.trip.title
@@ -275,12 +278,12 @@ class Trips(Part):
             return
         if self.bot.dialogs.check():
             return
+        self.bot.walker.reset()                      # antes: `_find` já diz por onde ela entrou no lugar novo
         if kind == "stuck":
             self._tap("space")                       # sobrou uma conversa aberta
             time.sleep(0.6)
         elif kind == "lost" and img is not None:
             self._find(img)
-        self.bot.walker.reset()
         time.sleep(0.5)
 
     def _find(self, img: np.ndarray, adrift: bool = False) -> bool:
@@ -295,7 +298,7 @@ class Trips(Part):
             legs = self.trip.legs
             # só passou pela porta: segue o trajeto
             if not adrift and self._i + 1 < len(legs) and legs[self._i + 1].place == p:
-                self._enter(self._i + 1)
+                self._enter(self._i + 1, door=True)
                 return True
             ks = [i for i, k in enumerate(legs) if k.place == p]
             hps = [h for h in party_hp(img) if h is not None]
