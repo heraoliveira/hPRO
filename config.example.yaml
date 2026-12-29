@@ -28,7 +28,6 @@ battle:
 shiny:
   always_catch: true
   forms: true
-  pause_instead: false
   balls: []
   ball_order: best
 trips:

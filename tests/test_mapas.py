@@ -90,10 +90,10 @@ def test_rn165_records_only_the_missing_place_and_the_whole_trip_works(world):  
     wait(rec, w, 25)
     assert w.at == 0
     rec.finish()
-    with pytest.raises(ValueError, match="acabar no lugar"):
-        tr.Trip("pokecenter", trip.places, [tr.Leg(0, [(0, 0)]), tr.Leg(0, [(1, 0)])]).insert(
+    with pytest.raises(ValueError, match="não passa ali depois"):
+        tr.Trip("pokecenter", trip.places, [tr.Leg(0, [(0, 0)]), tr.Leg(0, [(1, 0)])]).splice(
             0, tr.Trip("pokecenter", trip.places, rec.trip.legs[:2]))
-    trip.insert(0, rec.trip)
+    trip.splice(0, rec.trip)
     assert [k.place for k in trip.legs] == [0, 1, 1, 0] and trip.problem() == "", bot.logs
     trip.save(bot.zone)
     w.at, w.now.x, w.now.y, w.now.visited = 0, 8.0, 3.0, [(8, 3)]
@@ -152,3 +152,90 @@ def test_rn164_rests_after_a_drawn_number_of_battles(tmp_path, monkeypatch):
     assert r.step()
     bot.cfg.rest.enabled = False                                            # desligou no meio: volta na hora
     assert not r.step() and not r.until
+
+
+def test_rn166_a_map_only_crossed_is_put_in_the_middle_of_the_first_leg():
+    """29/12: Route 24 → Route 25 → Route 24, para subir na ponte. O trajeto ia da grama à ponte pela água."""
+    bridge = [(7, y) for y in range(8)]
+    old = tr.Trip("pokecenter", [None] * 3, [
+        tr.Leg(0, [(0, 0), *bridge], exit="down"), tr.Leg(1, [(0, 0)], exit="up"),
+        tr.Leg(2, [(0, 1)], acts=[tr.Act("space")], counter=True), tr.Leg(2, [(0, 2)], exit="down"),
+        tr.Leg(1, [(0, 0)], exit="up"), tr.Leg(0, [*bridge[::-1], (0, 0)])], ["Route 24", "Cerulean", "Pokecenter"])
+    piece = tr.Trip("pokecenter", [None] * 4, [
+        tr.Leg(0, [(0, 0), (0, -1)], exit="up"), tr.Leg(3, [(0, 0), (5, 0)], exit="down"),
+        tr.Leg(0, [(7, -1), (7, 0), (7, 1)])], [*old.names, "Route 25"])
+    said = old.splice(0, piece)
+    assert said == "zona de caça → Route 25 → zona de caça" and [k.place for k in old.legs] == [0, 3, 0, 1, 2, 2, 1, 0]
+    assert old.legs[0].path == [(0, 0), (0, -1)] and old.legs[0].exit == "up"
+    assert old.legs[2].path == [(7, y) for y in range(-1, 8)] and old.legs[2].exit == "down"
+    assert old.legs[4].counter and old.problem() == ""
+    back = tr.Trip("pokecenter", [None] * 4, [
+        tr.Leg(0, [(7, 0), (7, -1)], exit="up"), tr.Leg(3, [(5, 0), (0, 0)], exit="down"),
+        tr.Leg(0, [(0, -1), (0, 0)])], old.names)
+    old.splice(7, back)                                                     # e na volta também
+    assert [k.place for k in old.legs[-3:]] == [0, 3, 0] and old.legs[-1].path == [(0, -1), (0, 0)]
+    assert old.legs[-3].path[-1] == (7, -1) and tr.Trip.jumps(old.legs[-3].path) == 0
+    # refazer um trecho no mesmo mapa: só o miolo muda
+    again = tr.Trip("pokecenter", [None], [tr.Leg(0, [(7, 2), (8, 2), (8, 3), (8, 4), (7, 4)])], old.names)
+    old.splice(2, again)
+    assert old.legs[2].path == [(7, -1), (7, 0), (7, 1), (7, 2), (8, 2), (8, 3), (8, 4), (7, 4), (7, 5), (7, 6), (7, 7)]
+    assert old.legs[2].exit == "down" and len(old.legs) == 10
+
+
+def test_rn166_tiles_between_two_looks_count():
+    from hpro.control.recorder import crossed
+    assert crossed(None, (0.1, 0)) == [(0, 0)] and crossed(None, (0.5, 0)) == []
+    assert crossed((3.4, 2), (5.1, 2)) == [(4, 2), (5, 2)] and crossed((1, 5.1), (1, 2.6)) == [(1, 5), (1, 4), (1, 3)]
+    assert crossed((0, 0), (9, 0)) == [(9, 0)] and crossed((0, 0), (2, 1)) == [(2, 1)]          # longe demais; virou
+    assert tr.fill([(0, 0), (1, 0), (2, 0), (3, 1)]) == [(0, 0), (1, 0), (2, 0), (3, 0), (3, 1)]
+
+
+def test_rn166_photographs_at_a_steady_pace_even_when_reading_is_slow():
+    from hpro.control.recorder import RAW, Camera
+    img = np.full((60, 80, 3), 90, np.uint8)
+
+    class Win:
+        front = True
+        capture = staticmethod(lambda: img)
+    win, t = Win(), [0.0]
+    cam = Camera(win, lambda: win.front, lambda: t[0])
+    for i in range(RAW + 15):
+        cam.shoot(i / 10)
+    win.front = False                                                       # outra janela na frente: não fotografa
+    cam.shoot(99.0)
+    got = []
+    while (shot := cam.take()) is not None:
+        got.append(shot[0])
+        assert shot[1].shape == img.shape and abs(int(shot[1][5, 5, 0]) - 90) < 3
+    assert got == [i / 10 for i in range(RAW + 15)]
+
+
+def test_rn166_crosses_a_place_in_half_a_second_and_it_is_not_lost(world, monkeypatch):  # noqa: F811
+    bot, w = world
+    monkeypatch.setattr("hpro.control.trip_recorder.place_tag", lambda _i: tag(5 if w.at else 1))
+    monkeypatch.setattr("hpro.control.trip_recorder.place_name", lambda _i: "Route 25" if w.at else "Route 24")
+    rec = recorder(bot, w)
+    walk(w, rec, OUT)
+    wait(rec, w, 4)                                                         # 0,4 s lá dentro, contando a tela preta
+    w.at, w.now.x, w.now.y, w.now.visited = 0, 15.0, 6.0, [(15, 6)]
+    wait(rec, w, 12)
+    rec.finish()
+    assert [k.place for k in rec.trip.legs] == [0, 1, 0] and rec.trip.legs[0].exit == "up", bot.logs
+    assert rec.trip.names == ["Route 24", "Route 25"]
+
+
+def test_rn166_a_leg_that_ends_before_the_door_goes_on_to_it(world):  # noqa: F811
+    bot, w = world
+    t = record(bot, w).trip
+    del t.legs[0].path[-3:]                                                 # acaba 3 tiles antes de virar para a porta
+    t.legs[0].path.append((7, 3))
+    t.legs[0].path = [c for c in tr.straighten(tr.fill(t.legs[0].path))]
+    t.legs[2].path = t.legs[2].path[:1]                                     # e, lá dentro, já no balcão
+    t.save(bot.zone)
+    w.now.x, w.now.y, w.now.visited = 8.0, 3.0, [(8, 3)]
+    bot.trips.restart(bot.zone)
+    bot.walker.set_map(bot.zone)
+    bot.trips.request("pokecenter")
+    bot.trips._healed = lambda: bot.hp.__setitem__(0, 1.0) or True
+    travel(bot, w)
+    assert any("voltei do Pokécenter" in m for m in bot.logs), bot.logs

@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-166**.
+  só fica o que vale hoje. O próximo código livre é o **RN-167**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -137,8 +137,7 @@ leituras com a batalha pronta), a palavra “Shiny” no título (depois do “V
 tamanhos de leitura: o nome da jogadora mal lido não é forma especial) e o anúncio no chat (“Fulana encountered a
 Shiny Zubat”, com o nome dela; ou “A player encountered…” com a mesma espécie, no segundo em que a batalha abriu; na
 primeira leitura da sessão, só se a espécie bater). Qualquer sinal confirmado vale; o que não deu para conferir também. A pokébola de “já capturado” é da espécie, não da forma: não muda nada aqui.
-Forma de evento (“Christmas Dunsparce”, ou desenho diferente) vale como shiny se `shiny.forms`. Com `shiny.pause_instead`, pausa
-para a jogadora capturar. A tela de todo encontro raro fica guardada em `frames/`.
+Forma de evento (“Christmas Dunsparce”, ou desenho diferente) vale como shiny se `shiny.forms`. A tela de todo encontro raro fica guardada em `frames/`.
 
 ### RN-140 — Registro dos encontros (D)
 De cada encontro fica uma imagem pequena em `frames/encontros/` e uma linha em `encontros.csv`: espécie, nível, quanto o
@@ -389,9 +388,17 @@ Pokecenter Cerulean, e de volta), com um trecho para cada um e o nome que o jogo
   continua o mesmo por 2 s. Nome que já é de outro lugar do trajeto nunca é aceito neste.
 - **Onde ela está**: perto da borda do mapa a câmera para e é ela que anda pela tela. Olhada em que ela não foi vista não
   anota passo nem entra na foto; supor o centro da tela gravava a cidade em ziguezague.
-- **No editor**: “Gravar o que vem depois” grava só o lugar que falta e o encaixa, sem mexer no resto (precisa acabar no
-  lugar do trecho seguinte); “Tirar” remove um trecho; “Igual à ida” faz a volta pelo caminho da ida, ao contrário; e os
+- **No editor**: “Tirar trecho” remove um trecho; “Volta igual à ida” refaz a volta toda, com os mesmos mapas, ao contrário; e os
   pontos brancos, da grama ao começo do caminho, podem ser pintados. Linha que pula tiles é avisada.
+
+### RN-166 — Mapa de passagem e pedaço regravado (D)
+Às vezes o caminho sai de um mapa e volta a ele por outro (Route 24 → Route 25 → Route 24, para subir na ponte).
+- **Gravação**: a tela é fotografada a cada 0,1 s, à parte da análise, que pode atrasar sem perder passos: ao concluir, o
+  que falta é analisado. Nome novo sob o relógio com o cenário desconhecido já é outro lugar, mesmo que ela o cruze em um
+  segundo. Os tiles entre duas olhadas na mesma linha também contam, e a porta é a última seta de antes de o lugar sumir.
+- **“Gravar a partir daqui”**: ela mostra andando, do trecho escolhido até um ponto do caminho que já está certo; o que
+  gravou entra no lugar do que havia entre os dois. Serve para o mapa que faltou, para o Pokécenter e para refazer um trecho.
+- **“Novo trecho”**: à mão, depois do escolhido, em um mapa do trajeto ou em uma zona já fotografada.
 
 ### RN-164 — Descanso entre batalhas (D)
 Com `rest.enabled`, a cada 10 a 30 batalhas ela fica parada de 1 a 3 minutos, os dois sorteados de cada vez. Conta toda

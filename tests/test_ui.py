@@ -259,10 +259,14 @@ def test_rn155_trip_is_shown_and_corrected_on_the_map(tmp_path, monkeypatch):
         assert t.legs[1].path == legs[1].path and [a.key for a in t.legs[1].acts] == ["space"] and t.legs[1].counter
         assert t.places[0].image is not None
         # RN-165: a volta igual à ida, tirar um trecho, os pontos brancos e a linha que pula
+        ed.mirror()
+        assert [ed.trip.legs[i].place for i in ed.keep] == [0, 1, 1, 0]
+        assert ed.path(ed.keep[3])[0] == [(0, 0), (1, 0), (1, 1), (1, 2), (0, 2)] and ed.sides[ed.keep[2]] == "down"
+        assert ed.path(ed.keep[2])[0] == [(0, 0), (0, 1)] and not ed.cut()
+        ed.undo_last()
+        assert ed.keep == [0, 1, 2, 3]
         ed.which.set(3)
         ed._pick()
-        ed.mirror()
-        assert ed.path(3)[0] == [(0, 0), (1, 0), (1, 1), (1, 2), (0, 2)]
         ed.remove()
         assert len(ed.keep) == 4 and "não pode sair" in ed.status.cget("text")
         ed.which.set(2)
@@ -282,13 +286,36 @@ def test_rn155_trip_is_shown_and_corrected_on_the_map(tmp_path, monkeypatch):
         started = []
         monkeypatch.setattr("hpro.ui.trip_editor.messagebox.askokcancel", lambda *_a, **_k: True)
         ed._record = lambda i: started.append(i)
-        ed.record_after()                                        # salva antes de gravar
+        ed.record_from()                                        # salva antes de gravar
         assert started == [0] and tr.load(zone, "pokecenter").lead == [(1, 3)]
         ed.trip.legs[2].path = ed.paths[2] = [(0, 0), (4, 2)]
         ed.ends[2] = (4, 2)
         ed.which.set(2)
         ed._pick()
         assert "pula 1" in ed.status.cget("text")
+        # RN-166: um trecho novo, à mão, em outro mapa já fotografado
+        ed.undo_last()
+        ed.paths[2], ed.ends[2] = [(0, 1), (0, 2)], (0, 2)
+        other = photo("Rota 25", 2)
+        other.save()
+        assert ed._photos() == {"rota_de_teste": "Rota de teste", "rota_25": "Rota 25"}
+        ed.which.set(0)
+        ed._pick()
+        ed.add_leg("arota_25")
+        assert ed.list.get(1) == "2. Rota 25: até Pokécenter" and not ed.save()          # falta pintar
+        ed.paint([(0, 0), (1, 0)], "path")
+        ed.paint([(1, 0)], "end")
+        ed.undo_last()
+        assert len(ed.keep) == 4
+        ed.which.set(0)
+        ed._pick()
+        ed.add_leg("arota_25")
+        ed.paint([(0, 0), (1, 0)], "path")
+        ed.paint([(1, 0)], "end")
+        assert ed.save(), ed.status.cget("text")
+        t = tr.load(zone, "pokecenter")
+        assert [k.place for k in t.legs] == [0, 2, 1, 1, 0] and t.legs[1].exit == "down" and t.names[2] == "Rota 25"
+        assert t.legs[1].path == [(0, 0), (1, 0)] and t.places[2].image is not None
         ed._saved = ed._state()
         ed.close()
     finally:

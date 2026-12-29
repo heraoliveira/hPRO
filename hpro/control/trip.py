@@ -60,6 +60,11 @@ class Trip:
     def title(self) -> str:
         return KINDS[self.kind]
 
+    @staticmethod
+    def jumps(path: list[Cell]) -> int:
+        """Quantas vezes o caminho pula para um tile que não é vizinho (a gravação não viu os do meio)."""
+        return sum(abs(a[0] - b[0]) + abs(a[1] - b[1]) != 1 for a, b in zip(path, path[1:], strict=False))
+
     def name_of(self, place: int, zone: str) -> str:
         """O nome do lugar para mostrar a ela."""
         if place == 0:
@@ -70,29 +75,46 @@ class Trip:
         inside = any(k.counter and k.place == place for k in self.legs)
         return self.title if inside else f"lugar {place + 1}"
 
-    def insert(self, i: int, piece: Trip) -> None:
-        """Encaixa depois do trecho `i` o que foi gravado a partir do lugar dele (RN-165)."""
+    def splice(self, i: int, piece: Trip) -> str:
+        """Encaixa o que foi gravado a partir do trecho `i`, no lugar do que havia até o ponto em que ela voltou ao
+        caminho (RN-166). Devolve o que mudou, para contar a ela.
+
+        Serve para o mapa que faltou (Route 24 → Route 25 → Route 24), para o Pokécenter e para refazer um trecho."""
         new = [k for k in piece.legs if k.path]
-        if len(new) < 2 or new[0].place == new[1].place and not any(k.acts for k in new):
-            raise ValueError("não vi você sair deste lugar: passe pela porta durante a gravação")
-        if new[-1].place != (self.legs[i + 1].place if i + 1 < len(self.legs) else 0):
-            raise ValueError("a gravação precisa acabar no lugar do trecho seguinte: volte até ele antes de concluir")
-        here = self.legs[i]
-        first, rest = new[0], new[1:]
-        cut = here.path.index(first.path[0]) if first.path[0] in here.path else len(here.path)
-        here.path = straighten([*here.path[:cut], *first.path])
-        here.exit = first.exit
-        if any(k.counter for k in new):                  # o balcão é o que acabou de ser gravado
-            for k in self.legs:
-                k.counter = False
-            here.acts, here.facing = [], ""
-        if first.acts:
-            here.acts, here.facing, here.counter = first.acts, first.facing, first.counter
-        # terminou no lugar do trecho seguinte: é ele que continua dali
-        if i + 1 < len(self.legs) and rest[-1].place == self.legs[i + 1].place and not rest[-1].acts:
-            rest = rest[:-1]
-        self.legs[i + 1:i + 1] = rest
+        if not new:
+            raise ValueError("não reconheci nenhum passo desta gravação")
+        counter = next((n for n, k in enumerate(self.legs) if k.counter), -1)
+        serves = any(k.counter for k in new)
+        end = new[-1]
+        back = next((j for j in range(i, len(self.legs)) if self.legs[j].place == end.place
+                     and (not serves or j > max(i, counter)) and (serves or j <= counter or i > counter)), None)
+        if back is None:
+            name = self.name_of(end.place, "a zona de caça")
+            raise ValueError(f"a gravação acabou em {name}, e o trajeto não passa ali depois: leve-a até um lugar "
+                             "por onde ele passa antes de concluir")
+        here, there = self.legs[i], self.legs[back]
+        if not serves and any(k.counter for k in self.legs[i:back]):
+            raise ValueError("a gravação passou do balcão sem falar com ninguém")
+
+        def near(path: list[Cell], c: Cell) -> int:
+            return min(range(len(path)), key=lambda n: (abs(path[n][0] - c[0]) + abs(path[n][1] - c[1]), -n))
+        first = new[0]
+        # da grama ela pode sair de qualquer ponto: o começo de antes não serve
+        head = [] if i == 0 and first.path[0] not in here.path else here.path[:near(here.path, first.path[0]) + 1]
+        tail = there.path[near(there.path, end.path[-1]):]
+        if end.acts:                                     # ela ainda fez algo ali: dali em diante é outro trecho
+            new.append(Leg(end.place))
+            end = new[-1]
+        end.path = straighten(fill([*end.path, *tail]))
+        end.exit, end.acts, end.facing, end.counter = there.exit, there.acts, there.facing, there.counter
+        first.path = straighten(fill([*head, *first.path]))
+        if serves:
+            for n, k in enumerate(self.legs):
+                if not i <= n <= back:
+                    k.counter = False
+        self.legs[i:back + 1] = new
         self.places, self.names = piece.places, piece.names
+        return " → ".join(self.name_of(k.place, "zona de caça") for k in new)
 
     def tiles(self) -> int:
         return sum(len(k.path) for k in self.legs)
@@ -204,6 +226,26 @@ def looks_same(img: np.ndarray, act: Act) -> bool:
     if min(a.std(), b.std()) < 2:                       # liso: não há desenho para comparar
         return max(a.std(), b.std()) < 4 and abs(float(a.mean() - b.mean())) < 25
     return float(cv2.matchTemplate(a, b, cv2.TM_CCOEFF_NORMED)[0, 0]) > 0.6
+
+
+def fill(path: list[Cell], gap: int = 4) -> list[Cell]:
+    """Completa os tiles pulados entre duas olhadas quando o trecho é curto. Numa esquina, segue primeiro para onde ela
+    vinha andando."""
+    out: list[Cell] = []
+    for c in path:
+        if out:
+            a = out[-1]
+            dx, dy = c[0] - a[0], c[1] - a[1]
+            if 1 < abs(dx) + abs(dy) <= gap and (dx == 0 or dy == 0 or len(out) > 1):
+                sideways = dy == 0 or dx != 0 and out[-2][1] == a[1]
+                turn = (c[0], a[1]) if sideways else (a[0], c[1])
+                for to in (turn, c):
+                    x, y = out[-1]
+                    sx, sy = (to[0] > x) - (to[0] < x), (to[1] > y) - (to[1] < y)
+                    out += [(x + sx * k, y + sy * k) for k in range(1, abs(to[0] - x) + abs(to[1] - y) + 1)]
+        if not out or out[-1] != c:
+            out.append(c)
+    return out
 
 
 def straighten(path: list[Cell]) -> list[Cell]:

@@ -214,6 +214,7 @@ class Trips(Part):
         if len(leg.path) > 1:
             (x0, y0), (x1, y1) = leg.path[-2:]
             keys += [k for k, d in DIRS.items() if d == (x1 - x0, y1 - y0) and k != leg.exit]
+        gone = 0                                          # tiles além do fim do trecho, na direção da porta
         while self._door < DOOR_TRIES:
             if self._is_at(there):
                 return True
@@ -238,8 +239,13 @@ class Trips(Part):
                     return True
                 if self.bot.should_stop():
                     return False
-                if self._is_at(here):                 # pode ter saído de cima da porta: volta a ela primeiro
-                    w.reset()
+                if (at := self._where(here)) is not None:
+                    (dx, dy), (gx, gy) = DIRS[key], leg.path[-1]
+                    on, off = (at[0] - gx) * dx + (at[1] - gy) * dy, (at[0] - gx) * dy + (at[1] - gy) * dx
+                    if on > gone and not off:         # o trecho acaba antes da porta: segue em frente
+                        gone, keys, self._door = on, [key], self._door - 1
+                        break
+                    w.reset()                         # pode ter saído de cima da porta: volta a ela primeiro
                     w.doubt()
                     return False
                 time.sleep(0.4)
@@ -247,8 +253,17 @@ class Trips(Part):
         return False
 
     def _is_at(self, photo: PhotoMap) -> bool:
+        return self._where(photo) is not None
+
+    def _where(self, photo: PhotoMap) -> tuple[int, int] | None:
+        """O tile dela, se a tela é deste lugar."""
         img = self.grab()
-        return img is not None and photo.locate(img, self.bot.walker.find_player(img, near=False)) is not None
+        pos = None if img is None else self.bot.walker.find_player(img, near=False)
+        fix = None if img is None else photo.locate(img, pos)
+        if fix is None:
+            return None
+        x, y = photo.world(fix, pos)
+        return round(x), round(y)
 
     # ------------------------------------------------------------ quando algo sai errado
     def _trouble(self, kind: str) -> None:

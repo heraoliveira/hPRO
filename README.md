@@ -120,8 +120,9 @@ Pausa e chama você apenas quando é com você:
 Em Caça → “Pokécenter e Pokémart”, com a zona certa escolhida: clique em **Gravar até o Pokécenter**, ande da zona de caça
 até o balcão, converse até a equipe ficar curada, volte à zona de caça e clique em **Concluir gravação**. No Pokémart é
 igual, comprando o que quiser que ele compre toda vez. Se aparecer uma batalha no caminho, lute ou fuja e continue: ela não
-entra na gravação. O registro avisa quando a cura e a volta à zona foram reconhecidas. O trajeto vale só para aquela zona. Os cliques na loja são
-repetidos no mesmo lugar da tela: se mudar o GUI Scale, grave de novo o do Pokémart.
+entra na gravação. O registro avisa quando a cura e a volta à zona foram reconhecidas. O trajeto vale só para aquela zona, e pode passar por outros
+mapas. Em **Ver o caminho do Pokécenter** dá para pintar outro caminho, criar um trecho e regravar só um pedaço. Os cliques
+na loja são repetidos no mesmo lugar da tela: se mudar o GUI Scale, grave de novo o do Pokémart.
 
 ### Shiny
 

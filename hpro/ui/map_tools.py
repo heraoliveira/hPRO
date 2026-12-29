@@ -145,10 +145,15 @@ class MapTools:
             self._say(f"“{zone.name}” ainda não tem trajeto até o {KINDS[kind]}: grave um primeiro.")
             return
         TripEditor(self.app, zone, trip, where=self._where_on, log=self.app.log,
-                   record=lambda i: self.record_more(zone, kind, i))
+                   record=lambda i: self.record_more(zone, kind, i), photos=self._photos)
+
+    def _photos(self) -> dict[str, str]:
+        """Os mapas já fotografados que podem virar um trecho: {identificador: nome}."""
+        from ..control.photomap import list_areas
+        return list_areas()
 
     def record_more(self, zone, kind: str, i: int) -> bool:
-        """Grava só o que falta depois do trecho `i` (RN-165). False = não começou."""
+        """Grava um pedaço a partir do trecho `i` (RN-166). False = não começou."""
         from ..control.trip import load
         from ..control.trip_recorder import TripRecorder
         if not self._free():
@@ -186,15 +191,16 @@ class MapTools:
             self.app.trace(f"⚠ não consegui guardar a tela: {e!r}")
 
     def _finish_trip(self, rec) -> None:
-        n = rec.finish()
+        steps = rec.finish()
         trip = rec.trip
         if rec.into:                                 # só um pedaço: encaixa no trajeto que já existe
             trip, i = rec.into
             try:
-                trip.insert(i, rec.trip)
+                self.app.log(f"👣 trecho encaixado: {trip.splice(i, rec.trip)}")
             except ValueError as e:
                 self.app.log(f"⚠ nada mudou no trajeto: {e}")
                 self._keep_look(rec)
+                self._say(f"Nada mudou no trajeto: {e}.")
                 return
         why = trip.problem()
         if why:
@@ -206,7 +212,9 @@ class MapTools:
         except OSError as e:
             self.app.log(f"⚠ não consegui gravar o trajeto: {e}")
             return
-        self.app.log(f"✅ trajeto até o {rec.trip.title} guardado em “{rec.zone.name}”: {n} passos, "
+        if n := sum(trip.jumps(k.path) for k in trip.legs):
+            self.app.log(f"⚠ a linha do trajeto pula {n} vez(es): confira em “Ver o caminho” e pinte o que faltar")
+        self.app.log(f"✅ trajeto até o {rec.trip.title} guardado em “{rec.zone.name}”: {steps} passos, "
                      f"{len(trip.places)} lugares" + (": confira em “Ver o caminho”" if rec.into else ""))
 
     def finish(self) -> None:

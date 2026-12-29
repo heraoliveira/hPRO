@@ -153,7 +153,6 @@ class OptionPages:
                                      "chat. Um shiny nunca é derrubado.")
         self._check(c, "Sempre capturar shiny (mesmo se estiver na lista de fuga)", "shiny.always_catch")
         self._check(c, "Tratar formas de evento como shiny (ex.: Christmas)", "shiny.forms")
-        self._check(c, "Pausar e me chamar em vez de capturar sozinho", "shiny.pause_instead")
         self._balls(c, "shiny")
         self._buttons(c, ("🖼  Ver os encontros guardados", self.app.open_album))
 

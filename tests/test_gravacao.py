@@ -6,6 +6,7 @@ import numpy as np
 
 from hpro.control.photomap import PhotoMap
 from hpro.control.recorder import MapRecorder
+from hpro.control.trip import fill
 from hpro.control.trip_recorder import TripRecorder
 from hpro.vision.hud import hud_scale, place_tag, same_tag
 
@@ -133,7 +134,7 @@ def test_rn149_enters_running_and_the_steps_still_fall_on_the_tiles(world):  # n
     assert abs(x - round(x)) < 0.05 and abs(y - round(y)) < 0.05
     # do último tile ao começo, os passos gravados são os mesmos que ela deu
     dx, dy = w.now.here[0] - round(x), w.now.here[1] - round(y)
-    steps = [(a + dx, b + dy) for a, b in rec.path]
+    steps = [(a + dx, b + dy) for a, b in fill(rec.path)]
     assert steps == w.now.visited[-len(steps):] and len(steps) >= 4
 
 

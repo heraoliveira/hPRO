@@ -101,8 +101,6 @@ class RuleBrain:
         rare = state.shiny or (bool(state.form) and self.cfg.shiny.forms)
         # raro só não é para capturar se for mesmo de alguém: com o título ilegível, atacar poderia derrubá-lo
         if rare and self.cfg.shiny.always_catch and state.encounter != "other":
-            if self.cfg.shiny.pause_instead:
-                return Action("pause", reason=f"✨ {'SHINY' if state.shiny else state.form} {enemy or ''} — sua vez!")
             return self._swap_hurt(state, ctx, [], True) or self._catch(state, ctx, self.usable(state, ctx), shiny=True)
         if enemy and enemy in self._names(b.run_from) and not unsure:
             return Action("run", reason=f"{enemy} na lista de fuga")

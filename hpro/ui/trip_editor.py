@@ -10,7 +10,9 @@ import numpy as np
 
 from ..control import trip as tr
 from ..control.photomap import BLOCK, WALK, Cell, PhotoMap
+from ..control.zone import OPP
 from .area_editor import AreaEditor, render
+from .select_dialog import SelectDialog
 from .theme import C
 
 SIDES = {"up": "para cima", "down": "para baixo", "left": "para a esquerda", "right": "para a direita"}
@@ -21,14 +23,18 @@ class TripEditor(AreaEditor):
     TOOLS = (("path", "🟦  Caminho"), ("end", "🏁  Fim deste trecho"), ("lead", "⚪  Da grama ao caminho"),
              ("block", "🟥  Evitar"), ("erase", "🧽  Apagar"), ("pan", "✋  Mover o mapa"))
     HEADING = "Corrigir"
-    CLEAR = "Refazer trecho"
+    CLEAR = "Limpar trecho"
     HELP = ("Círculo = onde o trecho acaba. Pontos brancos =\nda grama ao começo do caminho; no 1º trecho dá\n"
             "para pintar por onde. Não deixe buracos no azul.")
 
     def __init__(self, master, zone: PhotoMap, trip: tr.Trip,
                  where: Callable[[PhotoMap], Cell | None] = lambda _p: None, log=print,
-                 on_save: Callable[[], None] = lambda: None, record: Callable[[int], bool] | None = None) -> None:
+                 on_save: Callable[[], None] = lambda: None, record: Callable[[int], bool] | None = None,
+                 photos: Callable[[], dict[str, str]] = dict) -> None:
         self.zone, self.trip, self._where_in, self._record = zone, trip, where, record
+        self._photos = photos
+        self._mine: set[int] = set()                             # trechos que ela criou agora, à mão
+        self._grown = False                                      # há a foto de um mapa novo para guardar
         self.leg = 0
         self.paths = [list(k.path) for k in trip.legs]           # como estão agora: na ordem, se ninguém mexeu
         self.ends = [k.path[-1] if k.path else None for k in trip.legs]
@@ -38,6 +44,7 @@ class TripEditor(AreaEditor):
         self.paint_of = [dict(p.cells) for p in trip.places]
         super().__init__(master, trip.places[trip.legs[0].place], lambda: self._where_in(self.map), log=log,
                          on_save=on_save)
+        self.geometry("1180x840")
         self.title(f"hPRO — trajeto até o {trip.title} ({zone.name})")
         self.tool.set("path")
         self._saved = self._state()
@@ -68,10 +75,12 @@ class TripEditor(AreaEditor):
         self.list.bind("<<ListboxSelect>>", self._listed)
         row = ttk.Frame(side, style="Card.TFrame")
         row.pack(fill="x", pady=(4, 0))
-        ttk.Button(row, text="Gravar o que vem depois", command=self.record_after, takefocus=False).pack(side="left")
-        ttk.Button(row, text="Tirar", command=self.remove, takefocus=False).pack(side="left", padx=6)
-        self.mirror_bt = ttk.Button(row, text="Igual à ida", command=self.mirror, takefocus=False)
-        self.mirror_bt.pack(side="left")
+        ttk.Button(row, text="Gravar a partir daqui", command=self.record_from, takefocus=False).pack(side="left")
+        ttk.Button(row, text="Novo trecho", command=self.add, takefocus=False).pack(side="left", padx=(6, 0))
+        row = ttk.Frame(side, style="Card.TFrame")
+        row.pack(fill="x", pady=(4, 0))
+        ttk.Button(row, text="Volta igual à ida", command=self.mirror, takefocus=False).pack(side="left")
+        ttk.Button(row, text="Tirar trecho", command=self.remove, takefocus=False).pack(side="left", padx=6)
         row = ttk.Frame(side, style="Card.TFrame")
         row.pack(fill="x", pady=(6, 10))
         self.side_lbl = ttk.Label(row, style="Card.TLabel")
@@ -111,7 +120,6 @@ class TripEditor(AreaEditor):
             self.which.set(self.keep[0])
         self.leg = self.which.get()
         self._refill()
-        self.mirror_bt.configure(state="normal" if self._way_out() is not None else "disabled")
         k = self.trip.legs[self.leg]
         place = self.trip.places[k.place]
         moved, self.map = place is not self.map, place
@@ -130,22 +138,35 @@ class TripEditor(AreaEditor):
         self.side_box.selection_clear()
 
     # ------------------------------------------------------------ trechos
-    def _way_out(self) -> int | None:
-        """O trecho de ida que passa por este mesmo lugar, se este é da volta."""
-        n = self.keep.index(self.leg)
-        same = [i for i in self.keep[:n] if self.trip.legs[i].place == self.trip.legs[self.leg].place and self.ends[i]]
-        return same[0] if same and not self.trip.legs[self.leg].acts else None
-
     def mirror(self) -> None:
-        """A volta pelo mesmo caminho da ida, ao contrário."""
-        i = self._way_out()
-        path = [] if i is None else self.path(i)[0]
-        if not path:
+        """A volta inteira pelo caminho da ida, ao contrário: os mesmos mapas e as mesmas portas (o Desfazer traz a de
+        antes)."""
+        legs = self.trip.legs
+        n = next((n for n, i in enumerate(self.keep) if legs[i].counter), None)
+        if n is None:
             return
+        for m in range(n + 1):
+            if why := self.missing(self.keep[m]):
+                self.say(f"Antes, arrume a ida. Falta no trecho {m + 1}: {why}.", bad=True)
+                return
         self.undo = [*self.undo[-49:], self._state()]
-        self.paths[self.leg], self.ends[self.leg] = path[::-1], path[0]
-        self.redraw()
-        self.tell()
+        go, back = self.keep[:n + 1], []
+        for m in range(n, -1, -1):
+            i, path = go[m], self.path(go[m])[0][::-1]
+            back.append(self._append(legs[i].place, path, OPP.get(self.sides[go[m - 1]], "down") if m else ""))
+        self.keep = [*go, *back]
+        self.which.set(back[0])
+        self._pick()
+        self.say(f"A volta agora é a ida ao contrário: trechos {n + 2} a {len(self.keep)}. Confira e salve.")
+
+    def _append(self, place: int, path: list[Cell], side: str) -> int:
+        """Um trecho a mais, feito aqui. Devolve o número dele."""
+        self.trip.legs.append(tr.Leg(place, exit=side))
+        self.paths.append(list(path))
+        self.ends.append(path[-1] if path else None)
+        self.sides.append(side)
+        self._mine.add(len(self.trip.legs) - 1)
+        return len(self.trip.legs) - 1
 
     def remove(self) -> None:
         """Tira este trecho do trajeto (o Desfazer traz de volta)."""
@@ -165,21 +186,68 @@ class TripEditor(AreaEditor):
         doors = {(a.place, b.place) for a, b in zip(legs, legs[1:], strict=False) if a.exit}
         for n, (i, j) in enumerate(zip(self.keep, self.keep[1:], strict=False)):
             a, b = legs[i], legs[j]
-            if a.place != b.place and (not a.exit or (a.place, b.place) not in doors):
+            if a.place != b.place and (not a.exit or (a.place, b.place) not in doors and not {i, j} & self._mine):
                 return f"Do trecho {n + 1} não há como passar ao {n + 2}: você tirou um que faz falta. Use Desfazer."
         return ""
 
-    def record_after(self) -> None:
-        """Falta um lugar aqui no meio: grava só ele, e o resto do trajeto fica como está."""
+    def add(self) -> None:
+        """Um trecho novo, à mão, depois do escolhido: ela diz em que mapa e pinta o caminho."""
+        names = {f"p{i}": self.trip.name_of(i, self.zone.name) for i in range(len(self.trip.places))}
+        known = set(names.values())
+        options = [*names.items(), *((f"a{key}", f"{name}   (zona fotografada)") for key, name in self._photos().items()
+                                     if name not in known)]
+        d = SelectDialog(self, "Novo trecho: em que mapa?", options, [], multi=False,
+                         hint="Entra depois do trecho escolhido na lista. Se o mapa não está aqui, use “Gravar a "
+                              "partir daqui” e passe por ele: o hPRO fotografa e já marca o caminho.")
+        self.wait_window(d)
+        if d.result:
+            self.add_leg(d.result[0])
+
+    def add_leg(self, where: str) -> None:
+        """`where`: “p2” = o lugar 2 deste trajeto; “aroute_25” = a foto desta zona."""
+        if where[0] == "p":
+            place = int(where[1:])
+        else:
+            try:
+                photo = PhotoMap.load(where[1:])
+            except ValueError as e:
+                self.say(str(e), bad=True)
+                return
+            if photo.name in self.trip.names:                # já entrou neste trajeto
+                place = self.trip.names.index(photo.name)
+            else:
+                place = len(self.trip.places)
+                photo.cells = {}
+                self.trip.places.append(photo)
+                self.trip.names = [*self.trip.names, *[""] * (place - len(self.trip.names)), photo.name]
+                self.paint_of.append({})
+                self._grown = True
+        self.undo = [*self.undo[-49:], self._state()]
+        n, now = self.keep.index(self.leg), self.trip.legs[self.leg]
+        if n == len(self.keep) - 1:                      # depois da volta à caça não há nada: entra antes dela
+            n -= 1
+            now = self.trip.legs[self.keep[n]]
+        if not now.exit and now.place != place:
+            now.exit = self.sides[self.keep[n]] = "down"
+        i = self._append(place, [], "down")
+        self.keep = [*self.keep[:n + 1], i, *self.keep[n + 1:]]
+        self.which.set(i)
+        self._pick()
+        self.tool.set("path")
+        self.say("Pinte o caminho, marque onde ele acaba com “Fim deste trecho” e escolha para que lado ela sai. "
+                 "Confira também o fim e o lado do trecho anterior.")
+
+    def record_from(self) -> None:
+        """Ela mostra andando: o que gravar entra no lugar do que havia dali até onde ela voltar ao caminho (RN-166)."""
         if self._record is None:
             return
-        n = self.keep.index(self.leg)
-        after = self._names()[n + 1].split(". ", 1)[1].split(":")[0] if n + 1 < len(self.keep) else self.zone.name
         here = self.trip.name_of(self.trip.legs[self.leg].place, self.zone.name)
         if not messagebox.askokcancel(
-                "hPRO", f"Leve-a até {here}, perto de onde este trecho acaba, e clique em OK.\n\nDepois passe pela "
-                        f"porta, faça o que precisa e volte até {after}. Aí clique em “Concluir gravação”, na página "
-                        "Caça.\n\nO resto do trajeto não muda.", parent=self):
+                "hPRO", f"Leve-a até {here}, no ponto deste trecho em que o caminho está errado ou incompleto, "
+                        "e clique em OK.\n\nDepois ande como deve ser, passando por todos os mapas e, se for o "
+                        "caso, falando no balcão. Assim que ela voltar a um ponto do caminho que já está certo, "
+                        "clique em “Concluir gravação”, na página Caça.\n\nO que vem antes e depois não muda.",
+                parent=self):
             return
         if self._state() != self._saved and not self.save():
             return
@@ -189,7 +257,8 @@ class TripEditor(AreaEditor):
     # ------------------------------------------------------------ o caminho
     def path(self, i: int) -> tuple[list[Cell], set[Cell]]:
         """(caminho na ordem, tiles que não chegam ao fim). O que ninguém mexeu fica como foi gravado."""
-        if self.paths[i] == self.trip.legs[i].path and self.ends[i] == self.trip.legs[i].path[-1]:
+        was = self.trip.legs[i].path
+        if was and self.paths[i] == was and self.ends[i] == was[-1]:
             return list(self.paths[i]), set()
         return tr.ordered(set(self.paths[i]), self.ends[i])
 
@@ -202,8 +271,7 @@ class TripEditor(AreaEditor):
 
     def jumps(self, i: int) -> int:
         """Quantas vezes o caminho pula de um tile para outro que não é vizinho (a gravação não viu os do meio)."""
-        path, _ = self.path(i)
-        return sum(abs(a[0] - b[0]) + abs(a[1] - b[1]) != 1 for a, b in zip(path, path[1:], strict=False))
+        return tr.Trip.jumps(self.path(i)[0])
 
     def approach(self) -> tuple[Cell, list[Cell]] | None:
         """Da grama ao começo do caminho: (tile de onde sai, por onde passa). None = não há como chegar."""
@@ -238,7 +306,7 @@ class TripEditor(AreaEditor):
         n = self.keep.index(self.leg) + 1
         if j := self.jumps(self.leg):
             self.say(f"{before}Trecho {n}: a linha pula {j} vez(es), porque a gravação não viu os tiles do meio. "
-                     "Pinte o que falta" + (" ou use “Igual à ida”." if self._way_out() is not None else "."), bad=True)
+                     "Pinte o que falta, ou use “Gravar a partir daqui”.", bad=True)
             return
         text = f"{before}Trecho {n}: {len(self.path(self.leg)[0])} tile(s), sem buracos."
         if self.leg == 0:
@@ -323,6 +391,9 @@ class TripEditor(AreaEditor):
 
     def _restore(self, state) -> None:
         paths, ends, sides, paint, keep, lead = state
+        n, p = len(paths), len(paint)                    # o que foi incluído depois fica guardado, fora da lista
+        paths, ends, sides = [*paths, *self.paths[n:]], [*ends, *self.ends[n:]], [*sides, *self.sides[n:]]
+        paint = [*paint, *self.paint_of[p:]]
         self.keep, self.lead = list(keep), list(lead)
         self.paths, self.ends = [list(p) for p in paths], list(ends)
         self.sides, self.paint_of = list(sides), [dict(c) for c in paint]
@@ -358,8 +429,13 @@ class TripEditor(AreaEditor):
         self.keep = list(range(len(new)))
         self.which.set(now)
         self.leg = now
+        self._mine = set()
         try:
-            self.trip.save_route(self.zone)
+            if self._grown:
+                self.trip.save(self.zone)
+                self._grown = False
+            else:
+                self.trip.save_route(self.zone)
         except OSError as e:
             self.say(f"não consegui gravar: {e}", bad=True)
             return False

@@ -78,7 +78,6 @@ class BattleCfg:
 class ShinyCfg:
     always_catch: bool = True         # shiny é sempre capturado (ignora listas de fuga)
     forms: bool = True                # formas de evento (ex.: Christmas) valem como shiny
-    pause_instead: bool = False       # em vez de capturar sozinho, pausa para a jogadora
     balls: list[str] = field(default_factory=list)
     ball_order: str = "best"          # no shiny vale a maior chance
     max_balls: ClassVar[int] = 200

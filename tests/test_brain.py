@@ -99,8 +99,6 @@ def test_rn024_shiny_is_always_caught():
     st.shiny = True
     a = RuleBrain(cfg).decide(st, BattleContext())
     assert a.kind == "ball" and a.item == "shiny"      # usa a lista/ordem do shiny
-    cfg.shiny.pause_instead = True
-    assert RuleBrain(cfg).decide(st, BattleContext()).kind == "pause"
 
 
 def test_rn021_game_mark_decides_uncaught():
