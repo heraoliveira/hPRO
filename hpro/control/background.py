@@ -12,7 +12,6 @@ import random
 import time
 from ctypes import wintypes
 
-import cv2
 import numpy as np
 
 from . import winapi as api
@@ -58,31 +57,6 @@ class BackgroundWindow(GameWindow):
         if img is None:
             raise CaptureLost
         return img
-
-    def _print(self) -> np.ndarray | None:
-        """A imagem que a janela desenhou, mesmo com outras por cima (PrintWindow)."""
-        gdi = ctypes.windll.gdi32
-        ptr = ctypes.c_void_p
-        for f in (api.user32.GetDC, gdi.CreateCompatibleDC, gdi.CreateCompatibleBitmap, gdi.SelectObject):
-            f.restype = ptr
-        _, _, w, h = self.client_rect()
-        w, h = max(w, 1), max(h, 1)
-        hwnd = ptr(self.hwnd)
-        dc = ptr(api.user32.GetDC(hwnd))
-        mem = ptr(gdi.CreateCompatibleDC(dc))
-        bmp = ptr(gdi.CreateCompatibleBitmap(dc, w, h))
-        try:
-            old = ptr(gdi.SelectObject(mem, bmp))
-            ok = api.user32.PrintWindow(hwnd, mem, 3)    # só a área cliente, com o que a placa de vídeo desenhou
-            gdi.SelectObject(mem, old)
-            head = api.BitmapHeader(ctypes.sizeof(api.BitmapHeader), w, -h, 1, 32)
-            buf = np.empty((h, w, 4), np.uint8)
-            rows = gdi.GetDIBits(mem, bmp, 0, h, buf.ctypes.data_as(ptr), ctypes.byref(head), 0)
-        finally:
-            gdi.DeleteObject(bmp)
-            gdi.DeleteDC(mem)
-            api.user32.ReleaseDC(hwnd, dc)
-        return cv2.cvtColor(buf, cv2.COLOR_BGRA2BGR) if ok and rows == h else None
 
     # ------------------------------------------------------------ comandos
     def _post(self, msg: int, wparam: int, lparam: int) -> None:

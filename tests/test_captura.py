@@ -73,16 +73,6 @@ def test_rn020_a_full_capture_of_a_rare_has_no_damaging_move():
         assert act.kind == "ball" or act.kind == "attack" and act.index == 0
 
 
-def test_rn020_own_level_never_goes_down(bot):
-    b = bot.battle
-    for read, want in ((41, 41), (4, 41), (42, 42)):
-        b.ctx = BattleContext()
-        st = state("arbok", SPARK)
-        st.own, st.own_level, st.enemy_level = "xatu", read, 14
-        b._levels(st)
-        assert st.own_level == want
-
-
 def test_rn134_who_puts_to_sleep_enters_for_the_capture():
     team = {"team": [0.9, 0.8, 0.9, 0.9], "helpers": {1: ["hypnosis"], 3: ["stun-spore"]}}
     act = catch(ctx=BattleContext(**team))

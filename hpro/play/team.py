@@ -62,10 +62,6 @@ class Team(Part):
         return {i: Mate(a[0], [n for n, pp in self.moves[i].items() if n[0] != "?" and pp != 0], a[1])
                 for i, a in enumerate(self.attack) if a}
 
-    def twins(self, pokemon: str) -> bool:
-        """Há dois desta espécie na equipe?"""
-        return sum(1 for a in self.attack if a and a[0] == pokemon) > 1
-
     def attack_of(self, pokemon: str | None, moves: list[str]) -> tuple[int, int] | None:
         """(Atk., Sp. Atk.) lidos na ficha deste Pokémon. Com dois iguais na equipe, vale o que tem estes golpes."""
         same = [(len(set(moves) & set(self.moves[i])), -i) for i, a in enumerate(self.attack) if a and a[0] == pokemon]

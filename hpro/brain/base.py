@@ -1,6 +1,7 @@
 """Tipos comuns aos "cérebros" (regras fixas ou IA local)."""
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 
 
@@ -67,7 +68,10 @@ class BattleContext:
     hurry: bool = False       # a caminho do Pokécenter ou do Pokémart: foge do que não é para capturar
     left: set = field(default_factory=set)       # quem já saiu, ou não pode entrar, nesta batalha
     active_slot: int = 0      # slot da equipe em campo (muda quando o bot troca)
-    level: int | None = None           # do adversário
+    level: int | None = None           # do adversário: a leitura que mais se repetiu
+    levels: Counter = field(default_factory=Counter)  # {nível do adversário: vezes lido}
+    names: Counter = field(default_factory=Counter)   # {espécie do adversário: vezes lida}
+    catching: bool = False    # a captura começou: vai até o fim, mesmo que uma leitura diga o contrário
     own_level: int | None = None
     # shiny e formas raras (RN-024)
     shiny_votes: list = field(default_factory=list)   # “S” dourado em cada leitura com a tela pronta

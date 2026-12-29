@@ -189,6 +189,9 @@ class FakeGame:
         self.clock.sleep(s)
         self.key_up(k)
 
+    def lower(self) -> None:
+        pass
+
     def release_all(self) -> None:
         self.key_up("")
 

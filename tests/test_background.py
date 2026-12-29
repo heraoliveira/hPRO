@@ -450,10 +450,11 @@ def crashed(bot, monkeypatch):
 
     class Fake:
         def __init__(self, *_a):
-            pass
+            self.hers = False
 
         def run(self, keep=False, _closed_s=0.0, _opening=None):
             bot.runs.append((now[0], keep))
+            self.hers = getattr(bot, "hers", False)
             why = bot.results.pop(0) if bot.results else ""
             bot.win.alive = not why
             return why
@@ -515,6 +516,47 @@ def test_rn153_closes_the_window_its_own_attempt_left(crashed, monkeypatch):
     b.win.alive = True                                       # a mesma janela, parada na entrada
     b.now[0] += 61
     assert b._game_out() and b.runs[-1][1] is False
+
+
+def test_rn163_the_game_she_opened_is_never_closed_by_a_retry(crashed, monkeypatch):
+    b = crashed
+    monkeypatch.setattr("hpro.bot.in_world", lambda _i: False)
+    monkeypatch.setattr("hpro.bot.idle_seconds", lambda: 500.0)
+    b.hers = True                                            # ela abriu, e o hPRO não chegou ao mapa a tempo
+    b.win.alive, b.results = False, ["não chegou ao mapa"]
+    b._game_out()
+    b.win.alive = True
+    b.now[0] += 61
+    assert b._game_out() and b.runs[-1][1] is True           # continua do jogo dela, em vez de fechar
+
+
+def test_rn163_real_clicks_bring_the_new_game_to_the_front_when_nobody_is_there(tmp_path, monkeypatch):
+    from hpro.control import reopen
+    exe = tmp_path / "PROClient.exe"
+    exe.write_bytes(b"")
+    front, idle, t, focused = [False], [0.0], [0.0], []
+
+    class Win:
+        background, process, hwnd = False, None, 5
+        find = staticmethod(lambda: True)
+        front_window = staticmethod(lambda: 7)
+        client_rect = staticmethod(lambda: (0, 0, 1920, 1080))
+        usable = staticmethod(lambda: front[0])
+        capture = staticmethod(lambda: "mapa")
+
+        def focus(self, force=False):
+            focused.append((t[0], force))
+            front[0] = True
+    monkeypatch.setattr(reopen, "idle_seconds", lambda: idle[0])
+    monkeypatch.setattr(reopen, "login_buttons", lambda _i: {})
+    monkeypatch.setattr(reopen, "in_world", lambda _i: True)
+
+    def sleep(s):
+        t[0] += s
+        idle[0] = max(0.0, t[0] - 20)                        # ela para de mexer aos 20 s
+    r = reopen.Reopener(Win(), str(exe), "gold", lambda _m: None, lambda: False, lambda: t[0], sleep)
+    assert r.run(keep=True) == "" and r.hers
+    assert len(focused) == 1 and focused[0][1] and 29 <= focused[0][0] <= 33
 
 
 def test_rn153_falling_right_after_coming_back_waits(crashed):

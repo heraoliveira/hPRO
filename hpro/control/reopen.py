@@ -16,11 +16,13 @@ import numpy as np
 
 from ..vision.hud import party_hp
 from ..vision.ocr import read_block
+from .winapi import idle_seconds
 
 SERVERS = ("gold", "silver")
 OPEN_S = 120.0             # do clique no executável até a tela de entrada
 MISSING = "não achei o jogo"
 LOGIN_S = 180.0            # da tela de entrada até o mapa (pode haver fila)
+ALONE_S = 10.0             # sem ninguém mexer no PC por isso, o jogo pode vir para a frente (cliques reais)
 CLICKS = 4                 # quantas vezes tenta o botão antes de concluir que o login não vai
 
 
@@ -47,6 +49,7 @@ class Reopener:
                  sleep=time.sleep):
         self.win, self.exe, self.server, self.trace = win, exe, server, trace
         self.stopped, self.clock, self.sleep = stopped, clock, sleep
+        self.hers = False                         # continuou de um jogo que não foi o hPRO que abriu
 
     def run(self, keep: bool = False, closed_s: float = 0.0, opening=lambda: None) -> str:
         """"" = jogo reaberto e no mapa; senão, por que não deu ("parado" = mandaram parar).
@@ -89,6 +92,7 @@ class Reopener:
 
     def _enter(self, before: int, joined: bool = False) -> str:
         """Da janela aparecendo até o mapa. `joined`: o jogo já estava aberto, talvez até no mapa."""
+        self.hers = joined and not self._launching()
         t_end, opened, clicks, next_click, given = self.clock() + OPEN_S, False, 0, 0.0, joined
         while self.clock() < t_end:
             if self.stopped():
@@ -96,6 +100,8 @@ class Reopener:
             self.sleep(1.0 if given or not self.win.background else 0.2)     # rápido até devolver a janela dela
             if not self.win.find() or self.win.client_rect()[2] < 200:
                 continue
+            if not self.win.background and not self.win.usable() and idle_seconds() >= ALONE_S:
+                self.win.focus(force=True)               # cliques reais: atrás de outra janela não há o que ler
             if self.win.background and not given:         # o jogo abre tomando a frente: devolve para onde ela estava
                 given = self.win.give_back(before)
             img = self._look()

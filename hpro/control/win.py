@@ -40,6 +40,7 @@ class GameWindow:
         self.halted = lambda: False          # o bot diz se a jogadora mandou parar
         self._down: set[str] = set()         # teclas que o hPRO está segurando
         self._button = False                 # ... e o botão do mouse
+        self._lifted = False                 # o jogo está por cima de tudo, porque algo o cobria
         self._shots = threading.local()      # uma captura (mss) por thread — ver capture()
 
     def find(self) -> bool:
@@ -82,8 +83,40 @@ class GameWindow:
     def is_minimized(self) -> bool:
         return bool(api.user32.IsIconic(self.hwnd))
 
+    def _print(self) -> np.ndarray | None:
+        """A imagem que a janela desenhou, mesmo com outras por cima (PrintWindow)."""
+        gdi = ctypes.windll.gdi32
+        ptr = ctypes.c_void_p
+        for f in (api.user32.GetDC, gdi.CreateCompatibleDC, gdi.CreateCompatibleBitmap, gdi.SelectObject):
+            f.restype = ptr
+        _, _, w, h = self.client_rect()
+        w, h = max(w, 1), max(h, 1)
+        hwnd = ptr(self.hwnd)
+        dc = ptr(api.user32.GetDC(hwnd))
+        mem = ptr(gdi.CreateCompatibleDC(dc))
+        bmp = ptr(gdi.CreateCompatibleBitmap(dc, w, h))
+        try:
+            old = ptr(gdi.SelectObject(mem, bmp))
+            ok = api.user32.PrintWindow(hwnd, mem, 3)    # só a área cliente, com o que a placa de vídeo desenhou
+            gdi.SelectObject(mem, old)
+            head = api.BitmapHeader(ctypes.sizeof(api.BitmapHeader), w, -h, 1, 32)
+            buf = np.empty((h, w, 4), np.uint8)
+            rows = gdi.GetDIBits(mem, bmp, 0, h, buf.ctypes.data_as(ptr), ctypes.byref(head), 0)
+        finally:
+            gdi.DeleteObject(bmp)
+            gdi.DeleteDC(mem)
+            api.user32.ReleaseDC(hwnd, dc)
+        return cv2.cvtColor(buf, cv2.COLOR_BGRA2BGR) if ok and rows == h else None
+
     def capture(self) -> np.ndarray:
-        """Screenshot BGR da área cliente (a janela precisa estar visível, não minimizada)."""
+        """A imagem BGR da área cliente (a janela não pode estar minimizada).
+
+        Pedida à própria janela: um aviso do Windows ou o teclado virtual por cima não entram na leitura (RN-163)."""
+        img = self._print()
+        return img if img is not None and img.any() else self._photograph()
+
+    def _photograph(self) -> np.ndarray:
+        """O que está na tela, naquele lugar: para quando a janela não entrega a imagem dela."""
         import mss
         # no Windows a captura usa um recurso (DC) que morre com a thread que o criou: guardada numa thread
         # e usada em outra, falhava calada
@@ -193,6 +226,7 @@ class GameWindow:
             self.key_up(key)
         if self._button:
             self._button_up()
+        self.lower()
 
     def hold(self, key: str, seconds: float) -> None:
         self.key_down(key)
@@ -207,6 +241,7 @@ class GameWindow:
         self._ready()
         x, y, w, h = self.client_rect()
         self._inside(cx, cy, w, h)
+        self._uncover(x + cx, y + cy)
         api.user32.SetCursorPos(x + cx, y + cy)
         time.sleep(0.05)
         api.send(api.wheel_input(120 * notches))
@@ -244,6 +279,8 @@ class GameWindow:
         # mandou parar, ou trocou de janela enquanto o ponteiro ia (o clique cairia na dela)
         if self.halted() or not self.in_front():
             raise Elsewhere
+        x, y, _, _ = self.client_rect()
+        self._uncover(x + cx, y + cy)
         self._mouse(cx, cy, api.MOUSEEVENTF_LEFTDOWN)
         self._button = True
 
@@ -253,6 +290,23 @@ class GameWindow:
             api.send(api.mouse_input(0, 0, api.MOUSEEVENTF_LEFTUP))
         except OSError:                      # como em key_up: soltar nunca esconde o erro que importa
             pass
+
+    def _uncover(self, x: int, y: int) -> None:
+        """Uma janela que fica “sempre por cima” (aviso, teclado virtual) cobre este ponto? O clique cairia nela, mesmo
+        com o jogo na frente. O jogo passa por cima de todas enquanto ela não usar outra coisa (RN-163)."""
+        if api.owner_at(x, y) == self.hwnd:
+            return
+        self._lifted = True
+        api.user32.SetWindowPos(self.hwnd, -1, 0, 0, 0, 0, 0x0013)       # TOPMOST, sem mover nem ativar
+        time.sleep(0.05)
+        if api.owner_at(x, y) != self.hwnd:
+            raise Elsewhere("há outra janela por cima do jogo neste ponto: não cliquei")
+
+    def lower(self) -> None:
+        """O jogo volta a ser uma janela comum."""
+        if self._lifted:
+            self._lifted = False
+            api.user32.SetWindowPos(self.hwnd, -2, 0, 0, 0, 0, 0x0013)       # NOTOPMOST
 
     @staticmethod
     def _inside(cx: int, cy: int, w: int, h: int) -> None:

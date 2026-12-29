@@ -8,7 +8,6 @@ import pytest
 
 from hpro.control import win, winapi
 from hpro.control.win import Elsewhere, GameWindow
-from hpro.play.battle import Battle
 from hpro.vision import layout as L
 from hpro.vision.battle import BattleReader, panel_open
 
@@ -24,6 +23,12 @@ class User32:
     """O Windows, sem Windows: anota o que foi apertado."""
     def __init__(self):
         self.front, self.sent, self.refuse, self.allow_front = 99, [], False, True
+        self.over, self.order = 0, []                # janela por cima do ponto clicado; para onde o jogo foi
+
+    def SetWindowPos(self, _h, after, *_a):
+        self.order.append(after)
+        if after == -1 and self.over != 666:         # 666 = nem assim o jogo passa por cima
+            self.over = 0
 
     def GetForegroundWindow(self):
         return self.front
@@ -47,6 +52,7 @@ def real(monkeypatch):
     monkeypatch.setattr(winapi, "user32", u, raising=False)
     monkeypatch.setattr(winapi, "IS_WIN", True)
     monkeypatch.setattr(win.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(winapi, "owner_at", lambda _x, _y: u.over or 99)
 
     def send(i):
         if u.refuse:
@@ -134,6 +140,23 @@ def test_rn136_her_window_never_gets_the_click(real, monkeypatch):
     with pytest.raises(Elsewhere):
         real.click(100, 100)
     assert "botão aperta" not in real.u.sent
+
+
+def test_rn163_a_window_on_top_never_gets_the_click(real):
+    real.click(100, 100)
+    assert not real.u.order                          # nada por cima: não mexe na ordem das janelas
+    real.u.over = 5                                  # o teclado virtual, um aviso
+    real.click(100, 100)
+    assert real.u.order == [-1] and real.u.sent.count("botão aperta") == 2
+    real.release_all()
+    real.release_all()
+    assert real.u.order == [-1, -2]                  # parou: volta a ser uma janela comum, uma vez só
+    real.u.over = 666
+    with pytest.raises(Elsewhere, match="por cima"):
+        real.click(100, 100)
+    with pytest.raises(Elsewhere, match="por cima"):
+        real.scroll(100, 100, 1)
+    assert real.u.sent.count("botão aperta") == 2 and "ponteiro" not in real.u.sent
 
 
 def test_rn136_windows_may_refuse_the_focus(real):
@@ -262,15 +285,3 @@ def test_rn137_real_clicks_stay_clicks(fight):
     fight.bot.win.background = False
     fight.choose("run", fight.a)
     assert fight.did == [("clique", fight.reader.click_point(fight.a, "run"))]
-
-
-def test_rn020_level_needs_two_equal_readings(monkeypatch):
-    img = cv2.imread(str(FIX / "battle_pidgey_dormindo_hud_grande.jpg"))
-    r = BattleReader()
-    a = r.finder.find(img)
-    for said, want in ((["Lv 2", "Lv 20", "Lv. 020"], 20), (["2", "20", "", "30"], None), (["7", "7"], 7),
-                       (["┌：4一", "┌4一", "L41", "┌41"], 41)):       # 28/12: ficava 4
-        answers = iter(said)
-        monkeypatch.setattr(r, "_label", lambda *_a, it=answers: next(it))
-        assert r._level("own", img, a, L.OWN_LABEL) == want
-    assert Battle.choose

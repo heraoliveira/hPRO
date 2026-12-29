@@ -306,3 +306,72 @@ def test_rn154_a_really_frozen_window_is_noticed_and_closed(scene):
     assert win.end_game()
     reading.join(10)
     assert not reading.is_alive() and not win.exists() and not win.find()
+
+
+# ---------------------------------------------------------------- cliques reais
+@pytest.fixture
+def real(scene):
+    from hpro.control.win import GameWindow
+    _, game, hers, api = scene
+    win = GameWindow("JogoDeTeste")
+    assert win.find()
+    win.focus(force=True)
+    time.sleep(0.3)
+    assert win.in_front()
+    game.lines.clear()
+    yield win, game, hers, api
+    win.release_all()
+
+
+def test_rn163_real_clicks_keys_wheel_and_drag_land_where_they_should(real):
+    win, game, hers, _ = real
+    points = [(20, 20), (320, 240), (600, 450), (5, 470), (633, 8)]
+    for at in points:
+        win.click(*at, jitter=0)
+        time.sleep(0.1)
+    win.drag((100, 100), (300, 260))
+    win.hold("1", 0.07)
+    win.scroll(320, 240, -2)
+    time.sleep(0.3)
+    clicks = game.got("clique")
+    assert len(clicks) == 6
+    for (x, y), c in zip(points, clicks, strict=False):
+        assert max(abs(c[0] - x), abs(c[1] - y), abs(c[2] - x), abs(c[3] - y)) <= 1
+    assert max(abs(a - b) for a, b in zip(clicks[5], (100, 100, 300, 260), strict=True)) <= 1
+    assert (0x31,) in game.got("tecla") and game.got("roda") and not hers.got("clique")
+
+
+def test_rn163_something_always_on_top_changes_neither_reading_nor_clicks(real):
+    """O teclado virtual e os avisos do Windows ficam por cima até do jogo que está na frente."""
+    win, game, _, api = real
+    clean = win.capture()
+    notice = Window("aviso", 400, 200, 300, 200, 9)
+    try:
+        time.sleep(0.4)
+        api.user32.SetWindowPos(notice.hwnd, -1, 0, 0, 0, 0, 0x0013)
+        win.focus(force=True)
+        time.sleep(0.3)
+        assert api.owner_at(500, 300) == notice.hwnd and win.in_front()
+        assert (win.capture() == clean).all()
+        win.click(200, 200, jitter=0)
+        time.sleep(0.2)
+        assert game.got("clique") and not notice.got("clique")
+        win.release_all()
+        assert not api.on_top(win.hwnd)
+    finally:
+        notice.p.kill()
+        notice.p.wait()
+
+
+def test_rn163_she_goes_to_another_window_and_the_game_waits(real):
+    from hpro.control.win import Elsewhere
+    win, game, hers, api = real
+    win.shy = True
+    api.user32.SetForegroundWindow(hers.hwnd)
+    time.sleep(0.3)
+    for act in (lambda: win.click(100, 100), lambda: win.hold("1", 0.05), lambda: win.drag((10, 10), (50, 50))):
+        with pytest.raises(Elsewhere):
+            act()
+    assert not game.got("clique") and not hers.got("clique") and api.user32.GetForegroundWindow() == hers.hwnd
+    api.keep_awake(True, screen=True)
+    api.keep_awake(False)

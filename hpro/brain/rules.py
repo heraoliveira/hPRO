@@ -31,8 +31,10 @@ class RuleBrain:
 
         `caught` vem da tela (RN-021); só quando a marca não pôde ser lida vale a lista 'Já tenho'."""
         c = self.cfg.catch
-        if not c.enabled or not enemy:
+        if not c.enabled:
             return False
+        if not enemy:                                # nome ilegível: a marca do jogo diz se é um que ela não tem
+            return c.catch_uncaught and caught is False
         if enemy in self._names(c.targets):
             return True
         if not c.catch_uncaught:
@@ -105,7 +107,7 @@ class RuleBrain:
         if enemy and enemy in self._names(b.run_from) and not unsure:
             return Action("run", reason=f"{enemy} na lista de fuga")
 
-        catching = self.wants_catch(enemy, state.caught) and not unsure
+        catching = (ctx.catching or self.wants_catch(enemy, state.caught)) and not unsure
         if not catching and b.run_from_all_others and enemy and not unsure:
             return Action("run", reason="não é alvo")
 
@@ -218,6 +220,7 @@ class RuleBrain:
                shiny: bool = False) -> Action:
         c = self.cfg.catch
         max_balls = self.cfg.shiny.max_balls if shiny else c.max_balls
+        ctx.catching = True                          # começou a captura: uma leitura ruim não a transforma em ataque
         if ctx.no_balls:
             if shiny:
                 return Action("pause", reason="✨ shiny: nenhuma pokébola permitida na mochila")

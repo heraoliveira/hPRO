@@ -194,6 +194,20 @@ def cursor() -> tuple[int, int]:
     return pt.x, pt.y
 
 
+def owner_at(x: int, y: int) -> int:
+    """A janela (a de fora, inteira) que receberia um clique neste ponto da tela."""
+    user32.WindowFromPoint.argtypes, user32.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+    user32.GetAncestor.argtypes, user32.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    hwnd = user32.WindowFromPoint(wintypes.POINT(x, y))
+    return (user32.GetAncestor(hwnd, 2) or 0) if hwnd else 0             # GA_ROOT
+
+
+def keep_awake(system: bool, screen: bool = False) -> None:
+    """Pede ao Windows para não dormir (nem apagar a tela) enquanto esta thread viver; False = como era antes."""
+    if IS_WIN:
+        ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(0x80000000 | system | (2 if screen else 0)))
+
+
 def on_top(hwnd: int) -> bool:
     """A janela está marcada como “sempre por cima”."""
     return bool(user32.GetWindowLongW(hwnd, -20) & 0x8)      # GWL_EXSTYLE, WS_EX_TOPMOST

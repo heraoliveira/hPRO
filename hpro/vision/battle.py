@@ -11,6 +11,7 @@ import numpy as np
 
 from ..gamedata import Move, get_data, slug
 from . import layout as L
+from .digits import read_level
 from .hud import hud_scale, last_scale
 from .layout import Anchor, Rect
 from .motion import same_picture
@@ -345,24 +346,11 @@ class BattleReader:
             old = self._labels[name] = (img.copy(), read_line(img, upscale))
         return old[1]
 
-    def _level(self, name: str, img: np.ndarray, a: Anchor, label: Rect) -> int | None:
-        """O nível, no fim do rótulo. O texto é branco com contorno preto: sobra só ele, sem a arena atrás."""
-        x1, y1, x2, y2 = label
-        c = crop(img, a.rect((x1 + round(0.74 * (x2 - x1)), y1 - 1, x2 + 6, y2 + 1)))
-        if c.size == 0:
-            return None
-        seen: list[int] = []
-        for i, (floor, span) in enumerate(((170, 60), (150, 50), (120, 80), (140, 60))):
-            # tem de acabar no número: em 28/12 o “1” de “41” saiu como “一”, ficou 4, e um Arbok raro foi derrubado
-            m = re.search(r"(\d{1,3})[\s.,:;'`]*$", self._label(f"{name}{i}", ink(c, fit(a, 4.0), floor, span), 1.0))
-            n = int(m.group(1)) if m else 0
-            if n in seen:                            # duas leituras iguais: um “20” lido como “2” já custou um alvo
-                return n
-            if 1 <= n <= 100:
-                seen.append(n)
-        for i in range(4):
-            self._labels.pop(f"{name}{i}", None)     # não saiu desta vez: lê de novo na próxima olhada
-        return None
+    @staticmethod
+    def _level(img: np.ndarray, a: Anchor, label: Rect) -> int | None:
+        """O nível, no fim do rótulo (RN-162). None = sem certeza: a próxima olhada tenta de novo."""
+        _, y1, x2, _ = label
+        return read_level(crop(img, a.rect((x2 - 34, y1 - 3, x2 + 8, y1 + 16))), a.scale)
 
     def buttons_red(self, img: np.ndarray, a: Anchor) -> bool:
         """Os botões da batalha estão acesos? Com uma mensagem na tela, isso sozinho não quer dizer que é a vez dela."""
@@ -408,14 +396,14 @@ class BattleReader:
         st.message_visible = message_box_visible(crop(img, a.rect(L.MESSAGE)))
         # com uma mensagem na tela ninguém decide nada: nome, nível e painel ficam para quando ela sair
         busy = st.message_visible and not want_moves
-        st.enemy_level = None if busy else self._level("enemy", img, a, L.ENEMY_LABEL)
+        st.enemy_level = None if busy else self._level(img, a, L.ENEMY_LABEL)
         st.enemy_hp = hp_ratio(crop(img, a.rect(L.ENEMY_HP)))
         st.enemy_status = status_badge(crop(img, a.rect(L.ENEMY_STATUS)))
         st.shiny = gold_mark(crop(img, a.rect(L.SHINY_MARK)))
         st.caught = caught_mark(crop(img, a.rect(L.CAUGHT_MARK)))
         st.own_hp = hp_ratio(crop(img, a.rect(L.OWN_HP)), mine=True)
         if not busy:
-            st.own_level = self._level("own", img, a, L.OWN_LABEL)
+            st.own_level = self._level(img, a, L.OWN_LABEL)
             name = crop(img, a.rect(L.OWN_NAME))
             if name.size:
                 st.own = self.data.find_pokemon(self._label("own_name", ink(name, fit(a, 4.0)), 1.0), cutoff=0.75) \

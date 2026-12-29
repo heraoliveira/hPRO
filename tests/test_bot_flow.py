@@ -41,6 +41,9 @@ class FakeWin:
     def hold(self, key, s):
         self.inputs.append(("hold", key))
 
+    def lower(self):
+        pass
+
     def release_all(self):
         self.inputs.append(("release_all",))
 

@@ -139,15 +139,3 @@ def test_rn157_team_with_only_false_swipe_left_is_out_of_pp(bot):  # noqa: F811
     t.moves[0] = {"false-swipe": 20, "slash": 0}
     t._judge(0)
     assert 0 in t.drained and t.helpers() == {0: ["false-swipe"]}
-
-
-def test_rn020_two_of_the_same_species_keep_their_own_levels(bot):  # noqa: F811
-    b = bot.battle
-    for twins, want in ((True, 12), (False, 40)):
-        bot.team.attack = [("xatu", (50, 50))] * (2 if twins else 1) + [None] * 4
-        for read in (40, 12):
-            b.ctx = BattleContext()
-            st = state("arbok", [("Peck", 10)])
-            st.own, st.own_level, st.enemy_level = "xatu", read, 14
-            b._levels(st)
-        assert st.own_level == want

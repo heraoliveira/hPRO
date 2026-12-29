@@ -24,6 +24,7 @@ from ..vision.battle import (
     sex_mark,
 )
 from ..vision.dialogs import read_dialog
+from ..vision.digits import party_levels
 from ..vision.hud import party_hp
 from ..vision.looks import Colors, LookBook, take_look
 from ..vision.motion import same_picture
@@ -57,7 +58,6 @@ class Battle(Part):
         self.ctx = BattleContext()
         self.encounter_id = 0
         self._shot = None                # a cena da batalha com um raro, na última olhada antes de ela acabar
-        self._own_levels: dict[str, int] = {}             # {espécie da equipe: maior nível já lido}
         self.no_items_until = {"hp": 0.0, "pp": 0.0}      # a mochila não tinha: não abre de novo a cada batalha
         self._stale = ""                 # mensagem que já estava na tela na última jogada
         self._deaf = 0                   # teclas seguidas sem efeito: depois de 3, passa a clicar
@@ -205,20 +205,21 @@ class Battle(Part):
         st = self.reader.read(img, want_moves=False, anchor=anchor)
         if self.ctx.shiny_alerted and not self.ctx.result and st.anchor:      # a que mostra a frase do fim é a última
             self._shot = crop(img, st.anchor.rect(PHOTO)).copy()
-        if st.enemy and not self.ctx.enemy:
-            self.ctx.enemy = st.enemy
+        first = not self.ctx.enemy
+        self._remember(st)
+        if st.enemy and first:
             self.stats.last_enemy = st.enemy
             self.stats.seen[st.enemy] = self.stats.seen.get(st.enemy, 0) + 1
             lv = f" Lv{st.enemy_level}" if st.enemy_level else ""
             wild = {"wild": "selvagem", "other": "TREINADOR"}.get(st.encounter, "encontro")
             self.trace(f"⚔ {wild}: {st.enemy}{lv}")
-        self.ctx.level = self.ctx.level or st.enemy_level
+        if st.enemy_level:
+            self.ctx.levels[st.enemy_level] += 1
+            self.ctx.level = self.ctx.levels.most_common(1)[0][0]
         if not self.bot.rares.reader.player_name and VERSUS.search(st.title):
             name = VERSUS.split(st.title, maxsplit=1)[0].strip()
             if 3 <= len(name) <= 20 and " " not in name:
                 self.bot.rares.reader.player_name = name
-        if st.encounter == "wild":
-            self.ctx.wild = True
         self._stable_mark(st)
         self._rare_vote(st)
         self._sync_owned_mark(st)
@@ -358,13 +359,14 @@ class Battle(Part):
         if not st.in_battle:
             return None
         self._stable_mark(st)                    # RN-021: uma leitura solta da marca não vale
-        st.enemy = st.enemy or self.ctx.enemy
+        self._remember(st)
         return st
 
     def _take_turn(self, st: BattleState) -> None:
         st = self._ready(st)
         if st is None:
             return                               # a tela mudou no meio: decide na próxima olhada
+        self._remember(st)
         self._settle_rare(st)
         self._apply_triage(st)
         self.ctx.enemy = self.ctx.enemy or st.enemy
@@ -378,6 +380,7 @@ class Battle(Part):
         if rare or self.brain.wants_catch(st.enemy, st.caught):
             if st.enemy_hp is not None:
                 self._settle_hp(st)
+            self._see_team()
             self._levels(st)
         self._see_team()
         c = self.ctx
@@ -407,21 +410,42 @@ class Battle(Part):
         if seen[move] >= REFUSED > seen[move] - times:
             self.trace(f"   golpe #{move[1] + 1} não está funcionando: uso outro nesta batalha")
 
+    def _remember(self, st: BattleState) -> None:
+        """O selvagem não muda no meio da batalha: uma leitura ruim num turno não apaga o que já se sabia (RN-162).
+
+        Sem isto, um título ilegível no 3º turno fazia o alvo deixar de ser alvo, e a jogada seguinte era atacar."""
+        c = self.ctx
+        if st.enemy:
+            c.names[st.enemy] += 1
+        if st.encounter == "wild":
+            c.wild = True
+        elif c.wild:
+            st.encounter = "wild"
+        if st.encounter == "other":                      # o treinador troca de Pokémon: vale quem está em campo
+            st.enemy = c.enemy = st.enemy or c.enemy
+        elif c.names:
+            st.enemy = c.enemy = c.names.most_common(1)[0][0]
+        else:
+            st.enemy = c.enemy                           # soube pela mensagem do jogo ou pela IA
+
     def _levels(self, st: BattleState) -> None:
-        """Os níveis contam para escolher a bola e para saber quando sobrou 1 de HP: insiste um pouco na leitura."""
+        """Os níveis contam para escolher a bola e para saber quando sobrou 1 de HP. O do selvagem vai pela maioria das
+        leituras; o dela só vale se o painel, no canto da tela, mostra o mesmo número em quem está em campo (RN-162)."""
         c = self.ctx
         for look in range(4):
-            c.level, c.own_level = st.enemy_level or c.level, st.own_level or c.own_level
-            if (c.level and c.own_level) or look == 3:
+            if st.enemy_level:
+                c.levels[st.enemy_level] += 1
+            img = self.grab()
+            mine = None if img is None else party_levels(img)[c.active_slot]
+            c.own_level = st.own_level if st.own_level == mine else None
+            if (c.own_level and c.levels.total() > 1) or look == 3:
                 break
             time.sleep(0.3)
             new = self._reread(want_moves=True)
             if new is None:
                 break
             st.enemy_level, st.own_level = new.enemy_level, new.own_level
-        # nível não cai: menor que o já visto é leitura errada (com dois da espécie, pode ser só o outro)
-        if c.own_level and st.own and not self.bot.team.twins(st.own):
-            c.own_level = self._own_levels[st.own] = max(c.own_level, self._own_levels.get(st.own, 0))
+        c.level = c.levels.most_common(1)[0][0] if c.levels else None
         st.enemy_level, st.own_level = c.level, c.own_level
 
     def _see_team(self) -> None:

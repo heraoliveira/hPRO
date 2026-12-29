@@ -21,7 +21,7 @@ from .control.photomap import WALK, PhotoMap
 from .control.reopen import MISSING, Reopener, in_world
 from .control.walker import Walker
 from .control.win import CaptureLost, Elsewhere, make_window
-from .control.winapi import idle_seconds, key_pressed
+from .control.winapi import idle_seconds, keep_awake, key_pressed
 from .play.battle import Battle
 from .play.cure import Cure
 from .play.dialogs import Dialogs
@@ -139,6 +139,7 @@ class Bot:
                 self.win.release_all()
                 self.win = self.walker.win = win
                 self._take_front = not win.background
+                keep_awake(True, screen=not win.background)
                 self.log("⚙ passei a usar " + ("cliques injetados" if win.background else "o mouse e o teclado reais"))
             else:
                 self.log("⚠ não achei a janela do jogo com a nova opção: sigo com a de antes")
@@ -319,6 +320,7 @@ class Bot:
             key_pressed(self.cfg.hotkey_stop)       # descarta um toque de antes de iniciar
             self.vision.start_async()
             self.frozen.start()
+            keep_awake(True, screen=not self.win.background)
             while not self._stop.is_set():
                 if key_pressed(self.cfg.hotkey_stop):
                     self.stop("tecla de atalho")
@@ -368,6 +370,7 @@ class Bot:
         finally:
             self.stats.ended = time.time()
             self.frozen.stop()
+            keep_awake(False)
             self.walker.release()
             self.win.release_all()
             self.walker.flush()
@@ -417,6 +420,7 @@ class Bot:
         if not self._away_since:
             self._away_since = now
             self.walker.release()
+            self.win.lower()                         # ela voltou ao PC: o jogo não fica por cima do que ela abriu
         if self.win.background:                      # minimizada, a janela não tem imagem para ler
             if now - self._away_since > 1.5 and not self._away_said:
                 self._away_said = True
@@ -701,8 +705,8 @@ class Bot:
             if not self._stop.is_set() and key_pressed(self.cfg.hotkey_stop):
                 self.stop("tecla de atalho")
             return self._stop.is_set() or self._pause.is_set()
-        why = Reopener(self.win, self.cfg.window.exe_path, self.cfg.reopen.server, self.trace, stopped).run(
-            keep, closed_s, opening)
+        r = Reopener(self.win, self.cfg.window.exe_path, self.cfg.reopen.server, self.trace, stopped)
+        why = r.run(keep, closed_s, opening)
         if why == "parado":
             self._fails = 0
             self.log("reabertura interrompida: ao retomar, continuo de onde o jogo estiver")
@@ -711,7 +715,7 @@ class Bot:
             self.attention_pause(f"{why}: escolha o executável em Ajustes → Jogo", resume=False)
             return
         if why:
-            self._left = self.win.hwnd
+            self._left = 0 if r.hers else self.win.hwnd        # a que ela abriu não é fechada na próxima tentativa
             self._try_later(why)
             return
         self._back_in_game()

@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-162**.
+  só fica o que vale hoje. O próximo código livre é o **RN-164**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -95,6 +95,15 @@ Vale para qualquer alvo: raro, ainda não capturado ou da lista. A cada turno, n
 2. **Status** (`catch.use_status`; em raros, sempre): sono, ou paralisia. Se outro da equipe tem um melhor, ele entra
    (RN-134). Até 5 tentativas.
 3. **Bola**. Com o alvo dormindo vai direto para ela. No máximo `catch.max_balls` por batalha.
+
+### RN-162 — Nenhuma leitura solta muda uma captura (D)
+**Níveis:** lidos algarismo por algarismo, comparando com o desenho das letras do jogo (`vision/digits.py`), e não pelo leitor
+de texto comum, que já trocou “42” por “4”. Cada lugar tem de ser claramente um algarismo ou estar claramente vazio; sem
+essa certeza, não há nível, e tudo o que depende dele fica de fora. O nível dela só vale se o painel da equipe mostra o mesmo
+número em quem está em campo; o do selvagem é o que mais se repetiu nas leituras da batalha.
+**Quem é:** a espécie e o “Wild” não mudam no meio da batalha: vale o que mais se leu, e um título ilegível num turno não
+apaga nada. Com o nome ilegível desde o começo, a marca do jogo (RN-021) decide se é para capturar.
+**Captura começada vai até o fim:** depois da primeira jogada de captura, nenhuma leitura a transforma em ataque.
 
 ### RN-021 — Já capturado é o que o jogo diz (D, J)
 A **pokébola pequena sob o nível** do selvagem é a regra absoluta: com ela, a espécie já foi capturada;
@@ -236,6 +245,14 @@ novo recomeça. Se as passagens guardadas fecharem todos os caminhos, elas são 
 Neste modo o bot usa o teclado e o mouse de verdade do Windows, que só chegam à janela ativa. Se a jogadora abre outra janela, a tecla é solta e o bot espera, sem tomar a frente e sem ler a tela.
 Volta quando o jogo volta para a frente ou depois de `window.share_wait_s` segundos sem ninguém mexer no PC
 (0 = só quando ela voltar). Iniciar e Retomar trazem o jogo para a frente na hora.
+
+### RN-163 — Cliques reais com o PC sozinho (D)
+Neste modo o hPRO pode passar a noite sem ninguém por perto. A imagem é pedida à própria janela do jogo, então um aviso do
+Windows ou o teclado virtual por cima não entram na leitura. Antes de cada clique ele confere de quem é aquele ponto da tela:
+se outra janela cobre o jogo, o jogo passa por cima de todas até o hPRO parar ou ela voltar ao PC; se nem assim, não clica.
+Enquanto caça, em qualquer modo, o PC não dorme; nos cliques reais, a tela também não apaga. Na reabertura, se o jogo nasce
+atrás de outra janela, vem para a frente depois de 10 s sem ninguém mexer. O jogo que ela abriu nunca é fechado por uma nova
+tentativa.
 
 ### RN-127 — Cliques injetados ou reais, ela escolhe (D)
 Dois modos (`window.input`). **Injetados** (padrão): o PC é dela, e nada do que o bot faz aparece. Os comandos vão só
