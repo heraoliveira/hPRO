@@ -9,11 +9,13 @@ import pytest
 
 from hpro.ai.client import OllamaClient, VisionUnavailable
 from hpro.bot import next_time
+from hpro.messenger import LONGEST, Said
+from hpro.messenger import cut as _cut
 from hpro.play.ledger import Finds
 from hpro.remote import Remote, chat, link
 from hpro.remote.pages import FIXED, MENU, Page
 from hpro.remote.words import LOOK, ORDERS, PANELS, VIEWS, clock, parse, says_yes
-from hpro.telegram import LONGEST, Said, TelegramError, _cut
+from hpro.telegram import TelegramError
 
 from .test_bot_flow import Resp, make_bot
 from .test_telegram import pair, tg  # noqa: F401
@@ -150,7 +152,7 @@ def test_rn158_an_order_is_obeyed_once_and_never_late(hunt):
     says(r.tg, 13, "/pausar")
     after, live = r.listen_once(after, live)
     r.tick()
-    assert bot.paused and "Pausei" in outs(r)[0][0].text and "📱 pelo Telegram: pausar" in r.app.said
+    assert bot.paused and "Pausei" in outs(r)[0][0].text and "📱 pelo celular: pausar" in r.app.said
     r.listen_once(after, live)
     r.tick()
     assert not outs(r)
@@ -510,7 +512,7 @@ def test_rn158_the_hud_obeys_without_opening_windows(tmp_path, monkeypatch):
     monkeypatch.setattr("tkinter.messagebox.showinfo", boom)
     app = open_app(gui)
     try:
-        r = app.remote
+        r = app.remotes[0]
         assert len(everything(r)) == len(LOOK)
         assert "zona" in ask(r, "iniciar") and "Ainda não cacei" in ask(r, "status")
         assert "Pikachu" in ask(r, "capturar pikachu") and app.cfg.catch.targets == ["pikachu"]

@@ -18,9 +18,11 @@ from tkinter import messagebox, ttk
 from . import __version__, shortcut, update
 from .bot import Bot
 from .config import Config
+from .discord import Discord
 from .play.album import Album
 from .pokemon_catalog import normalize_selected_pokemon
 from .remote import Remote
+from .remote.pages import esc
 from .telegram import Telegram
 from .ui import theme
 from .ui.fields import INPUTS
@@ -60,9 +62,9 @@ class App(tk.Tk):
         self._rec_shown = False
         self._typed = 0.0                # última tecla num campo: espera terminar de digitar para gravar
         self.bind_all("<Key>", lambda _e: setattr(self, "_typed", time.time()), add="+")
-        self.telegram = Telegram(self.trace)
-        self.recent: deque[str] = deque(maxlen=15)   # as últimas linhas do registro, para o Telegram
-        self.remote = Remote(self)
+        self.telegram, self.discord = Telegram(self.trace), Discord(self.trace)
+        self.recent: deque[str] = deque(maxlen=15)   # as últimas linhas do registro, para o celular
+        self.remotes = [Remote(self, self.telegram), Remote(self, self.discord)]
         self._alert_shown = ""
         self.reopen_hunting: bool | None = None      # fechou para atualizar: abre de novo (e volta a caçar?)
         self._build()
@@ -366,8 +368,13 @@ class App(tk.Tk):
         if self.cfg.window.input == "real" and self.covers_game():
             self.iconify()
         self.bot = Bot(self.cfg, log=self.log, trace=self.trace, persist=lambda: self.cfg.save(CFG_PATH),
-                       tell=self.telegram.post)
+                       tell=self.tell_her, pin=lambda where, text, jpg: self.discord.pin(where, esc(text), jpg))
         self.bot.start(open_game)
+
+    def tell_her(self, text: str, photo: bytes | None = None) -> None:
+        """Em todos os que ela ligou."""
+        for robot in (self.telegram, self.discord):
+            robot.post(text, photo)
 
     def start_from_afar(self) -> str:
         """Iniciar pelo celular: nenhuma janela de aviso, que ficaria aberta sem ninguém para fechar. '' = começou."""
@@ -543,15 +550,17 @@ class App(tk.Tk):
             self._sync_owned()
             self._show_alert(bot.alert if bot.running else "")
         self.home.refresh()
-        self.pages.telegram.refresh()
+        for card in self.pages.robots:
+            card.refresh()
         put(self.lbl_key, text=f"Parar a qualquer hora: {self.cfg.hotkey_stop}")
         self._update_pill()
         self.after(400, self._poll)
         self.update_button.refresh()                 # por último: pode fechar o HUD
 
     def _hear_her(self) -> None:
-        """O que veio do Telegram não espera a volta do HUD: ela está do outro lado olhando para o botão."""
-        self.remote.tick()
+        """O que veio do celular não espera a volta do HUD: ela está do outro lado olhando para o botão."""
+        for r in self.remotes:
+            r.tick()
         self.after(50, self._hear_her)
 
     def _update_pill(self) -> None:
@@ -612,8 +621,8 @@ class App(tk.Tk):
         self._on_close()
 
     def _on_close(self) -> None:
-        self.pages.telegram.close()
-        self.remote.close()
+        for part in (*self.pages.robots, *self.remotes):
+            part.close()
         try:
             self._read_form()
             big = self.state() == "zoomed"
@@ -667,7 +676,8 @@ def main(hunt: bool = False) -> None:
         raise
     if hunt:
         app.after(1500, app.start)
-    app.remote.start()
+    for r in app.remotes:
+        r.start()
     app.background(lambda: shortcut.keep(app.trace))
     app.mainloop()
     shortcut.leave()

@@ -22,7 +22,7 @@ class Orders:
         return b if b and b.running else None
 
     def do(self, name: str, rest: str = "") -> str:
-        self.app.log(f"📱 pelo Telegram: {name} {rest}".rstrip())
+        self.app.log(f"📱 pelo celular: {name} {rest}".rstrip())
         return self._number(name, rest) if name in NUMBERS else getattr(self, f"_{name}")(rest)
 
     # ------------------------------------------------------------ a caça
@@ -57,7 +57,7 @@ class Orders:
                 "" if self.bot else " A caça está parada agora: isso vale quando você começar."))
         if self.bot is None:
             return "A caça já está parada."
-        self.bot.stop("pelo Telegram")
+        self.bot.stop("pelo celular")
         return "⏹ Parei a caça."
 
     def _curar(self, _rest: str) -> str:
@@ -126,7 +126,7 @@ class Orders:
         if key not in SWITCHES:
             return ""
         on = not self.app.fields[key].get()
-        self.app.log(f"📱 pelo Telegram: {SWITCHES[key]}: {'ligado' if on else 'desligado'}")
+        self.app.log(f"📱 pelo celular: {SWITCHES[key]}: {'ligado' if on else 'desligado'}")
         return self._set(key, on, "")
 
     def _set(self, key: str, value, said: str) -> str:

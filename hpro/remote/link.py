@@ -9,21 +9,21 @@ import threading
 import time
 
 from .. import __version__
-from ..telegram import Said, TelegramError
+from ..messenger import Messenger, MessengerError, Said
 from .chat import Chat
 from .orders import Orders
 from .pages import FIXED, Page, Pages, esc
 from .words import LOOK, PANELS, parse, says_yes
 
-WAIT_S = 25                       # cada pergunta ao Telegram espera isso por uma mensagem nova
+WAIT_S = 25                       # cada pergunta ao serviço espera isso por uma mensagem nova
 RETRY_S = (5, 15, 60, 300)        # sem internet: cada vez espera mais
 NEXT = [[("📊 Caça", "p:caca"), ("🏠 Menu", "p:menu")]]
 LATE = "⌛ O hPRO estava fechado ou sem internet quando você mandou isso, então não fiz. Se ainda quiser, repita."
 
 
 class Remote:
-    def __init__(self, app):
-        self.app, self.tg = app, app.telegram
+    def __init__(self, app, tg: Messenger | None = None):
+        self.app, self.tg = app, tg or app.telegram          # o Telegram ou o Discord: um Remote para cada
         self.pages = Pages(app)
         self.orders = Orders(app, lambda text: self.tg.post(text))
         self._over = threading.Event()
@@ -33,7 +33,7 @@ class Remote:
 
     def start(self) -> None:
         for job, name in ((self._listen, "ordens"), (self._deliver, "respostas")):
-            threading.Thread(target=job, daemon=True, name=f"hpro-{name}").start()
+            threading.Thread(target=job, daemon=True, name=f"hpro-{name}-{self.tg.name}").start()
 
     def close(self) -> None:
         self._over.set()
@@ -44,6 +44,7 @@ class Remote:
         while not self._over.is_set():
             if not (self.tg.ready and self.app.cfg.notify.commands):
                 after, live = 0, False
+                self.tg.rest()
                 self._over.wait(2)
                 continue
             try:
@@ -52,19 +53,19 @@ class Remote:
                     self._out.put((Page("Toque para abrir os painéis.", [[("🏠 Abrir o menu", "p:menu")]]), Said()))
                 after, live = self.listen_once(after, live)
                 fails = 0
-            except TelegramError as e:
+            except MessengerError as e:
                 if fails == 1:                       # uma falha só é comum: o Wi-Fi piscou
-                    self.app.trace(f"⚠ não consigo ouvir o Telegram: {e}")
+                    self.app.trace(f"⚠ não consigo ouvir o {self.tg.name}: {e}")
                 live = False
                 self._over.wait(RETRY_S[min(fails, len(RETRY_S) - 1)])
                 fails += 1
             except Exception as e:  # noqa: BLE001 - uma mensagem estranha não encerra a escuta
-                self.app.trace(f"⚠ Telegram: {type(e).__name__}")
+                self.app.trace(f"⚠ {self.tg.name}: {type(e).__name__}")
                 live = False
                 self._over.wait(60)
 
     def listen_once(self, after: int, live: bool) -> tuple[int, bool]:
-        """Uma pergunta ao Telegram. `live`: já estava escutando, então o que chegar é de agora."""
+        """Uma pergunta ao serviço. `live`: já estava escutando, então o que chegar é de agora."""
         new, said = self.tg.hear(after, WAIT_S if live else 0)
         held = self._pass_on(said, live, [])
         while new > after:                           # dá como recebido antes de agir: nenhuma ordem vale duas vezes
@@ -94,7 +95,7 @@ class Remote:
             try:
                 page = self.answer(said, late)
             except Exception as e:  # noqa: BLE001 - uma ordem nunca derruba o HUD
-                self.app.trace(f"💥 ordem do Telegram: {e!r}")
+                self.app.trace(f"💥 ordem do {self.tg.name}: {e!r}")
                 page = Page("💥 Algo deu errado do meu lado. O detalhe está no registro completo.")
             if page or said.id:
                 self._out.put((page, said))
@@ -150,7 +151,7 @@ class Remote:
         if page:
             self._show(page, said.message)
             if said.text or said.tap:
-                self.app.trace(f"📶 Telegram: respondi em {time.monotonic() - said.at:.1f} s")
+                self.app.trace(f"📶 {self.tg.name}: respondi em {time.monotonic() - said.at:.1f} s")
         if said.id:
             self.tg.seen(said.id)
 
@@ -158,6 +159,6 @@ class Remote:
         """Põe a página na conversa, no lugar da mensagem `at` se der. Devolve o número da mensagem."""
         try:
             return self.tg.show(page.text, page.buttons, at)
-        except TelegramError as e:
-            self.app.trace(f"⚠ a resposta não chegou ao Telegram: {e}")
+        except MessengerError as e:
+            self.app.trace(f"⚠ a resposta não chegou ao {self.tg.name}: {e}")
             return 0

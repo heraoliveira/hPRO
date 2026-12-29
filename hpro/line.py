@@ -1,4 +1,4 @@
-"""A linha com o Telegram: rápida mesmo quando o IPv6 da casa não responde (RN-160).
+"""A linha com o Telegram e o Discord: rápida mesmo quando o IPv6 da casa não responde (RN-160).
 
 O `urlopen` tenta os endereços na ordem do Windows, em geral o IPv6 primeiro, e espera o prazo inteiro em cada um: com
 um IPv6 que não responde, cada chamada levava 20 s ou mais. Aqui o IPv4 vai primeiro, com prazo curto, e a ligação
@@ -62,6 +62,10 @@ def _context() -> ssl.SSLContext:
     return _ctx
 
 
+class Answer(io.BytesIO):
+    status = 200
+
+
 class Line:
     """No lugar do `urlopen`: cada thread tem a sua ligação, que fica aberta. Resposta de erro (4xx) também volta."""
 
@@ -81,7 +85,7 @@ class Line:
             if not again:
                 conn = (_Secure if to.scheme == "https" else _Plain)(to.netloc)
             try:
-                return self._ask(conn, place, req, to.path, timeout)
+                return self._ask(conn, place, req, to.path + f"?{to.query}" * bool(to.query), timeout)
             except (http.client.RemoteDisconnected, ConnectionError, http.client.CannotSendRequest):
                 self._drop(conn)
                 if not again:                        # a que estava aberta caiu parada: tenta uma vez numa nova
@@ -98,9 +102,10 @@ class Line:
         if conn.sock is None:
             conn.connect()
         conn.sock.settimeout(timeout)
-        conn.request("POST", path, req.data, dict(req.header_items()))
+        conn.request(req.get_method(), path, req.data, dict(req.header_items()))
         with conn.getresponse() as r:
-            body = io.BytesIO(r.read())
+            body = Answer(r.read())
+            body.status = r.status
             keep = not r.will_close
         if keep:
             self._mine.conn = (conn, place, time.monotonic())

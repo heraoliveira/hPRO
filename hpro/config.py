@@ -108,7 +108,7 @@ class VisionCfg:
 
 @dataclass
 class NotifyCfg:
-    """Avisos no celular pelo Telegram. A chave do robô não fica aqui: ver hpro/telegram.py."""
+    """Avisos no celular, pelo Telegram e pelo Discord. As chaves dos robôs não ficam aqui: ver hpro/messenger.py."""
     enabled: bool = False
     rare: bool = True                 # apareceu um shiny ou raro, e como terminou
     photo: bool = True                # junto, a foto da batalha com ele

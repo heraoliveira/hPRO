@@ -147,6 +147,8 @@ class Battle(Part):
         self.log(f"{'🎉' if 'capturado' in result else '⚔'} {name}{lv}: {result}")
         if self.ctx.shiny_alerted:
             self.bot.tell("rare", f"{'🎉' if 'capturado' in result else '⚔'} {name}: {result}", self._shot)
+        if "capturado" in result:
+            self.bot.pin("capturas", f"🎉 {name}{lv}: {result}", self._shot)
         self.trace(f"🏁 fim da batalha vs {enemy}: {result} ({self.ctx.turns} turnos)")
         if self.ctx.record is not None:
             try:

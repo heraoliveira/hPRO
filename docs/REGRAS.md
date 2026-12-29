@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-168**.
+  só fica o que vale hoje. O próximo código livre é o **RN-169**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -452,7 +452,7 @@ resto fica, e o aviso diz qual foi. Um número pela metade num campo do HUD não
 ### RN-144 — O hPRO só mexe no jogo, e nada sai do PC (P)
 A janela do jogo é reconhecida pelo título **e pelo programa** escolhido em Ajustes: pasta ou página com o mesmo nome nunca
 é clicada nem fechada. As telas vão só para o Ollama do endereço configurado (o do próprio PC), direto, sem o proxy do
-Windows. Se ela ligar o Telegram, saem também o texto dos avisos, a foto da batalha com um raro (RN-145) e as respostas ao que ela pede (RN-158): nunca a tela toda. Configuração, mapas, registro e telas ficam fora do GitHub. O hPRO não pede nem guarda senha, e só olha o
+Windows. Se ela ligar o Telegram ou o Discord, saem também o texto dos avisos, a foto da batalha com um raro (RN-145) e as respostas ao que ela pede (RN-158): nunca a tela toda. Configuração, mapas, registro e telas ficam fora do GitHub. O hPRO não pede nem guarda senha, e só olha o
 que ela aperta gravando um trajeto, com o jogo na frente e só as teclas do jogo (a de parar vale sempre).
 
 ### RN-145 — Aviso no celular, pelo Telegram (D)
@@ -463,6 +463,15 @@ e de caça parada, seja uma pausa que precisa dela, o limite atingido ou erros s
 avisa. A chave fica em `calib/telegram.dat`, cifrada pelo Windows, fora do `config.yaml`, do registro e do GitHub. Mandar
 não segura a caça; sem internet, tenta 3 vezes e desiste. O aviso de raro leva a foto (`notify.photo`, ligado) quando ele
 aparece e no fim: só o título, a cena e a mensagem da batalha, sem o chat. Se a foto não for, o texto vai sozinho.
+
+### RN-168 — A mesma conversa no Discord (D)
+O hPRO entra no Discord como o robô dela, sem outro programa aberto, e faz no privado tudo o que faz no Telegram: avisos,
+fotos, painéis, ordens e conversa (RN-145, RN-158, RN-159). Os dois podem ficar ligados juntos. O Discord diz quem é a dona
+do robô: só ela é ouvida, e só no privado; o que se escreve no servidor nem chega. O robô aparece desconectado para os
+outros, e os “/comandos” que ele já tinha não são mudados. A chave vem da variável ou da credencial do Windows, da pasta do
+robô (só leitura) ou do que ela colar; fica no Gerenciador de Credenciais e nunca aparece no registro. Se ela pedir, o robô
+cria no servidor dela uma categoria privada com raros, capturas, avisos e sessões; o que vai para lá não toca o celular. Só
+cria em servidor de que ela é dona, e, sem permissão, abre a página do Discord em que ela autoriza.
 
 ### RN-158 — Comandos pelo celular (D)
 Com o Telegram ligado, o hPRO obedece ao que ela escreve ou toca na conversa com o robô (`notify.commands`, ligado). Cada

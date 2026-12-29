@@ -150,14 +150,14 @@ def test_rn145_the_key_is_not_in_the_settings_file(tmp_path):
 def test_rn145_card_walks_her_through(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     from hpro import gui
-    from hpro.ui import telegram_card
+    from hpro.ui import robot_card
     monkeypatch.setattr(gui, "CFG_PATH", tmp_path / "c.yaml")
     opened = []
-    monkeypatch.setattr(telegram_card.webbrowser, "open", opened.append)
+    monkeypatch.setattr(robot_card.webbrowser, "open", opened.append)
     app = open_app(gui)
     try:
         monkeypatch.setattr(app, "background", lambda fn: fn())
-        card, tg, server = app.pages.telegram, app.telegram, Server()
+        card, tg, server = app.pages.robots[1], app.telegram, Server()
         tg._open, tg.path = server, tmp_path / "t.dat"
         assert card.entry["show"] == "•" and card.steps.winfo_manager() and not card.on.winfo_manager()
         card.key.set("errada")

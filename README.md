@@ -46,8 +46,8 @@ captura → leitura (OpenCV/OCR) → regras → tecla ou clique → olha de novo
 | Partes da caçada | `play/` | equipe, batalha, mochila, janelas do jogo, encontro raro e destravar |
 | Laço | `bot.py` | caça ↔ batalha, dividir o PC com você, pausa, retomada e reabertura |
 | HUD | `gui.py`, `ui/` | painel, páginas de opções e editor da zona |
-| Aviso no celular | `telegram.py`, `ui/telegram_card.py` | mensagem pelo robô dela |
-| Painéis do celular | `remote/` | menus, ordens e conversa no Telegram |
+| Aviso no celular | `messenger.py`, `telegram.py`, `discord.py`, `gateway.py`, `ui/robot_card.py` | mensagem pelo robô dela |
+| Painéis do celular | `remote/` | menus, ordens e conversa no Telegram e no Discord |
 | Limpeza | `cleanup.py` | prazo e limite do que fica em `frames/` |
 | Atualização | `update.py`, `ui/update_button.py` | baixar, conferir e reabrir |
 
@@ -82,6 +82,9 @@ só. Ele avisa quando aparece um raro e quando a caça para ou precisa de você.
 Na mesma conversa você manda no hPRO, de qualquer lugar. O **Menu** abre um painel por assunto: caça, controle, achados,
 captura, limites, avisos e sistema. Com a IA local ligada, você também pode conversar: “como foi a tarde?”. Ela responde com
 os números do hPRO e pergunta antes de fazer qualquer coisa. O hPRO precisa estar aberto no PC.
+
+No **Discord** é igual, no privado com o seu robô: escreva **menu**. “Criar os canais no servidor” faz uma categoria que só
+você e o robô veem, com os raros, as capturas, os avisos e o resumo de cada sessão.
 
 ### Atualizar
 

@@ -47,6 +47,10 @@ AT_IT_S = 60                      # mexeu no PC há menos que isso, com o jogo n
 TELL_AFTER = 3                    # tentativas seguidas sem voltar ao mapa: avisa (e continua tentando)
 
 
+def _jpg(picture) -> bytes:
+    return cv2.imencode(".jpg", picture, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes()
+
+
 def next_time(clock: str, now: float | None = None) -> float:
     """A próxima vez que o relógio marcar “22:30”. 0 = não é uma hora."""
     try:
@@ -64,11 +68,12 @@ def next_time(clock: str, now: float | None = None) -> float:
 
 class Bot:
     def __init__(self, cfg: Config, log=print, frames_dir: str | Path = "frames", persist=None, trace=None,
-                 vision: VisionService | None = None, tell=None):
+                 vision: VisionService | None = None, tell=None, pin=None):
         self.cfg = cfg
         self.log = log
         self.trace = trace or log
         self._tell = tell                # manda um aviso ao celular dela (None = não há)
+        self._pin = pin                  # deixa num canal do servidor dela (None = não há)
         self.persist = persist           # chamado quando catch.owned muda (o HUD salva o config.yaml)
         self.frames_dir = Path(frames_dir)
         self.stats = Stats()
@@ -243,13 +248,19 @@ class Bot:
 
     def tell(self, kind: str, text: str, picture=None) -> None:
         """Aviso no celular, se ela ligou esse tipo (`rare` ou `needs`), com a foto da batalha, se houver."""
+        self.pin({"rare": "raros", "needs": "avisos"}[kind], text, picture)
         n = self.cfg.notify
         if self._tell is None or not n.enabled or not getattr(n, kind):
             return
         if picture is None or not n.photo or not picture.size:
             self._tell(text)
         else:
-            self._tell(text, cv2.imencode(".jpg", picture, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes())
+            self._tell(text, _jpg(picture))
+
+    def pin(self, where: str, text: str, picture=None) -> None:
+        """No canal do servidor dela, se ela criou os canais: `raros`, `capturas`, `avisos` ou `sessoes`."""
+        if self._pin is not None:
+            self._pin(where, text, None if picture is None or not picture.size else _jpg(picture))
 
     def resume(self) -> None:
         self.walker.reset()
@@ -265,7 +276,7 @@ class Bot:
     def hold(self) -> None:
         """Pausa que não volta sozinha: só quando ela mandar."""
         if not self.paused:
-            self.pause("pelo Telegram")
+            self.pause("pelo celular")
         self.resume_at = self._alert_at = 0.0
         self._resting = False
 
@@ -391,6 +402,9 @@ class Bot:
         if self.stats.encounters:
             for line in filter(None, summary(self.stats)):
                 self.log(f"📊 {line}")
+            self.pin("sessoes", "\n".join((f"📊 {self.cfg.zone.replace('_', ' ').title()}, "
+                                           f"{self.stats.minutes():.0f} min, {self.stats.caught} capturas",
+                                           *filter(None, summary(self.stats)))))
         try:
             self.ledger.add(self.cfg.zone, self.stats)
         except OSError as e:                         # aberto no Excel, disco cheio

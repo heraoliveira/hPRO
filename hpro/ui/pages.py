@@ -19,7 +19,7 @@ from .fields import (
     ZoneField,
     pokemon_summary,
 )
-from .telegram_card import TelegramCard
+from .robot_card import DiscordCard, TelegramCard
 from .theme import C
 from .window import put, wrap
 
@@ -196,15 +196,17 @@ class OptionPages:
         self._row(c, "Se eu não responder, voltar sozinho em", "safety.attention_resume_min",
                   NumberField(c, 0, 600, 5, float, "min"), "0 = só volta quando você mandar")
 
-        c = self._card(p, "Aviso no celular", "Uma mensagem no seu Telegram, mandada por um robô que é só seu. Vai "
-                                              "só texto e, se você quiser, a foto da batalha com um raro.")
-        self._check(c, "Avisar no Telegram", "notify.enabled")
+        c = self._card(p, "Aviso no celular",
+                       "Uma mensagem mandada por um robô que é só seu, no Telegram, no Discord ou nos dois. Vai só "
+                       "texto e, se você quiser, a foto da batalha com um raro.")
+        self._check(c, "Avisar no celular", "notify.enabled")
         self._check(c, "Quando aparecer um shiny ou raro", "notify.rare", "e como terminou a batalha com ele")
         self._check(c, "Com a foto da batalha", "notify.photo", "quando ele aparece e no fim; só a janela da batalha")
         self._check(c, "Quando a caça parar ou precisar de mim", "notify.needs")
         self._check(c, "Obedecer aos meus comandos", "notify.commands",
                     "ver a caça, pausar, mudar limites, conversar com a IA deste PC… Escreva  ajuda  para o robô")
-        self.telegram = TelegramCard(self.app, c, self.app.telegram)
+        telegram = TelegramCard(self.app, self._card(p, "Telegram", ""), self.app.telegram)
+        self.robots = [DiscordCard(self.app, self._card(p, "Discord", ""), self.app.discord), telegram]
 
     def _page_setup(self, p) -> None:
         self._header(p, "⚙  Ajustes", "Configure uma vez; depois não precisa mexer.")
