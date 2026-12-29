@@ -1,0 +1,70 @@
+{
+ "fonte": ["https://wiki.pokemonrevolution.net/Pokémarts", "https://wiki.pokemonrevolution.net/Goldenrod_Department_Store", "https://wiki.pokemonrevolution.net/Veilstone_Department_Store"],
+ "em": "2026-12-29",
+ "itens": {
+  "balls": [
+   ["Pokéball", 200, "1×"],
+   ["Great Ball", 600, "1,5×"],
+   ["Ultra Ball", 1200, "2×"],
+   ["Beast Ball", 1500, "5× em Ultra Beast, 0,1× nos outros · em loja de departamento"]
+  ],
+  "potions": [
+   ["Potion", 300, "cura 30 de HP"],
+   ["Super Potion", 700, "cura 60 de HP"],
+   ["Hyper Potion", 1200, "cura 120 de HP"],
+   ["Max Potion", 2500, "cura o HP todo"],
+   ["Full Restore", 3000, "cura o HP todo e qualquer status"],
+   ["Revive", 1500, "levanta quem desmaiou, com metade do HP"],
+   ["Ether", 600, "devolve 10 de PP a um golpe"],
+   ["Elixir", 1500, "devolve 10 de PP a todos os golpes"],
+   ["Moomoo Milk", 500, "cura 100 de HP · em Olivine City"],
+   ["Fresh Water", 200, "cura 30 de HP · máquina de bebidas"],
+   ["Soda Pop", 300, "cura 50 de HP · máquina de bebidas"],
+   ["Lemonade", 350, "cura 70 de HP · máquina de bebidas"],
+   ["Energy Powder", 500, "cura 50 de HP · em loja de departamento"],
+   ["Energy Root", 1200, "cura 200 de HP · em loja de departamento"],
+   ["Revival Herb", 2800, "levanta quem desmaiou, com o HP todo · em loja de departamento"]
+  ],
+  "cures": [
+   ["Antidote", 100, "veneno"],
+   ["Paralyze Heal", 200, "paralisia"],
+   ["Awakening", 250, "sono"],
+   ["Burn Heal", 250, "queimadura"],
+   ["Ice Heal", 250, "congelamento"],
+   ["Full Heal", 600, "qualquer status"],
+   ["Heal Powder", 450, "qualquer status · em loja de departamento"]
+  ],
+  "others": [
+   ["Escape Rope", 550, "sai da caverna"],
+   ["Repel", 350, "afasta selvagens por pouco tempo"],
+   ["Super Repel", 500, "afasta selvagens por mais tempo"],
+   ["Max Repel", 700, "afasta selvagens por muito tempo"],
+   ["Knockout Drops", 550, ""]
+  ],
+  "training": [
+   ["Miracle Seed", 2000, "para segurar: golpes de Planta mais fortes"],
+   ["Charcoal", 2000, "para segurar: golpes de Fogo mais fortes"],
+   ["Mystic Water", 2000, "para segurar: golpes de Água mais fortes"],
+   ["HP Up", 8000, "treina HP · em loja de departamento"],
+   ["Protein", 8000, "treina Ataque · em loja de departamento"],
+   ["Iron", 8000, "treina Defesa · em loja de departamento"],
+   ["Calcium", 8000, "treina Ataque Especial · em loja de departamento"],
+   ["Zinc", 8000, "treina Defesa Especial · em loja de departamento"],
+   ["Carbos", 8000, "treina Velocidade · em loja de departamento"],
+   ["Mysterious Candy", 5000, "em loja de departamento"],
+   ["Pomeg Berry", 3000, "tira treino de HP · em loja de departamento"],
+   ["Kelpsy Berry", 3000, "tira treino de Ataque · em loja de departamento"],
+   ["Qualot Berry", 3000, "tira treino de Defesa · em loja de departamento"],
+   ["Hondew Berry", 3000, "tira treino de Ataque Especial · em loja de departamento"],
+   ["Grepa Berry", 3000, "tira treino de Defesa Especial · em loja de departamento"],
+   ["Tamato Berry", 3000, "tira treino de Velocidade · em loja de departamento"],
+   ["Leaf Stone", null, "pedra de evolução · em loja de departamento"],
+   ["Fire Stone", null, "pedra de evolução · em loja de departamento"],
+   ["Water Stone", null, "pedra de evolução · em loja de departamento"],
+   ["Thunder Stone", null, "pedra de evolução · em loja de departamento"],
+   ["White Herb", 15000, "para segurar · em loja de departamento"],
+   ["Power Herb", 15000, "para segurar · em loja de departamento"],
+   ["Mental Herb", 15000, "para segurar · em loja de departamento"]
+  ]
+ }
+}

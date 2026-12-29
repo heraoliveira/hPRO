@@ -122,12 +122,27 @@ class NotifyCfg:
 @dataclass
 class TripsCfg:
     enabled: bool = True              # usar os trajetos gravados da zona (Pokécenter e Pokémart)
-    balls_below: int = 5              # com menos Pokébolas que isso, vai ao Pokémart
+    no_false_swipe: bool = True       # acabou o PP do False Swipe da equipe: vai ao Pokécenter
+
+
+@dataclass
+class ShopCfg:
+    """Lista de compras: {item: [mínimo, até ter]}. Chegou ao mínimo, vai ao Pokémart e completa (RN-180)."""
+    balls: dict[str, list[int]] = field(default_factory=dict)
+    potions: dict[str, list[int]] = field(default_factory=dict)
+    cures: dict[str, list[int]] = field(default_factory=dict)
+    others: dict[str, list[int]] = field(default_factory=dict)
+    training: dict[str, list[int]] = field(default_factory=dict)      # vitaminas, pedras e itens de segurar
+
+
+MODES = {"walk": "andando", "surf": "surfando", "fish": "pescando"}       # tipos de caça
 
 
 @dataclass
 class Config:
-    zone: str = ""                    # mapa fotografado e pintado (pasta em calib/areas)
+    hunt_mode: str = "walk"           # walk (andando) | surf (na água) | fish (pescando)
+    zone: str = ""                    # mapa fotografado e pintado (pasta em calib/areas), do tipo de caça escolhido
+    zones: dict[str, str] = field(default_factory=dict)      # a zona dos outros tipos, para quando ela voltar a eles
     window: WindowCfg = field(default_factory=WindowCfg)
     reopen: ReopenCfg = field(default_factory=ReopenCfg)
     rest: RestCfg = field(default_factory=RestCfg)
@@ -135,6 +150,7 @@ class Config:
     battle: BattleCfg = field(default_factory=BattleCfg)
     shiny: ShinyCfg = field(default_factory=ShinyCfg)
     trips: TripsCfg = field(default_factory=TripsCfg)
+    shop: ShopCfg = field(default_factory=ShopCfg)
     safety: SafetyCfg = field(default_factory=SafetyCfg)
     vision: VisionCfg = field(default_factory=VisionCfg)
     notify: NotifyCfg = field(default_factory=NotifyCfg)
@@ -143,6 +159,12 @@ class Config:
     hud_geometry: str = ""            # posição/tamanho do HUD (lembrado ao fechar)
     hotkey_stop: str = "F8"
     bad: ClassVar[tuple[str, ...]] = ()    # chaves do arquivo com um valor que não serve (preenchido por `load`)
+
+    def switch_mode(self, mode: str) -> None:
+        """Muda o tipo de caça. Cada um tem a sua zona."""
+        if mode != self.hunt_mode:
+            self.zones[self.hunt_mode] = self.zone
+            self.hunt_mode, self.zone = mode, self.zones.pop(mode, "")
 
     # ---------- IO ----------
     @classmethod
@@ -195,7 +217,8 @@ def _to_plain(obj: Any) -> Any:
     return obj
 
 
-CHOICES = {"window.input": ("background", "real"), "reopen.server": ("gold", "silver"),
+CHOICES = {"hunt_mode": ("walk", "surf", "fish"), "window.input": ("background", "real"),
+           "reopen.server": ("gold", "silver"),
            "learn_moves": ("smart", "skip", "pause"), "evolve": ("yes", "no", "pause")}
 
 
@@ -222,7 +245,16 @@ def _from_dict(cls, data: dict, bad: list[str], where: str = "") -> Any:
 def _fits(key: str, default: Any, val: Any) -> Any:
     """O valor, no tipo que o código espera. ValueError se não der."""
     number = isinstance(val, int | float) and not isinstance(val, bool) and math.isfinite(val)
-    if isinstance(default, list):
+    if isinstance(default, dict):
+        if val is None:
+            return {}
+        if isinstance(val, dict):
+            if key == "zones":
+                return {str(k): str(v) for k, v in val.items() if v}
+            if all(isinstance(v, list) and [type(n) for n in v] == [int, int] and 0 <= v[0] < v[1]
+                   for v in val.values()):
+                return {str(k): list(v) for k, v in val.items()}
+    elif isinstance(default, list):
         if val is None or isinstance(val, list):
             return [str(v) for v in val or []]
     elif isinstance(default, bool):

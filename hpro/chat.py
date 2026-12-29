@@ -100,9 +100,9 @@ class ChatReader:
         top = _new_part(self._crop, crop, s)        # o que já foi lido só subiu: lê o resto
         part, before = (crop[top:], self._lines) if top else (crop, [])
         rows = []
-        if top:                                      # sem uma folga, o OCR erra a linha encostada na beira
-            part = cv2.copyMakeBorder(part, m := round(5 * s), m, 0, 0, cv2.BORDER_CONSTANT, value=(40, 25, 20))
-        if crop.shape[0] - top > 6 * s:
+        if crop.shape[0] - top > 6 * s:              # às vezes não sobra nada abaixo do que já foi lido
+            if top:                                  # sem uma folga, o OCR erra a linha encostada na beira
+                part = cv2.copyMakeBorder(part, m := round(5 * s), m, 0, 0, cv2.BORDER_CONSTANT, value=(40, 25, 20))
             rows = sorted(self._ocr(part, max(0.5, min(1.5, CHAT_OCR / s))), key=lambda t: t[1][1])
         # junta pedaços da mesma linha (o OCR às vezes quebra)
         lines: list[tuple[int, list[tuple[int, str]]]] = []

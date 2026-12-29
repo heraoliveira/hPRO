@@ -13,6 +13,7 @@ from ..vision.hud import party_hp
 from .part import Part
 
 AGAIN_S = 600                     # foi e não resolveu: só tenta de novo depois disso
+BROKE_S = 3600                    # ... ou disto, se faltou dinheiro
 GIVE_UP_S = 90.0                  # andando por isso tudo sem pisar em nenhum tile novo: chama a jogadora
 DOOR_TRIES = 6                    # quantas vezes tenta sair por uma porta
 
@@ -35,6 +36,8 @@ class Trips(Part):
     # ------------------------------------------------------------ quando
     def restart(self, home: PhotoMap) -> None:
         """Começou a caçar nesta zona: só valem os trajetos dela."""
+        self.bot.shop.unsold.clear()
+        self.bot.stock.restart()
         self.trip, self._home, self._want, self._known, self._not_before = None, home, "", {}, {}
         for kind in tr.KINDS:
             try:
@@ -73,16 +76,12 @@ class Trips(Part):
         self.ask(kind, "você pediu")
         return ""
 
-    def balls_left(self, n: int) -> None:
-        if n < self.cfg.trips.balls_below:
-            self.ask("pokemart", f"restam {n} Pokébolas" if n else "acabaram as Pokébolas")
-
     # ------------------------------------------------------------ andar
     def step(self, img: np.ndarray) -> bool:
         """No mapa. True = está em viagem (a caça espera)."""
         if not self.trip:
-            if not self._want and self.bot.team.tired(party_hp(img)):
-                self.ask("pokecenter", "ninguém da equipe está em condições de lutar")
+            if not self._want:
+                self._needs(img)
             if not self._want:
                 return False
             self.trip, self._want = self._known[self._want], ""
@@ -106,6 +105,17 @@ class Trips(Part):
             self._trouble(r.trouble)
             self._idle += time.time() - t0
         return True
+
+    def _needs(self, img: np.ndarray) -> None:
+        """Falta algo que se resolve com uma viagem?"""
+        c, team = self.cfg, self.bot.team
+        if team.tired(party_hp(img)):
+            self.ask("pokecenter", "ninguém da equipe está em condições de lutar")
+        elif c.trips.no_false_swipe and team.no_false_swipe(party_hp(img)):
+            self.ask("pokecenter", "acabou o PP do False Swipe")
+        elif self.ready("pokemart") and (name := self.bot.stock.short(self.bot.shop.unsold)):
+            n = self.bot.stock.have.get(name, 0)
+            self.ask("pokemart", f"restam {n}× {name}" if n else f"acabou {name}")
 
     def resume(self) -> None:
         """O jogo foi reaberto: a conversa no balcão se perdeu, então refaz este trecho desde o começo."""
@@ -153,7 +163,8 @@ class Trips(Part):
         self.bot.walker.set_map(self._home)
         self.bot.battle.no_items_until = {"hp": 0.0, "pp": 0.0}
         self.bot.cure.forget()
-        self._not_before[kind] = time.time() + AGAIN_S
+        broke = kind == "pokemart" and self.bot.shop.broke
+        self._not_before[kind] = time.time() + (BROKE_S if broke else AGAIN_S)
         self.bot.recovery.found()
         self.log(f"✅ voltei do {title}: continuando a caça")
 
@@ -166,10 +177,13 @@ class Trips(Part):
             self._faced = True
             self._tap(leg.facing)                     # de frente para quem atende
             time.sleep(0.4)
+        shopping = self.trip.kind == "pokemart" and leg.counter
         for a in leg.acts[self._did:]:
             self.bot.wait(min(8.0, max(0.5, a.wait)))
             if self.bot.should_stop():
                 return False
+            if shopping and not a.key:
+                break                                     # daqui em diante a gravação é a compra que ela fez
             if a.key:
                 self._tap(a.key)
                 self._did += 1
@@ -184,7 +198,14 @@ class Trips(Part):
                 time.sleep(0.3)
             self.win.click(*a.at)
             self._did += 1
-        return self.trip.kind != "pokecenter" or not leg.counter or self._healed()
+        if shopping:
+            if why := self.bot.shop.visit():
+                if not self.bot.should_stop():
+                    self._fail(why, self.grab())
+                return False
+            self._did = len(leg.acts)
+            return True
+        return not leg.counter or self._healed()
 
     def _tap(self, key: str) -> None:
         self.win.hold(key, 0.07)

@@ -78,7 +78,7 @@ Como o bot joga** você escolhe:
 
 ### Aviso no celular
 
-**Avisos e limites → Aviso no celular**. O passo a passo para criar o seu robô no Telegram está ali: leva 2 minutos, uma vez
+**Avisos → Aviso no celular**. O passo a passo para criar o seu robô no Telegram está ali: leva 2 minutos, uma vez
 só. Ele avisa quando aparece um raro e quando a caça para ou precisa de você.
 
 Na mesma conversa você manda no hPRO, de qualquer lugar. O **Menu** abre um painel por assunto: caça, controle, achados,
@@ -110,7 +110,7 @@ diálogos conhecidos e pergunta à IA local o que há na tela. A IA só escolhe 
 (menu aberto, caixa de texto, outra janela, batalha…) e cada rótulo tem uma saída fixa e segura. Depois de 3 minutos
 ele avisa e continua tentando.
 
-Convites de outros jogadores são recusados (dá para desligar em **Avisos e limites**). Pergunta que ele não conhece, a IA
+Convites de outros jogadores são recusados (dá para desligar em **Avisos**). Pergunta que ele não conhece, a IA
 responde e a caça segue.
 
 Pausa e chama você em:
@@ -121,12 +121,12 @@ Pausa e chama você em:
 
 ### Pokécenter e Pokémart
 
-Em Caça → “Pokécenter e Pokémart”, com a zona certa escolhida: clique em **Gravar até o Pokécenter**, ande da zona de caça
-até o balcão, converse até a equipe ficar curada, volte à zona de caça e clique em **Concluir gravação**. No Pokémart é
-igual, comprando o que quiser que ele compre toda vez. Se aparecer uma batalha no caminho, lute ou fuja e continue: ela não
-entra na gravação. O registro avisa quando a cura e a volta à zona foram reconhecidas. O trajeto vale só para aquela zona, e pode passar por outros
-mapas. Em **Ver o caminho do Pokécenter** dá para pintar outro caminho, criar um trecho e regravar só um pedaço. Os cliques
-na loja são repetidos no mesmo lugar da tela: se mudar o GUI Scale, grave de novo o do Pokémart.
+Em **Pokécenter e Pokémart**, com a zona certa escolhida em Caça: clique em **Gravar o caminho** do Pokécenter, ande da
+zona de caça até o balcão, converse até a equipe ficar curada, volte à zona de caça e clique em **Concluir gravação**.
+No Pokémart é igual: basta abrir a loja e fechar. O que comprar você define na **Lista de compras**: para cada item, o mínimo e até
+quanto ter (mínimo 50 e ter 100: com 47 na mochila, ela vai e compra 53). Se aparecer uma batalha
+no caminho, lute ou fuja e continue: ela não entra na gravação. O registro avisa quando a cura e a volta à zona foram reconhecidas. O trajeto vale só para aquela zona, e pode passar por outros
+mapas. Em **Ver o caminho** dá para pintar outro caminho, criar um trecho e regravar só um pedaço.
 
 ### Shiny
 

@@ -7,6 +7,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from tkinter import filedialog, ttk
 
+from ..items import PRICES, SHOP
 from ..pokemon_catalog import display_pokemon_name
 from . import choices as ch
 from .select_dialog import SelectDialog
@@ -164,8 +165,7 @@ class ZoneField(PickerField):
         super().__init__(parent, app, "Zona de caça", self._areas, False, self._name,
                          hint="Digite parte do nome (ex.: “moon”) e clique na zona, ou Enter.", noun="zonas")
 
-    @staticmethod
-    def _areas() -> list[tuple[str, str]]:
+    def _areas(self) -> list[tuple[str, str]]:
         """Em ordem de nome (Route 2 antes de Route 10), com os trajetos que cada uma tem."""
         from ..control.photomap import list_areas
         from ..control.trip import recorded
@@ -173,7 +173,7 @@ class ZoneField(PickerField):
         def natural(item: tuple[str, str]) -> list:
             return [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"(\d+)", item[1].casefold()) if p]
         return [(key, name + (f"   ·   {' e '.join(have)}" if (have := recorded(key)) else ""))
-                for key, name in sorted(list_areas().items(), key=natural)]
+                for key, name in sorted(list_areas(mode=self.app.cfg.hunt_mode).items(), key=natural)]
 
     @staticmethod
     def _name(values: list[str]) -> str:
@@ -183,6 +183,50 @@ class ZoneField(PickerField):
 
     def refresh(self) -> None:
         self.set(self.get())
+
+
+class ModeField(Field):
+    """O tipo de caça: três botões lado a lado, um deles aceso."""
+
+    def __init__(self, parent, app, options: dict[str, str]) -> None:
+        self.app, self.value = app, ""
+        self.widget = ttk.Frame(parent, style="Card.TFrame")
+        self.buttons = {}
+        for mode, text in options.items():
+            b = ttk.Button(self.widget, text=text, takefocus=False, command=lambda m=mode: self.app.switch_mode(m))
+            b.pack(side="left", padx=(8, 0))
+            self.buttons[mode] = b
+
+    def get(self) -> str:
+        return self.value
+
+    def set(self, value) -> None:
+        self.value = str(value)
+        for mode, b in self.buttons.items():
+            b.configure(style="CardAccent.TButton" if mode == self.value else "TButton")
+
+
+class ShopField(PickerField):
+    """O que comprar de um grupo de itens: o mínimo e até quanto ter de cada um."""
+
+    def __init__(self, parent, app: tk.Tk, title: str, group: str) -> None:
+        self.group, self.amounts = group, {}
+        super().__init__(parent, app, title, list, True, lambda _v: "")
+
+    def open(self) -> None:
+        from .shop_dialog import ShopDialog
+        d = ShopDialog(self.app, self.title, SHOP[self.group], self.amounts, PRICES)
+        self.app.wait_window(d)
+        if d.result is not None:
+            self.set(d.result)
+
+    def get(self) -> dict[str, list[int]]:
+        return {n: list(v) for n, v in self.amounts.items()}
+
+    def set(self, value) -> None:
+        self.amounts = {n: list(v) for n, v in dict(value or {}).items()}
+        names = [f"{n} ({low} a {top})" for n, (low, top) in self.amounts.items()]
+        self.var.set("▾   " + ch.summarize(names, "Nada", 2))
 
 
 class PathField(Field):

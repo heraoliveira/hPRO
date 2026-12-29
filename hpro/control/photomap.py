@@ -87,6 +87,7 @@ class PhotoMap:
     seen: np.ndarray | None = None               # 255 = já apareceu na tela (inclui sob a personagem)
     origin: tuple[float, float] = (0.0, 0.0)     # centro do tile 0,0 (pixels da foto)
     cells: dict[Cell, str] = field(default_factory=dict)
+    mode: str = "walk"                           # para que tipo de caça é (config.MODES)
     pts: np.ndarray = field(default_factory=lambda: np.zeros((0, 2), np.float32))
     desc: np.ndarray = field(default_factory=lambda: np.zeros((0, 32), np.uint8))
 
@@ -122,7 +123,7 @@ class PhotoMap:
     def save_paint(self) -> Path:
         """Grava só o que foi pintado."""
         self.path.mkdir(parents=True, exist_ok=True)
-        data = {"name": self.name, "tile": self.tile, "resolution": list(self.resolution),
+        data = {"name": self.name, "mode": self.mode, "tile": self.tile, "resolution": list(self.resolution),
                 "origin": [round(v, 2) for v in self.origin],
                 "cells": {f"{x},{y}": v for (x, y), v in sorted(self.cells.items())}}
         write_atomic(self.path / "area.json", json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8"))
@@ -146,6 +147,7 @@ class PhotoMap:
         if img is None:
             raise ValueError("a foto do mapa está estragada")
         m = cls(d["name"], float(d["tile"]), tuple(d["resolution"]), folder, img, None, None, tuple(d["origin"]))
+        m.mode = str(d.get("mode", "walk"))
         m.cells = {tuple(int(t) for t in k.split(",")): v for k, v in d.get("cells", {}).items()
                    if v in (WALK, BLOCK)}
         with np.load(base / "pontos.npz") as z:
@@ -462,12 +464,14 @@ def _similar(a: np.ndarray, b: np.ndarray, m: np.ndarray, total: int) -> float:
     return float(va @ vb) / n if n > 1e-3 else -1.0
 
 
-def list_areas(folder: Path | None = None) -> dict[str, str]:
-    """{identificador: nome} dos mapas guardados."""
+def list_areas(folder: Path | None = None, mode: str = "") -> dict[str, str]:
+    """{identificador: nome} dos mapas guardados. `mode`: só os deste tipo de caça."""
     out = {}
     for p in sorted((folder or AREAS_DIR).glob("*/area.json")):
         try:
-            out[p.parent.name] = str(json.loads(p.read_text("utf-8"))["name"])
+            d = json.loads(p.read_text("utf-8"))
+            if not mode or d.get("mode", "walk") == mode:
+                out[p.parent.name] = str(d["name"])
         except (OSError, ValueError, KeyError):
             continue
     return out

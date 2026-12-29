@@ -30,6 +30,8 @@ BALL_HINTS: dict[str, str] = {
     "Master Ball": "nunca falha — só se marcada",
 }
 
+HUNT_MODES = {"walk": "🚶  Andando", "surf": "🌊  Surfando", "fish": "🎣  Pescando"}
+
 BALL_ORDER = {
     "worst": "Pior primeiro (guarda as boas)",
     "best": "Melhor primeiro (maior chance agora)",

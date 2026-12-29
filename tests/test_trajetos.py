@@ -275,26 +275,30 @@ def test_rn135_wakes_up_at_the_pokecenter_and_walks_back(world):
     assert w.at == 0 and w.now.on_grass() and not w.tapped, bot.logs
 
 
-def test_rn135_clicks_only_what_is_like_in_the_recording(world, monkeypatch):
+def test_rn176_buys_from_the_list_and_not_from_the_recording(world, monkeypatch):
     bot, w = world
     t = record(bot, w, "pokemart", clicks=[(300, 400)]).trip
     act = t.legs[1].acts[-1]
     assert not act.key and act.at == (300, 400) and act.look is not None
     t.save(bot.zone)
     bot.trips.restart(bot.zone)
-    bot.trips.balls_left(20)
-    assert not bot.trips._want
-    bot.trips.balls_left(2)
-    assert bot.trips._want == "pokemart"
     bot.hp[0] = 1.0
+    bot.cfg.shop.balls, bot.stock.known = {"Pokéball": [5, 30]}, True
+    bot.stock.have["Pokéball"] = 20
+    bot._walk()
+    assert not bot.trips.trip
+    bot.stock.have["Pokéball"] = 5
+    monkeypatch.setattr(bot.stock, "look", lambda _img: False)
+    monkeypatch.setattr(bot.shop, "visit", lambda: bot.stock.got("Pokéball", 25) or "")
     travel(bot, w)
-    assert w.clicks == [(300, 400)] and w.at == 0 and not bot._pause.is_set(), bot.logs
-    # a janela da loja não abriu: não clica às cegas
+    assert not w.clicks and w.at == 0 and not bot._pause.is_set(), bot.logs      # a compra é da lista, não da gravação
+    assert any("restam 5× Pokéball" in m for m in bot.logs) and any("voltei do Pokémart" in m for m in bot.logs)
+    # a janela da loja não abriu: chama
     bot.trips._not_before.clear()
-    bot.trips.balls_left(2)
-    monkeypatch.setattr("hpro.play.trips.tr.looks_same", lambda _i, _a: False)
+    bot.stock.have["Pokéball"] = 0
+    monkeypatch.setattr(bot.shop, "visit", lambda: "a janela da loja não abriu")
     travel(bot, w)
-    assert len(w.clicks) == 1 and bot._pause.is_set() and "não está como na gravação" in bot.alert
+    assert not w.clicks and bot._pause.is_set() and "não abriu" in bot.alert
 
 
 def test_rn135_not_healed_calls_her_and_does_not_insist(world):

@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import difflib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..items import BALLS, BagItem, ball_key, match_item
+from ..items import BALLS, BagItem, ball_key, match_item, shop_item
 from . import layout as L
 from .battle import fit
 from .layout import Anchor
@@ -75,6 +75,7 @@ def find_move_in_popup(img: np.ndarray, a: Anchor, move_text: str) -> tuple[int,
 # ---------------------------------------------------------------- a mochila fora da batalha
 # medidas a partir da borda esquerda da palavra “Search..” e da altura dela, nas unidades do HUD
 PACK_X, PACK_MEDICINE = (128, -1), (128, 67)              # o X e a aba dos remédios
+PACK_TABS = ((128, 23), (128, 45), PACK_MEDICINE)          # itens, bolas e remédios: onde fica o que se compra
 PACK_LIST = (-172, 14, 104, 230)                          # onde ficam os itens: x1, y1, x2, y2
 
 
@@ -84,6 +85,8 @@ class Backpack:
     close: tuple[int, int]
     medicine: tuple[int, int]
     middle: tuple[int, int]            # meio da lista, para rolar
+    tabs: list[tuple[int, int]] = field(default_factory=list)      # as abas com coisas que se compram
+    counts: dict[str, int] = field(default_factory=dict)           # {nome na loja: quantidade} à vista
 
 
 def find_backpack_button(img: np.ndarray, s: float) -> tuple[int, int] | None:
@@ -108,13 +111,17 @@ def read_backpack(img: np.ndarray, s: float) -> Backpack | None:
         return round(hx + dx * s), round(hy + dy * s)
     (x1, y1), (x2, y2) = at(*PACK_LIST[:2]), at(*PACK_LIST[2:])
     inside = [(t, b) for t, b in boxes if x1 <= b[0] <= x2 and y1 <= b[1] and b[3] <= y2]
-    items = []
+    items, counts = [], {}
     for text, b in inside:
-        name = match_item(text)
-        if name is None:
+        name, sold = match_item(text), shop_item(text)
+        if name is None and sold is None:
             continue
         below = (re.fullmatch(r"x?\s*(\d+)", t.lower()) for t, q in inside
                  if abs(q[0] - b[0]) < 8 * s and 0 < q[1] - b[1] < 18 * s)
         qty = next((int(m[1]) for m in below if m), 1)
-        items.append(BagItem(name, qty, (round((b[0] + b[2]) / 2), round((b[1] + b[3]) / 2))))
-    return Backpack(items, at(*PACK_X), at(*PACK_MEDICINE), ((x1 + x2) // 2, (y1 + y2) // 2))
+        if sold:
+            counts[sold] = qty
+        if name:
+            items.append(BagItem(name, qty, (round((b[0] + b[2]) / 2), round((b[1] + b[3]) / 2))))
+    return Backpack(items, at(*PACK_X), at(*PACK_MEDICINE), ((x1 + x2) // 2, (y1 + y2) // 2),
+                    [at(*t) for t in PACK_TABS], counts)

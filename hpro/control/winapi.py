@@ -127,11 +127,14 @@ class InputWatch:
         return got
 
     def _run(self) -> None:
-        codes = {**{k: KEYS[k][0] for k in self.keys}, "": 0x01}        # "" = botão esquerdo
+        codes = {**{k: [KEYS[k][0]] for k in self.keys}, "": [0x01]}    # "" = botão esquerdo
+        for k in codes:
+            if k.isdigit():
+                codes[k].append(0x60 + int(k))                          # o mesmo número no teclado numérico
         down = {k: True for k in codes}
         while not self._stop.is_set():
             for k, vk in codes.items():
-                now = bool(user32.GetAsyncKeyState(vk) & 0x8000)
+                now = any(user32.GetAsyncKeyState(v) & 0x8000 for v in vk)
                 if now and not down[k]:
                     rect = self.inside()                                 # (x, y, largura, altura) ou None
                     if rect is not None:

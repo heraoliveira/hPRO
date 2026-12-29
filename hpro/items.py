@@ -1,8 +1,10 @@
 """Itens de cura (HP) e de PP: o que cada um faz e qual usar para não desperdiçar."""
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 # cura de HP: valor fixo, "pct" (fração do HP máximo) ou "full"
 HP_ITEMS: dict[str, tuple[str, float]] = {
@@ -142,6 +144,24 @@ def ball_name(text: str) -> str:
     """Nome da mochila para mostrar/gravar; desconhecido volta como está."""
     k = ball_key(text)
     return BALLS[k] if k else text.strip()
+
+
+# o que os Pokémarts e as lojas de departamento do PRO vendem (data/loja.json, da wiki do jogo)
+_FOR_SALE = json.loads((Path(__file__).parent / "data" / "loja.json").read_text("utf-8"))["itens"]
+SHOP: dict[str, dict[str, str]] = {g: {n: hint for n, _, hint in rows} for g, rows in _FOR_SALE.items()}
+PRICES: dict[str, int | None] = {n: price for rows in _FOR_SALE.values() for n, price, _ in rows}
+
+
+def shop_item(text: str) -> str | None:
+    """'Paralyz Heal' / 'UltraBall' -> o nome na lista de compras (ou None)."""
+    import difflib
+    names = {norm_item(n).replace(" ", ""): n for group in SHOP.values() for n in group}
+    names["parlyzheal"] = "Paralyze Heal"
+    c = norm_item(text).replace(" ", "")
+    if c in names:
+        return names[c]
+    hit = difflib.get_close_matches(c, names, n=1, cutoff=0.86) if len(c) >= 5 else []
+    return names[hit[0]] if hit else None
 
 
 @dataclass

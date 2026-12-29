@@ -72,7 +72,8 @@ def test_rn052_every_setting_is_in_the_hud_once_and_saves_itself(tmp_path, monke
     monkeypatch.setattr(gui, "CFG_PATH", tmp_path / "c.yaml")
     app = open_app(gui)
     try:
-        assert [k for k, _i, _l in gui.PAGES] == ["home", "hunt", "battle", "limits", "setup"]
+        assert [k for k, _i, _l in gui.PAGES] == ["home", "hunt", "catch", "battle", "trips", "alerts",
+                                                    "setup"]
         assert app.fields["catch.balls"].get() == ["Great Ball", "Ultra Ball"]
         assert app.fields["catch.ball_order"].var.get() == ch.BALL_ORDER["worst"]
         app.fields["shiny.ball_order"].var.set(ch.BALL_ORDER["best"])
@@ -89,7 +90,7 @@ def test_rn052_every_setting_is_in_the_hud_once_and_saves_itself(tmp_path, monke
         app._sync_owned()
         assert app.fields["catch.owned"].get() == ["rattata"]
         # toda opção do config aparece no HUD (e só as que existem)
-        hidden = {"hud_geometry", "vision.url"}
+        hidden = {"hud_geometry", "vision.url", "zones"}
         keys = {f"{s}.{k}" if isinstance(v, dict) else s
                 for s, v in _to_plain(app.cfg).items() for k in (v if isinstance(v, dict) else [None])}
         assert set(app.fields) == keys - hidden
@@ -133,7 +134,7 @@ def test_rn053_mouse_wheel_only_changes_a_focused_field(tmp_path, monkeypatch):
     monkeypatch.setattr(gui, "CFG_PATH", tmp_path / "c.yaml")
     app = open_app(gui)
     try:
-        app.show_page("limits")
+        app.show_page("hunt")
         app.update()
         field = app.fields["safety.max_battles"]
         spin = field.widget.winfo_children()[0]

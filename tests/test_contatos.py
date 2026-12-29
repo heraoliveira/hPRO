@@ -156,3 +156,13 @@ def test_rn129_only_the_new_lines_of_the_chat_are_read(fx, monkeypatch):
 
     same = SequenceMatcher(None, r.lines[-1].replace(" ", ""), whole[-1].replace(" ", "")).ratio()
     assert len(r.lines) >= before and same > 0.9
+
+
+def test_rn129_nothing_below_what_was_already_read(fx, monkeypatch):
+    """29/12: o fundo mudou e não havia linha nova: sobrava um pedaço vazio, e a leitura falhava."""
+    img = fx("overworld_route22_edge")
+    r = ChatReader()
+    before = r.read(img)
+    monkeypatch.setattr("hpro.chat.same_picture", lambda _a, _b: False)
+    monkeypatch.setattr("hpro.chat._new_part", lambda _o, new, _s: new.shape[0])
+    assert r.read(img.copy()) == before

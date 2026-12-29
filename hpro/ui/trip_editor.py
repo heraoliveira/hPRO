@@ -246,7 +246,8 @@ class TripEditor(AreaEditor):
                 "hPRO", f"Leve-a até {here}, no ponto deste trecho em que o caminho está errado ou incompleto, "
                         "e clique em OK.\n\nDepois ande como deve ser, passando por todos os mapas e, se for o "
                         "caso, falando no balcão. Assim que ela voltar a um ponto do caminho que já está certo, "
-                        "clique em “Concluir gravação”, na página Caça.\n\nO que vem antes e depois não muda.",
+                        "clique em “Concluir gravação”, na página Pokécenter e Pokémart.\n\n"
+                        "O que vem antes e depois não muda.",
                 parent=self):
             return
         if self._state() != self._saved and not self.save():
@@ -286,7 +287,7 @@ class TripEditor(AreaEditor):
         track, best = tr.Track(photo, path, lead=self.lead), None
         near = {(x + dx, y + dy) for x, y in self.lead for dx, dy in ((0, 0), *tr.DIRS.values())}
         for c in green & near or green:                  # com pontos brancos marcados, mostra a saída por eles
-            keys = track._detour(c, lambda _c, _k: False)
+            keys, _ = track._detour(c, lambda _c, _k: False)
             if keys and (best is None or len(keys) < len(best[1])):
                 best = c, keys
         if best is None:

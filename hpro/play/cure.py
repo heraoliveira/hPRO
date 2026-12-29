@@ -106,6 +106,7 @@ class Cure(Part):
         if self._wait(lambda: self._healed(slot)):
             self.log(f"💊 {who}: curado com {pick.name.title()}")
             self.stats.used(pick.name)
+            self.bot.stock.used(pick.name)
             return
         self.save_debug(self.grab(), "curar_status")
         self._give_up(f"{who}: {pick.name.title()} não fez efeito", status)

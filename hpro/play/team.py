@@ -57,6 +57,13 @@ class Team(Part):
         out = {i: [n for n, pp in m.items() if n in HELPFUL and pp != 0] for i, m in enumerate(self.moves)}
         return {i: names for i, names in out.items() if names}
 
+    def no_false_swipe(self, hps: list[float | None]) -> bool:
+        """A equipe tem False Swipe, e o PP dele acabou em todos que têm. Com alguém ainda por ler, não se sabe."""
+        if any(hp is not None and not m for hp, m in zip(hps, self.moves, strict=False)):
+            return False
+        left = [pp for m in self.moves for n, pp in m.items() if n == "false-swipe"]
+        return bool(left) and all(pp == 0 for pp in left)
+
     def mates(self) -> dict[int, Mate]:
         """{lugar: o que a ficha diz} de quem já foi lido."""
         return {i: Mate(a[0], [n for n, pp in self.moves[i].items() if n[0] != "?" and pp != 0], a[1])

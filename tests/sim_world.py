@@ -65,6 +65,7 @@ class FakeGame:
     def __init__(self, layout: list[str], start: tuple[int, int], tps: float = 12.0, battle_every: int = 0,
                  odd_grass: np.ndarray | None = None, clock: Clock | None = None,
                  edge: bool = False, seed: int = 7, ledges=()):
+        self.people: set[tuple[int, int]] = set()      # onde há alguém parado agora
         self.ledges = set(ledges)            # (tile, tecla) que não passa: por ali só se vem
         self.clock = clock or Clock()
         self.edge = edge                     # a câmera para na borda do mapa e ela anda pela tela
@@ -115,7 +116,7 @@ class FakeGame:
         return "#"
 
     def walkable(self, c: int, r: int) -> bool:
-        return self.cell(c, r) != "#"
+        return self.cell(c, r) != "#" and (c, r) not in self.people
 
     @property
     def here(self) -> tuple[int, int]:

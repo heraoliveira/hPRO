@@ -52,7 +52,6 @@ class Bag(Part):
             seen = ", ".join(f"{b.name} x{b.qty}" for b in bag) or "nada"
             want = ", ".join(sect.balls) or "qualquer pokébola"
             self.log(f"⚠ nenhuma pokébola permitida na mochila (queria: {want}; vi: {seen})")
-            self.battle.bot.trips.balls_left(0)
             self._give_up_ball(a)
             return True
         mult = ball_multiplier(ball_key(pick.name) or "", bc)
@@ -65,7 +64,7 @@ class Bag(Part):
         self.log(f"🎾 jogando {pick.name} ({mult:g}×, tinha {pick.qty})")
         self.ctx.turns += 1
         self.stats.balls += 1
-        self.battle.bot.trips.balls_left(sum(b.qty for b in bag if ball_key(b.name)) - 1)
+        self.battle.bot.stock.used(pick.name)
         self.stats.used(pick.name)
         return True
 
@@ -87,6 +86,7 @@ class Bag(Part):
         else:
             return None
         seen: dict[str, object] = {}
+        whole = False                 # leu a lista até o fim
         for _ in range(4):
             img = self.grab()
             if img is None:
@@ -96,10 +96,12 @@ class Bag(Part):
             for b in items:
                 seen[b.name] = b          # posição mais recente (depois de rolar)
             if not new and seen:
+                whole = True
                 break
             px, py = a.point(LIST)
             self.win.scroll(px, py, -2)
             time.sleep(0.35)
+        self.battle.bot.stock.saw(seen.values(), whole)
         return list(seen.values())
 
     def _locate(self, a, pick) -> tuple[int, int] | None:
@@ -168,6 +170,7 @@ class Bag(Part):
             self.ctx.hp_items_used += 1
             self.stats.potions += 1
         self.stats.used(pick.name)
+        self.battle.bot.stock.used(pick.name)
 
     def _wait_for(self, find, seconds: float = 2.5):
         """Espera uma janelinha abrir. None = não abriu."""

@@ -15,7 +15,7 @@ import cv2
 from . import cleanup
 from .ai import VisionService
 from .calibration import Calibration
-from .config import Config
+from .config import MODES, Config
 from .control.frozen import FrozenWatch
 from .control.photomap import WALK, PhotoMap
 from .control.reopen import MISSING, Reopener, in_world
@@ -32,6 +32,8 @@ from .play.part import Stats
 from .play.rares import Rares
 from .play.recovery import Recovery
 from .play.rest import Rest
+from .play.shop import Shop
+from .play.stock import Stock
 from .play.team import Team
 from .play.trips import Trips
 from .vision.dialogs import maybe_dialog
@@ -84,6 +86,8 @@ class Bot:
         self.team = Team(self)
         self.cure = Cure(self)
         self.battle = Battle(self)
+        self.shop = Shop(self)
+        self.stock = Stock(self)
         self.trips = Trips(self)
         self.dialogs = Dialogs(self)
         self.rares = Rares(self)
@@ -497,6 +501,9 @@ class Bot:
 
     def _load_zone(self) -> bool:
         """Abre o mapa pintado; False = não dá para começar (o registro diz por quê)."""
+        if self.cfg.hunt_mode != "walk":
+            self.log(f"❌ a caça {MODES[self.cfg.hunt_mode]} ainda não está pronta: escolha “Andando” na página Caça")
+            return False
         if not self.cfg.zone:
             self.log("❌ escolha a zona de caça na página Caça (ou fotografe um lugar novo)")
             return False
@@ -615,7 +622,8 @@ class Bot:
             if self.dialogs.check(img):
                 return                             # pode vir outro logo atrás
             self.dialogs.due = False
-        if self.trips.step(img) or self.cure.look(img) or self.team.look(img) or self._team_down(img):
+        if self.trips.step(img) or self.cure.look(img) or self.team.look(img) or self.stock.look(img) \
+                or self._team_down(img):
             return
         if not self.recovery.since:
             self.stats.state = "caçando"

@@ -38,8 +38,8 @@ LOG_PATH = Path("hpro.log")
 
 
 # ================================================================ app
-PAGES = (("home", "📊", "Painel"), ("hunt", "🎯", "Caça"), ("battle", "⚔", "Batalha"),
-         ("limits", "🔔", "Avisos e limites"), ("setup", "⚙", "Ajustes"))
+PAGES = (("home", "📊", "Painel"), ("hunt", "🎯", "Caça"), ("catch", "🔴", "Captura"), ("battle", "⚔", "Batalha"),
+         ("trips", "🏥", "Pokécenter e Pokémart"), ("alerts", "🔔", "Avisos"), ("setup", "⚙", "Ajustes"))
 
 
 class App(tk.Tk):
@@ -277,6 +277,7 @@ class App(tk.Tk):
         for key, f in self.fields.items():
             f.set(self._get_attr(key))
         self.fields["zone"].refresh()
+        self.pages.show_mode(self.cfg.hunt_mode)
         self._shown = self._values()
 
     def _values(self) -> dict:
@@ -305,6 +306,18 @@ class App(tk.Tk):
                 self._set_attr(key, f.get())
             except ValueError as e:
                 raise ValueError(f"{key}: {e}") from e
+
+    def switch_mode(self, mode: str) -> None:
+        """Outro tipo de caça: volta a zona que ela usava nele."""
+        if self.maps.busy() or self.bot and self.bot.running:
+            messagebox.showinfo("hPRO", "Pare a caça ou a gravação antes de mudar o tipo de caça.", parent=self)
+            return
+        if not self.save():
+            return
+        self.cfg.switch_mode(mode)
+        self._load_into_form()
+        self.save()
+        self.home.mini.show(self.cfg.zone)
 
     def owned_editable(self) -> bool:
         # durante a caça o bot acrescenta espécies a esta lista: editar só parado para não apagar registros

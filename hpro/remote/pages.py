@@ -180,7 +180,7 @@ class Pages:
         return Page(text, [*buttons, *([off] if off else []), BACK])
 
     def _avisos(self) -> Page:
-        off = "" if self.app.cfg.notify.enabled else "\n⚠ Os avisos estão desligados no hPRO, em Avisos e limites."
+        off = "" if self.app.cfg.notify.enabled else "\n⚠ Os avisos estão desligados no hPRO, em Avisos."
         keys = ("notify.rare", "notify.photo", "notify.needs")
         return Page(f"🔔 <b>Avisos</b>\nO que chega aqui sem você pedir. Toque para ligar ou desligar.{off}",
                     [*([self._switch("avisos", k)] for k in keys), BACK])

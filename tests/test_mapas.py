@@ -114,7 +114,7 @@ def test_rn165_the_white_dots_are_the_way_she_takes(world):  # noqa: F811
 
     def way(track):
         at, out = (0, 0), []
-        for key in track._detour(at, lambda _c, _k: False):
+        for key in track._detour(at, lambda _c, _k: False)[0]:
             at = at[0] + tr.DIRS[key][0], at[1] + tr.DIRS[key][1]
             out.append(at)
         return out

@@ -43,6 +43,7 @@ STALL_S = 0.7              # tecla pressionada sem sair do lugar: tem algo na fr
 FAR_SCORE = 0.72           # encaixe mínimo para acreditar que ela foi parar longe
 KNOWN_S = 3.0              # por quanto tempo a posição anterior ainda diz onde ela pode estar
 OUT_S = 180.0              # fora do verde há esse tempo: não há volta que ela conheça
+PERSON_S = 6.0             # ... e um tile onde há alguém, que daqui a pouco pode ter saído
 WALL_S = 60.0              # por quanto tempo uma passagem barrada é evitada (pode ser alguém parado)
 
 
@@ -137,10 +138,17 @@ class Walker:
         self._due = t
         self.win.key_until(self.held, t)
 
+    def _on_trip(self) -> bool:
+        return getattr(self.zone, "people", False)
+
     def _wall(self, c: Cell, key: str) -> bool:
         dx, dy = DIRS[key]
         there = (c[0] + dx, c[1] + dy), OPP[key]
-        return (c, key) in self.walls or there in self.walls or self.lessons.wall(c, key) or self.lessons.wall(*there)
+        if (c, key) in self.walls or there in self.walls:
+            return True
+        if self._on_trip():                            # o que se aprendeu é da zona de caça, não destes mapas
+            return False
+        return self.lessons.wall(c, key) or self.lessons.wall(*there)
 
     # ------------------------------------------------------------ ver
     def _shot(self) -> np.ndarray | None:
@@ -352,7 +360,7 @@ class Walker:
             why = self.look()
             while not why and not self.should_stop() and self.clock() < t_end:
                 now = self.clock()
-                if self.cell in self.zone.walk:
+                if self.cell in self.zone.walk or self._on_trip():
                     self._out = self._gave_up = 0
                     self.walls = {w: t for w, t in self.walls.items() if now - t < WALL_S}
                 elif self._out > OUT_S:
@@ -384,7 +392,7 @@ class Walker:
             return Step("andando", moved, trouble=why)
         finally:
             self.release()
-            if self.zone and self.cell not in self.zone.walk:
+            if self.zone and self.cell not in self.zone.walk and not self._on_trip():
                 self._out += self.clock() - t0
             if moved:
                 self.trace(f"ritmo: {moved} tiles, {self._looks / max(0.1, self.clock() - t0):.0f} olhadas/s, "
@@ -398,7 +406,7 @@ class Walker:
             green = self.cell in self.zone.walk
             end = self.cell[0] + DIRS[key][0] * n, self.cell[1] + DIRS[key][1] * n
             edge = green and self.zone.edge(end, key) and not self._wall(end, key)
-            if came and (self.lessons.corner(self.cell, came, key) or edge and n == 1
+            if came and (not self._on_trip() and self.lessons.corner(self.cell, came, key) or edge and n == 1
                          or green and not self._seen and self.zone.tight(self.cell, came, key)):
                 came = ""                       # já virou aqui fora do lugar, ou é rente à borda: para e confere antes
                 if not self._settle(self.cell):
@@ -431,7 +439,7 @@ class Walker:
                     img = self.img
                     return ("battle" if img is not None and self.quick_battle(img) else "lost"), moved
                 n = abs(self.cell[0] - a[0]) + abs(self.cell[1] - a[1])
-                if came and self._missed_corner(a, came, key):
+                if came and not self._on_trip() and self._missed_corner(a, came, key):
                     pass                                  # não é parede: a curva é que foi feita fora do lugar
                 elif how == "blocked":                    # mesmo tendo andado antes: é ali que não passa
                     self._bump(self.cell, key)
@@ -461,6 +469,15 @@ class Walker:
     def _bump(self, c: Cell, key: str) -> None:
         """Não saiu do lugar: pode ter sido só um engasgo do jogo. Parede é quando acontece de novo."""
         now = self.clock()
+        if self._on_trip():
+            dx, dy = DIRS[key]
+            x, y = c[0] + dx, c[1] + dy
+            if (x, y) in self.zone.walk:                  # por ali se passa: é alguém, visto de qualquer lado
+                for k, (ex, ey) in DIRS.items():
+                    self.walls[((x - ex, y - ey), k)] = now - WALL_S + PERSON_S
+            else:
+                self.walls[(c, key)] = now
+            return
         if c not in self.zone.walk:                       # fora do verde: tenta por outro lado, sem insistir
             self.walls[(c, key)] = now
             self.zone.shut.add((c, key))

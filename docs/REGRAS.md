@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-176**.
+  só fica o que vale hoje. O próximo código livre é o **RN-181**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -147,7 +147,7 @@ Forma de evento (“Christmas Dunsparce”, ou desenho diferente) vale como shin
 ### RN-140 — Registro dos encontros (D)
 De cada encontro fica uma imagem pequena em `frames/encontros/` e uma linha em `encontros.csv`: espécie, nível, quanto o
 desenho se parece com o normal, sinais de raro, título lido e resultado. Ficam por 3 dias (RN-119). Em
-**Caça → Shiny → Ver os encontros guardados**, uma página mostra primeiro os raros, os diferentes e os vistos pela 1ª vez.
+**Captura → Shiny e raros → Ver os encontros guardados**, uma página mostra primeiro os raros, os diferentes e os vistos pela 1ª vez.
 
 ### RN-025 — Selvagem só com certeza (P)
 Título da batalha ambíguo não é tratado como selvagem (nada de capturar ou fugir do Pokémon de outro
@@ -397,7 +397,7 @@ A jogadora leva a personagem uma vez, da zona de caça ao balcão e de volta, e 
 em que começou**: outra zona precisa do seu. Não é vídeo: `trajeto.json` tem cada tile, na ordem, as saídas (portas) e as
 teclas e cliques do balcão; as fotos servem só para saber onde ela está. Voltas à toa são retiradas.
 - **Quando**: Pokécenter, se o 1º não aguenta lutar, não há item que resolva e só sobrou quem adormece (RN-134), ou
-  ninguém; Pokémart, com menos de `trips.balls_below` Pokébolas. Fora da batalha. Se foi e não resolveu, só vai de novo
+  ninguém; Pokémart, pela lista de compras (RN-180). Fora da batalha. Se foi e não resolveu, só vai de novo
   depois de 10 minutos.
 - **Como**: de onde estiver, vai ao passo mais próximo e segue os gravados. No caminho, foge do que não é para capturar.
   Alguém na frente: contorna, de preferência por onde já se sabe que passa.
@@ -411,8 +411,32 @@ teclas e cliques do balcão; as fotos servem só para saber onde ela está. Volt
 - Conversa no meio do caminho é repetida, mas não conta como balcão: no Pokécenter, balcão é onde a equipe ficou
   cheia. Gravação sem o balcão, ou sem a volta, não é guardada.
 
+### RN-176 — Comprar no Pokémart (D)
+No balcão, o bot repete a conversa gravada até a loja abrir; o que a jogadora comprou na gravação não importa. Daí em diante
+segue a lista (RN-180): acha cada item (rolando, se preciso), escreve a quantidade que falta, **confere o número na tela** e
+só então compra e confirma. Quantidade que não confere não é comprada; item que a loja não vende fica no registro e não é
+motivo para voltar a ela; acabou o dinheiro, para por ali e só tenta de novo depois de 1 hora. No fim fecha a janela e volta.
+
+### RN-180 — Lista de compras: mínimo e até ter (D)
+Em Pokécenter e Pokémart, cada item tem um **mínimo** e **até quanto ter** (`shop.balls`, `shop.potions`, `shop.cures`,
+`shop.others`, `shop.training`). Quando um chega ao mínimo, ela vai ao Pokémart e completa: com mínimo 50, até ter 100 e 47 na
+mochila, compra 53. Na mesma ida completa todos os outros da lista. Lista vazia: não vai às compras.
+- **Catálogo**: tudo o que os Pokémarts e as lojas de departamento do PRO vendem, com preço e efeito (`data/loja.json`, da
+  wiki do jogo), e uma estimativa de quanto custa cada ida.
+- **Quanto há**: a mochila é aberta no mapa no começo da caça e a cada 40 minutos (itens, bolas e remédios). No meio, a conta
+  segue pelo que o bot usa e compra, e pelo que a mochila da batalha mostra.
+
+### RN-177 — Gente no caminho (D)
+Pessoas e Pokémon andam pelos mapas. Quem barra um tile do trajeto é contornado na primeira batida, pelo lado mais curto.
+Sem espaço, ou se a volta for grande, ela recua 3 tiles para dar passagem e tenta de novo. O tile fica marcado por 6
+segundos só, porque quem estava ali pode ter saído. Nada disso fica guardado como parede.
+
+### RN-178 — Sem False Swipe, vai ao Pokécenter (D)
+Com `trips.no_false_swipe`, vai ao Pokécenter quando acaba o PP do False Swipe em todos da equipe que têm o golpe. Só
+depois de lidas as fichas de toda a equipe.
+
 ### RN-155 — Ver e corrigir o trajeto (D)
-Em Caça → “Ver o caminho do Pokécenter” (ou do Pokémart), o trajeto gravado aparece sobre a foto de cada lugar, trecho a
+Em Pokécenter e Pokémart → “Ver o caminho”, o trajeto gravado aparece sobre a foto de cada lugar, trecho a
 trecho: por onde anda, em que ordem, onde acaba, para que lado sai ou vira, e como ela sai da grama até o começo dele. Dá
 para pintar outro caminho, mudar o fim e marcar o que evitar. Trecho com buraco não é salvo: o aviso diz qual e o que
 falta. As teclas do balcão não mudam aqui: para isso, grava-se de novo.
@@ -497,7 +521,7 @@ Windows. Se ela ligar o Telegram ou o Discord, saem também o texto dos avisos, 
 ao gravar um trajeto, com o jogo na frente e só as do jogo (a de parar vale sempre).
 
 ### RN-145 — Aviso no celular, pelo Telegram (D)
-Desligado por padrão (`notify.enabled`), em Avisos e limites. Quem manda é um robô criado por ela no BotFather; o hPRO usa
+Desligado por padrão (`notify.enabled`), em Avisos. Quem manda é um robô criado por ela no BotFather; o hPRO usa
 a chave do robô, nunca a conta, a senha ou o código dela. Para ligar, ela cola a chave e toca em Começar na conversa que
 abre: um código no endereço garante que é ela, e o robô só escreve para essa conversa. Avisa de raro (e de como terminou)
 e de caça parada, seja uma pausa que precisa dela, o limite atingido ou erros seguidos; parar pelo botão ou pela tecla não
@@ -558,6 +582,10 @@ Cada raro, com o fim que teve, e cada captura vão para `frames/achados.csv`, ta
 Janela própria: pintar (arrastar, ou Shift + arrastar para retângulo), vermelho, apagar, desfazer e ver onde a
 personagem está. “Salvar e usar” só escolhe a zona se der para caçar nela; senão, salva e diz o que falta.
 
+### RN-179 — Três tipos de caça (D)
+Andando, surfando e pescando (`hunt_mode`). Cada um guarda a sua zona, e a lista de zonas mostra só as do tipo escolhido.
+Hoje só se caça andando; nos outros dois já dá para fotografar e pintar a zona, e Iniciar avisa que ainda não estão prontos.
+
 ### RN-156 — Escolher a zona com pesquisa (D)
 A zona de caça é escolhida num seletor pesquisável, uma por vez, em ordem de nome (Route 2 antes de Route 10), com os
 trajetos que cada uma já tem gravados.
@@ -572,9 +600,9 @@ Valores 0–1 aparecem em %, opções fechadas aparecem com rótulos legíveis e
 técnico; números têm limites.
 
 ### RN-052 — Cada opção aparece uma vez e se salva sozinha (D)
-Páginas: Painel (o que está acontecendo, números, mapa ao vivo e registro), Caça, Batalha, Avisos e limites,
-Ajustes. Toda opção do `config.yaml` está no HUD uma única vez (menos
-a posição da janela e o endereço do Ollama) e é gravada assim que muda. O que é técnico ou tem um valor certo é
+Páginas: Painel (o que está acontecendo, números, mapa ao vivo e registro), Caça (tipo, zona, descanso, quando
+parar), Captura, Batalha, Pokécenter e Pokémart, Avisos, Ajustes. Toda opção do `config.yaml` está no HUD uma única vez (menos
+a posição da janela, a zona guardada dos outros tipos de caça e o endereço do Ollama) e é gravada assim que muda. O que é técnico ou tem um valor certo é
 constante no código, não opção. O seletor de Pokémon é pesquisável e de seleção múltipla.
 
 ### RN-054 — Registro para quem joga (D)

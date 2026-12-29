@@ -1,4 +1,6 @@
+hunt_mode: walk
 zone: ''
+zones: {}
 window:
   exe_path: ''
   input: background
@@ -6,6 +8,8 @@ window:
 reopen:
   enabled: false
   server: gold
+rest:
+  enabled: true
 catch:
   enabled: true
   targets: []
@@ -33,13 +37,17 @@ shiny:
   use_status: true
 trips:
   enabled: true
-  balls_below: 5
-rest:
-  enabled: true              # a cada 10 a 30 batalhas, 1 a 3 min parada (sorteado)
+  no_false_swipe: true
+shop:
+  balls: {}
+  potions: {}
+  cures: {}
+  others: {}
+  training: {}
 safety:
   max_battles: 0
   max_minutes: 0
-  stop_at: ''                # '22:30' = para na próxima vez que o relógio chegar aí
+  stop_at: ''
   decline_invites: true
   attention_resume_min: 30.0
 vision:
@@ -49,9 +57,9 @@ vision:
 notify:
   enabled: false
   rare: true
-  photo: true                # junto, a foto da batalha com ele
+  photo: true
   needs: true
-  commands: true             # obedecer ao que você manda na conversa com o robô
+  commands: true
 learn_moves: smart
 evolve: 'yes'
 hud_geometry: ''

@@ -24,6 +24,8 @@ FULL = 0.97                            # HP de quem acabou de ser curado
 PATCH = (70, 24)                       # em volta de um clique gravado: o bot só clica se a tela estiver igual ali
 RED = 15.0                             # vermelho é o que não é para caçar, não uma parede: só se for bem mais curto
 LEAD = 0.15                            # por onde ela marcou os pontos brancos: quase de graça
+FAR = 45.0                             # volta maior que isto para contornar alguém: antes, dá passagem
+BACK = 3                               # tiles que recua para dar passagem
 UNKNOWN = 6.0                          # um tile por onde ela nunca passou custa como seis dos conhecidos
 
 
@@ -283,7 +285,11 @@ class Track:
     """Faz o papel da zona para a caminhada: em vez de percorrer o verde, segue os passos gravados até o último.
 
     Se ela não está sobre o trajeto (saiu da grama em outro ponto, alguém no caminho), vai ao passo mais próximo, de
-    preferência por onde já se sabe que dá para andar."""
+    preferência por onde já se sabe que dá para andar.
+
+    Pessoas e Pokémon andam pelos mapas (RN-177). Quem barra um tile do caminho é alguém: contorna. Sem espaço para
+    isso, recua para dar passagem (há quem só ande por ali) e tenta de novo."""
+    people = True
 
     def __init__(self, photo: PhotoMap, path: list[Cell], also: set[Cell] = frozenset(), lead=()):
         self.path = path
@@ -294,6 +300,8 @@ class Track:
         self.walk = set(path) | set(also) | self.lead | photo.of(WALK)
         self._i = 0                                      # até que passo já chegou
         self.shut: set[tuple[Cell, str]] = set()
+        self._held_at = -1                               # o passo em que alguém fechou a passagem
+        self._waits = 0                                  # vezes seguidas em que alguém fechou a passagem
 
     def reset(self) -> None:
         pass
@@ -317,12 +325,29 @@ class Track:
                     break                                # um tile que a gravação pulou, ou alguém na frente
                 keys.append(key)
             if keys:
+                if self._i > self._held_at:
+                    self._waits = 0
                 return legs(keys)
-        keys = self._detour(here, wall)
+        keys, cost = self._detour(here, wall)
+        if ahead and (not keys or cost > FAR and self._waits < 4):
+            self._waits, self._held_at = self._waits + 1, max(self._i, self._held_at)
+            back = self._back_off(here, wall) if self._waits % 2 else []
+            return legs(back) if back else None
         return legs(keys) if keys else None
 
-    def _detour(self, here: Cell, wall) -> list[str]:
-        """O caminho mais barato até um dos próximos passos."""
+    def _back_off(self, here: Cell, wall) -> list[str]:
+        """Uns passos para trás, por onde veio."""
+        out, c = [], here
+        for prev in self.path[max(0, self._i - BACK):self._i][::-1]:
+            key = next((k for k, d in DIRS.items() if (c[0] + d[0], c[1] + d[1]) == prev), "")
+            if not key or wall(c, key):
+                break
+            out.append(key)
+            c = prev
+        return out
+
+    def _detour(self, here: Cell, wall) -> tuple[list[str], float]:
+        """O caminho mais barato até um dos próximos passos, e quanto custa."""
         goals = {c: k for k, c in enumerate(self.path) if k > self._i or (k == self._i and c != here)}
         cost: dict[Cell, float] = {here: 0.0}
         prev: dict[Cell, tuple[Cell, str]] = {}
@@ -336,7 +361,7 @@ class Track:
                 while c != here:
                     c, key = prev[c]
                     out.append(key)
-                return out[::-1]
+                return out[::-1], d
             if len(cost) > 6000:
                 break
             for key, (dx, dy) in DIRS.items():
@@ -348,4 +373,4 @@ class Track:
                 if e < cost.get(n, 1e9):
                     cost[n], prev[n] = e, (c, key)
                     heapq.heappush(heap, (e, n))
-        return []
+        return [], 0.0

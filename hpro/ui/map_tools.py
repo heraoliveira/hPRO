@@ -5,6 +5,8 @@ import time
 from pathlib import Path
 from tkinter import messagebox, simpledialog
 
+from ..config import MODES
+
 FRAMES = Path("frames")
 
 
@@ -54,6 +56,8 @@ class MapTools:
         """O que falta para a zona escolhida servir ('' = nada)."""
         from ..control.photomap import PhotoMap
         from ..control.zone import Zone
+        if self.app.cfg.hunt_mode != "walk":
+            return f"A caça {MODES[self.app.cfg.hunt_mode]} ainda não está pronta: escolha “Andando” na página Caça."
         if not self.app.cfg.zone:
             return "Escolha a zona de caça na página Caça, ou fotografe um lugar novo."
         try:
@@ -93,11 +97,14 @@ class MapTools:
                                       parent=self.app)
         if not name or not name.strip():
             return
+        mode = self.app.cfg.hunt_mode
+        if mode != "walk":                            # a mesma rota pode ter uma zona de cada tipo
+            name = f"{name.strip()} ({MODES[mode]})"
         if slug(name) in list_areas() and not messagebox.askyesno(
                 "hPRO", f"Já existe uma zona “{name.strip()}”. Fotografar de novo apaga a foto e a pintura dela. "
                         "Continuar?", parent=self.app):
             return
-        self._start(PhotoMap(name.strip()), paint=False, new=True)
+        self._start(PhotoMap(name.strip(), mode=mode), paint=False, new=True)
 
     def _chosen(self):
         from ..control.photomap import PhotoMap

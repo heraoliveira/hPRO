@@ -5,6 +5,7 @@ import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
 
+from ..config import MODES
 from ..pokemon_catalog import pokemon_catalog
 from . import choices as ch
 from .fields import (
@@ -12,10 +13,12 @@ from .fields import (
     ChoiceField,
     ClockField,
     Field,
+    ModeField,
     NumberField,
     PathField,
     PercentField,
     PickerField,
+    ShopField,
     ZoneField,
     pokemon_summary,
 )
@@ -30,17 +33,22 @@ class OptionPages:
     def __init__(self, app, parent):
         self.app = app
         self.fields: dict[str, Field] = {}
-        self.frames = {key: ttk.Frame(parent) for key in ("hunt", "battle", "limits", "setup")}
-        self._page_hunt(self.frames["hunt"])
-        self._page_battle(self.frames["battle"])
-        self._page_limits(self.frames["limits"])
-        self._page_setup(self.frames["setup"])
+        self.bars: list[tuple[ttk.Frame, ttk.Frame]] = []       # (parada, gravando)
+        self.frames = {}
+        for key, page in (("hunt", self._page_hunt), ("catch", self._page_catch), ("battle", self._page_battle),
+                          ("trips", self._page_trips), ("alerts", self._page_alerts), ("setup", self._page_setup)):
+            self.frames[key] = ttk.Frame(parent)
+            page(self.frames[key])
 
     def recording(self, on: bool) -> None:
-        """Gravando a zona: só o que faz sentido agora."""
-        for idle, busy in ((self.rec_idle, self.rec_on), (self.trip_idle, self.trip_on)):
+        """Gravando a zona ou um trajeto: só o que faz sentido agora."""
+        for idle, busy in self.bars:
             (idle if on else busy).grid_remove()
             (busy if on else idle).grid()
+
+    def show_mode(self, mode: str) -> None:
+        put(self.mode_note, text="" if mode == "walk" else
+            f"A caça {MODES[mode]} ainda não está pronta para usar. Dá para fotografar e pintar a zona dela.")
 
     def show_trips(self, text: str) -> None:
         put(self.trip_state, text=text)
@@ -107,38 +115,38 @@ class OptionPages:
         self._row(card, "Ordem de uso", f"{sect}.ball_order", ChoiceField(card, ch.BALL_ORDER, 44))
 
     def _page_hunt(self, p) -> None:
-        self._header(p, "🎯  Caça", "Onde andar e o que capturar.")
+        self._header(p, "🎯  Caça", "Como e onde caçar, quando descansar e quando parar.")
         c = self._card(p, "Zona de caça", "Fotografe o lugar andando por ele e pinte de verde onde ela vai caçar. "
                                           "O verde é uma cerca: ela percorre ele todo e não sai de lá.")
+        self._row(c, "Tipo de caça", "hunt_mode", ModeField(c, self.app, ch.HUNT_MODES), "cada tipo guarda a sua zona")
         self._row(c, "Zona", "zone", ZoneField(c, self.app))
-        self.rec_idle = self._buttons(c, ("📷  Fotografar lugar novo", self.app.maps.new_photo),
-                                      ("🖌  Pintar", self.app.maps.edit), ("🚶  Marcar andando", self.app.maps.mark))
-        c._row -= 1                                 # na gravação, os botões dão lugar a um só: Concluir
-        self.rec_on = self._buttons(c, ("⏹  Concluir gravação", self.app.maps.finish))
-        self.rec_on.grid_remove()
-
-        c = self._card(p, "Pokécenter e Pokémart",
-                       "Leve-a uma vez: da zona de caça até o balcão e de volta. O hPRO guarda cada passo e o que você "
-                       "faz lá, e repete quando precisar. Batalha no caminho não atrapalha: lute ou fuja e "
-                       "continue. O registro avisa quando a volta foi reconhecida. O trajeto vale só para a zona "
-                       "escolhida acima.")
-        self._check(c, "Ir quando precisar", "trips.enabled",
-                    "ao Pokécenter quando ninguém da equipe aguenta mais lutar")
-        self._row(c, "Ir ao Pokémart com menos de", "trips.balls_below", NumberField(c, 0, 99),
-                  "Pokébolas na mochila; compra o que você comprou na gravação")
-        self.trip_state = ttk.Label(c, style="Hint.TLabel", justify="left")
-        self.trip_state.grid(row=c._row, column=0, columnspan=2, sticky="we", pady=(8, 0))
+        self.mode_note = ttk.Label(c, style="Hint.TLabel", justify="left")
+        self.mode_note.grid(row=c._row, column=0, columnspan=2, sticky="we")
+        wrap(self.mode_note)
         c._row += 1
-        self.trip_idle = self._buttons(
-            c, ("👣  Gravar até o Pokécenter", lambda: self.app.maps.record_trip("pokecenter")),
-            ("👣  Gravar até o Pokémart", lambda: self.app.maps.record_trip("pokemart")))
-        c._row -= 1
-        self.trip_on = self._buttons(c, ("⏹  Concluir gravação", self.app.maps.finish))
-        self.trip_on.grid_remove()
-        self._buttons(c, ("🗺  Ver o caminho do Pokécenter", lambda: self.app.maps.edit_trip("pokecenter")),
-                      ("🗺  Ver o caminho do Pokémart", lambda: self.app.maps.edit_trip("pokemart")))
+        self._recorder(c, ("📷  Fotografar lugar novo", self.app.maps.new_photo),
+                       ("🖌  Pintar", self.app.maps.edit), ("🚶  Marcar andando", self.app.maps.mark))
 
-        c = self._card(p, "Captura")
+        c = self._card(p, "Descanso")
+        self._check(c, "Ficar parada um pouco entre as batalhas", "rest.enabled",
+                    "a cada 10 a 30 batalhas, de 1 a 3 min sem o hPRO mandar nada ao jogo; os dois são sorteados")
+
+        c = self._card(p, "Parar sozinho", "0 = sem limite.")
+        self._row(c, "Depois de quantas batalhas", "safety.max_battles", NumberField(c, 0, 100000, 50))
+        self._row(c, "Depois de quantos minutos", "safety.max_minutes", NumberField(c, 0, 10000, 15))
+        self._row(c, "Às (hora)", "safety.stop_at", ClockField(c), "ex.: 22:30. Vale uma vez; vazio = não parar")
+
+    def _recorder(self, card, *buttons: tuple[str, Callable[[], None]]) -> None:
+        """Botões que, durante uma gravação, dão lugar a um só: Concluir."""
+        idle = self._buttons(card, *buttons)
+        card._row -= 1
+        busy = self._buttons(card, ("⏹  Concluir gravação", self.app.maps.finish))
+        busy.grid_remove()
+        self.bars.append((idle, busy))
+
+    def _page_catch(self, p) -> None:
+        self._header(p, "🔴  Captura", "Quem capturar, com que bolas, e o que muda quando aparece um raro.")
+        c = self._card(p, "Pokémon comuns")
         self._check(c, "Capturar Pokémon", "catch.enabled")
         self._pokemon(c, "Quero capturar", "catch.targets", "Pokémon para capturar")
         self._check(c, "E todo Pokémon que ainda não tenho", "catch.catch_uncaught",
@@ -148,18 +156,51 @@ class OptionPages:
         self._balls(c, "catch")
         self._row(c, "Máximo de bolas por batalha", "catch.max_balls", NumberField(c, 1, 99))
         self._check(c, "Paralisar/adormecer antes de jogar a bola", "catch.use_status",
-                    "só nas capturas normais; os raros têm a deles, logo abaixo")
+                    "só nas capturas comuns; os raros têm a deles, logo abaixo")
 
-        c = self._card(p, "✨ Shiny", "Antes do primeiro golpe o bot confere o “S” dourado, o título e o anúncio no "
-                                     "chat. Um shiny nunca é derrubado.")
+        c = self._card(p, "✨  Shiny e raros", "Antes do primeiro golpe o bot confere o “S” dourado, o título e o "
+                                               "anúncio no chat. Um shiny nunca é derrubado.")
         self._check(c, "Sempre capturar shiny (mesmo se estiver na lista de fuga)", "shiny.always_catch")
         self._check(c, "Tratar formas de evento como shiny (ex.: Christmas)", "shiny.forms")
         self._balls(c, "shiny")
         self._check(c, "Paralisar/adormecer antes de jogar a bola", "shiny.use_status", "só nos shinies e raros")
         self._buttons(c, ("🖼  Ver os encontros guardados", self.app.open_album))
 
+    def _page_trips(self, p) -> None:
+        self._header(p, "🏥  Pokécenter e Pokémart", "Quando ir curar a equipe, quando ir às compras e o que trazer.")
+        maps = self.app.maps
+        c = self._card(p, "Trajetos", "Leve-a uma vez da zona de caça até o balcão e de volta: o hPRO guarda o caminho "
+                                      "e repete quando precisar. Batalha no caminho não atrapalha, e quem estiver na "
+                                      "frente é contornado. Cada zona de caça tem os seus.")
+        self._check(c, "Ir sozinha quando precisar", "trips.enabled")
+        self.trip_state = ttk.Label(c, style="Hint.TLabel", justify="left")
+        self.trip_state.grid(row=c._row, column=0, columnspan=2, sticky="we", pady=(4, 0))
+        c._row += 1
+
+        c = self._card(p, "🏥  Pokécenter", "Ela vai sempre que ninguém da equipe aguenta mais lutar.")
+        self._check(c, "Ir também quando acabar o PP do False Swipe", "trips.no_false_swipe",
+                    "se alguém da equipe tem o golpe")
+        self._recorder(c, ("👣  Gravar o caminho", lambda: maps.record_trip("pokecenter")),
+                       ("🗺  Ver o caminho", lambda: maps.edit_trip("pokecenter")))
+
+        c = self._card(p, "🛒  Pokémart", "Ela vai quando um item da lista de compras chega ao mínimo. Na gravação "
+                                          "basta abrir a loja: o que comprar quem diz é a lista.")
+        self._recorder(c, ("👣  Gravar o caminho", lambda: maps.record_trip("pokemart")),
+                       ("🗺  Ver o caminho", lambda: maps.edit_trip("pokemart")))
+
+        c = self._card(p, "Lista de compras", "Para cada item, o mínimo e até quanto ter. Ex.: mínimo 50 e ter 100: "
+                                              "com 47 na mochila, ela vai e compra 53. Na mesma ida completa os "
+                                              "outros da lista. Lista vazia: ela não vai às compras.")
+        for key, title, help in (("balls", "Pokébolas", ""),
+                                 ("potions", "Poções", "de HP, de PP e para levantar quem desmaiou"),
+                                 ("cures", "Cura de status", "veneno, paralisia, sono…"),
+                                 ("others", "Viagem", "Escape Rope, Repel e outros"),
+                                 ("training", "Treino e evolução", "vitaminas, pedras e itens de segurar")):
+            self._row(c, title, f"shop.{key}", ShopField(c, self.app, title, key), help)
+
     def _page_battle(self, p) -> None:
-        self._header(p, "⚔  Batalha", "O bot escolhe o golpe pelos tipos, poder, precisão e PP.")
+        self._header(p, "⚔  Batalha", "De quem fugir, itens, trocas e golpes. O golpe de cada turno sai dos tipos, "
+                                       "poder, precisão e PP.")
         c = self._card(p, "Fuga")
         self._check(c, "Fugir de tudo que não for para capturar", "battle.run_from_all_others")
         self._pokemon(c, "Sempre fugir de", "battle.run_from", "Pokémon dos quais fugir")
@@ -177,21 +218,12 @@ class OptionPages:
         self._check(c, "Trocar de Pokémon quando o ativo não aguenta mais", "battle.switch_weak")
         self._row(c, "Trocar quando o HP dele cair abaixo de", "battle.switch_hp", PercentField(c))
 
-        c = self._card(p, "Golpes")
+        c = self._card(p, "Golpes e evolução")
         self._row(c, "Quando puder aprender um golpe novo", "learn_moves", ChoiceField(c, ch.LEARN_MOVES, 46))
         self._row(c, "Quando um Pokémon for evoluir", "evolve", ChoiceField(c, ch.EVOLVE, 24))
 
-    def _page_limits(self, p) -> None:
-        self._header(p, "🔔  Avisos e limites", "Quando parar e o que fazer quando o jogo precisar de você.")
-        c = self._card(p, "Parar sozinho", "0 = sem limite.")
-        self._row(c, "Depois de quantas batalhas", "safety.max_battles", NumberField(c, 0, 100000, 50))
-        self._row(c, "Depois de quantos minutos", "safety.max_minutes", NumberField(c, 0, 10000, 15))
-        self._row(c, "Às (hora)", "safety.stop_at", ClockField(c), "ex.: 22:30. Vale uma vez; vazio = não parar")
-
-        c = self._card(p, "Descanso")
-        self._check(c, "Ficar parada um pouco entre as batalhas", "rest.enabled",
-                    "a cada 10 a 30 batalhas, de 1 a 3 min sem o hPRO mandar nada ao jogo; os dois são sorteados")
-
+    def _page_alerts(self, p) -> None:
+        self._header(p, "🔔  Avisos", "O que fazer quando o jogo precisar de você, e o que mandar para o celular.")
         c = self._card(p, "Quando precisar de você", "O bot pausa, apita e avisa no topo.")
         self._check(c, "Recusar convites de outros jogadores", "safety.decline_invites",
                     "batalha, troca, amizade, grupo: clica em No e segue caçando. Desligado: pausa e você escolhe")
