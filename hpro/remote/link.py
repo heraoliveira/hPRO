@@ -25,7 +25,7 @@ class Remote:
     def __init__(self, app, tg: Messenger | None = None):
         self.app, self.tg = app, tg or app.telegram          # o Telegram ou o Discord: um Remote para cada
         self.pages = Pages(app)
-        self.orders = Orders(app, lambda text: self.tg.post(text))
+        self.orders = Orders(app, self._tell)
         self._over = threading.Event()
         self.chat = Chat(app, self.pages, self._show, self._over)
         self._heard: queue.Queue[tuple[Said, bool]] = queue.Queue()          # (o que ela mandou, ficou esperando)
@@ -50,7 +50,8 @@ class Remote:
             try:
                 if live and self.tg.greeted != __version__:      # já recebeu o que estava esperando
                     self.tg.greet(__version__, f"✅ hPRO {__version__} no ar.", FIXED, PANELS)
-                    self._out.put((Page("Toque para abrir os painéis.", [[("🏠 Abrir o menu", "p:menu")]]), Said()))
+                    self._out.put((self.pages.page("menu", f"✅ hPRO {__version__} no ar.") if self.tg.keeps_menu else
+                                   Page("Toque para abrir os painéis.", [[("🏠 Abrir o menu", "p:menu")]]), Said()))
                 after, live = self.listen_once(after, live)
                 fails = 0
             except MessengerError as e:
@@ -113,7 +114,17 @@ class Remote:
             name, rest = parse("/" + order)
         if name in LOOK:
             return self.pages.page(name)
-        return Page(LATE, NEXT) if late else Page(esc(self.orders.do(name, rest)), NEXT)
+        return self._note(LATE if late else self.orders.do(name, rest))
+
+    def _note(self, text: str) -> Page:
+        return self.pages.page("menu", text) if self.tg.keeps_menu else Page(esc(text), NEXT)
+
+    def _tell(self, text: str) -> None:
+        """O que só se soube depois da ordem."""
+        if self.tg.keeps_menu:
+            self._out.put((self._note(text), Said()))
+        else:
+            self.tg.post(text)
 
     def _tapped(self, tap: str, late: bool) -> Page | None:
         """Um botão dos painéis: abre outro, ou faz e mostra o mesmo painel já mudado."""
@@ -158,7 +169,11 @@ class Remote:
     def _show(self, page: Page, at: int = 0) -> int:
         """Põe a página na conversa, no lugar da mensagem `at` se der. Devolve o número da mensagem."""
         try:
-            return self.tg.show(page.text, page.buttons, at)
+            n = self.tg.show(page.text, page.buttons, at, page.panel)
+            if self.tg.keeps_menu and not at and not page.panel:         # a conversa andou: o menu desce junto
+                menu = self.pages.page("menu")
+                self.tg.show(menu.text, menu.buttons, 0, True)
+            return n
         except MessengerError as e:
             self.app.trace(f"⚠ a resposta não chegou ao {self.tg.name}: {e}")
             return 0

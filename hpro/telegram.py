@@ -93,7 +93,8 @@ class Telegram(Messenger):
             raise TelegramError("o Telegram ainda não está ligado")
         self._call(self.key, "sendPhoto", _limit=60, _photo=jpg, chat_id=self.chat, caption=caption[:1000])
 
-    def show(self, text: str, buttons: list[list[tuple[str, str]]], at: int = 0) -> int:
+    def show(self, text: str, buttons: list[list[tuple[str, str]]], at: int = 0,
+             panel: bool = False) -> int:
         """Um painel (em HTML): troca o que está na mensagem `at`; se não der, manda outra. Devolve o número dela."""
         if not self.ready:
             raise TelegramError("o Telegram ainda não está ligado")

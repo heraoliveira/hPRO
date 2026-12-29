@@ -149,8 +149,8 @@ class Battle(Part):
             self.bot.tell("rare", f"{'🎉' if 'capturado' in result else '⚔'} {name}: {result}", self._shot)
             if "capturado" in result:
                 self.bot.breaks.caught_rare()
-        if "capturado" in result:
-            self.bot.pin("capturas", f"🎉 {name}{lv}: {result}", self._shot)
+        if "capturado" in result:                    # o raro já tocou no canal dele
+            self.bot.pin("capturas", f"🎉 {name}{lv}: {result}", self._shot, quiet=self.ctx.shiny_alerted)
         self.trace(f"🏁 fim da batalha vs {enemy}: {result} ({self.ctx.turns} turnos)")
         if self.ctx.record is not None:
             try:

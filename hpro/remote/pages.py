@@ -29,6 +29,7 @@ MANY = 8                          # alvos com botão de tirar; mais que isso, s�
 class Page:
     text: str
     buttons: list[list[tuple[str, str]]] = field(default_factory=list)
+    panel: bool = False              # um dos painéis: onde só há um, entra no lugar dele
 
 
 class Pages:
@@ -44,7 +45,7 @@ class Pages:
     def page(self, name: str, note: str = "") -> Page:
         """O painel, com o resultado do que ela acabou de fazer em cima."""
         p = getattr(self, f"_{name}")()
-        return Page(f"{esc(note)}\n\n{p.text}" if note else p.text, p.buttons)
+        return Page(f"{esc(note)}\n\n{p.text}" if note else p.text, p.buttons, True)
 
     # ------------------------------------------------------------ começo
     def _menu(self) -> Page:

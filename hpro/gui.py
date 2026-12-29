@@ -368,13 +368,15 @@ class App(tk.Tk):
         if self.cfg.window.input == "real" and self.covers_game():
             self.iconify()
         self.bot = Bot(self.cfg, log=self.log, trace=self.trace, persist=lambda: self.cfg.save(CFG_PATH),
-                       tell=self.tell_her, pin=lambda where, text, jpg: self.discord.pin(where, esc(text), jpg))
+                       tell=self.tell_her,
+                       pin=lambda where, text, jpg, quiet: self.discord.pin(where, esc(text), jpg, quiet))
         self.bot.start(open_game)
 
     def tell_her(self, text: str, photo: bytes | None = None) -> None:
-        """Em todos os que ela ligou."""
-        for robot in (self.telegram, self.discord):
-            robot.post(text, photo)
+        """No celular. No Discord, com os canais criados, quem avisa são eles: o privado fica só para o menu."""
+        self.telegram.post(text, photo)
+        if not self.discord.channels:
+            self.discord.post(text, photo)
 
     def start_from_afar(self) -> str:
         """Iniciar pelo celular: nenhuma janela de aviso, que ficaria aberta sem ninguém para fechar. '' = começou."""

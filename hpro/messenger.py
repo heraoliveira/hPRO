@@ -39,6 +39,7 @@ class Messenger:
     trace: Callable
     path: Path
     ready = False
+    keeps_menu = False                               # um painel só, sempre embaixo de tudo na conversa
 
     def send(self, text: str) -> None:
         raise NotImplementedError
@@ -54,22 +55,24 @@ class Messenger:
         if self.ready:
             threading.Thread(target=self._post, args=(text, photo), kwargs=to, daemon=True, name="hpro-aviso").start()
 
-    def _post(self, text: str, photo: bytes | None = None, **to) -> None:
+    def _post(self, text: str, photo: bytes | None = None, **to) -> bool:
+        """True = chegou."""
         if photo:
             try:
                 self.send_photo(photo, text, **to)
-                return
+                return True
             except MessengerError as e:               # o aviso vale mais que a foto: vai sem ela
                 self.trace(f"⚠ a foto não foi para o {self.name}: {e}")
         for wait in (5.0, 30.0, 0.0):
             try:
                 self.send(text, **to)
-                return
+                return True
             except MessengerError as e:
                 if not wait or e.code in (400, 401, 403, 404):      # insistir não resolve
                     self.trace(f"⚠ o aviso não chegou ao {self.name}: {e}")
-                    return
+                    return False
                 time.sleep(max(wait, min(e.wait, 60.0)))
+        return False
 
     # ------------------------------------------------------------ guardar
     def _recall(self, take: Callable[[dict], None]) -> None:

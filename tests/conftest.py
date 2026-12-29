@@ -35,6 +35,7 @@ def _nothing_in_the_project_folder(tmp_path, monkeypatch):
 def _tk_dies_in_its_own_thread(request):
     """Uma janela fechada que o Python só recolhe depois, numa thread de outro teste, derruba o processo."""
     yield
-    windows = ("test_ui.py", "test_ciclo.py", "test_telegram.py", "test_discord.py", "test_update.py")
+    windows = ("test_ui.py", "test_ciclo.py", "test_telegram.py", "test_discord.py", "test_update.py",
+               "test_remoto.py")
     if "tkinter" in sys.modules and request.node.path.name in windows:
         gc.collect()

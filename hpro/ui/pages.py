@@ -147,13 +147,15 @@ class OptionPages:
                       can_edit=self.app.owned_editable)
         self._balls(c, "catch")
         self._row(c, "Máximo de bolas por batalha", "catch.max_balls", NumberField(c, 1, 99))
-        self._check(c, "Paralisar/adormecer antes de jogar a bola", "catch.use_status")
+        self._check(c, "Paralisar/adormecer antes de jogar a bola", "catch.use_status",
+                    "só nas capturas normais; os raros têm a deles, logo abaixo")
 
         c = self._card(p, "✨ Shiny", "Antes do primeiro golpe o bot confere o “S” dourado, o título e o anúncio no "
                                      "chat. Um shiny nunca é derrubado.")
         self._check(c, "Sempre capturar shiny (mesmo se estiver na lista de fuga)", "shiny.always_catch")
         self._check(c, "Tratar formas de evento como shiny (ex.: Christmas)", "shiny.forms")
         self._balls(c, "shiny")
+        self._check(c, "Paralisar/adormecer antes de jogar a bola", "shiny.use_status", "só nos shinies e raros")
         self._buttons(c, ("🖼  Ver os encontros guardados", self.app.open_album))
 
     def _page_battle(self, p) -> None:

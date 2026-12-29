@@ -248,8 +248,9 @@ class Bot:
 
     def tell(self, kind: str, text: str, picture=None) -> None:
         """Aviso no celular, se ela ligou esse tipo (`rare` ou `needs`), com a foto da batalha, se houver."""
-        self.pin({"rare": "raros", "needs": "avisos"}[kind], text, picture)
         n = self.cfg.notify
+        self.pin({"rare": "raros", "needs": "avisos"}[kind], text, picture if n.photo else None,
+                 quiet=not (n.enabled and getattr(n, kind)))
         if self._tell is None or not n.enabled or not getattr(n, kind):
             return
         if picture is None or not n.photo or not picture.size:
@@ -257,10 +258,12 @@ class Bot:
         else:
             self._tell(text, _jpg(picture))
 
-    def pin(self, where: str, text: str, picture=None) -> None:
-        """No canal do servidor dela, se ela criou os canais: `raros`, `capturas`, `avisos` ou `sessoes`."""
+    def pin(self, where: str, text: str, picture=None, quiet: bool = False) -> None:
+        """No canal do servidor dela, se ela criou os canais: `raros`, `capturas`, `avisos` ou `sessoes`.
+
+        `quiet`: fica no canal sem tocar o celular."""
         if self._pin is not None:
-            self._pin(where, text, None if picture is None or not picture.size else _jpg(picture))
+            self._pin(where, text, None if picture is None or not picture.size else _jpg(picture), quiet)
 
     def resume(self) -> None:
         self.walker.reset()

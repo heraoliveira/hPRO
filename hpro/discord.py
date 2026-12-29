@@ -9,7 +9,6 @@ import json
 import os
 import re
 import threading
-import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -34,7 +33,9 @@ BOARD = {"raros": ("✨-raros", "Shinies e formas raras, com a foto da batalha")
          "capturas": ("🎉-capturas", "Tudo o que foi capturado"),
          "avisos": ("🔔-avisos", "Quando a caça parou ou precisou de você"),
          "sessoes": ("📊-sessões", "O resumo de cada sessão de caça")}
-SILENT = 1 << 12                  # aparece no canal sem tocar o celular: quem avisa é o privado
+SILENT = 1 << 12                  # aparece no canal sem tocar o celular
+ANSWERS = [[("▶ Continuar", "d:controle:continuar"), ("⏹ Parar", "d:controle:parar")],
+           [("📊 Caça", "p:caca"), ("🎮 Controle", "p:controle")]]          # embaixo de cada aviso que pede algo dela
 
 
 class DiscordError(MessengerError):
@@ -67,18 +68,23 @@ def keys_here(folder: Path) -> list[str]:
 
 class Discord(Messenger):
     name = "Discord"
+    keeps_menu = True
 
     def __init__(self, trace=print, opener=None, path: Path | None = None, gateway=Gateway, vault=vault):
         self.trace = trace
         self._open, self._gateway, self._vault = opener or Line().open, gateway, vault       # injetáveis nos testes
         self.path = path or calibration.CALIB_DIR / "discord.dat"
         self._line: Gateway | None = None
+        self._hello = ""
+        self._showing = threading.RLock()                    # um painel de cada vez: só há um menu
+        self._taps: dict[int, int] = {}                      # mensagem do servidor em que ela tocou: o canal dela
         self._last = 0                                       # a última mensagem dela que já foi entregue
         self._clear()
         self._recall(self._take)
 
     def _clear(self) -> None:
         self.key, self.chat, self.owner, self.me, self.robot, self.her = "", 0, 0, 0, "", ""
+        self.menu = 0                                        # a mensagem do menu, a última do privado
         self.greeted, self.server, self.channels = "", "", {}        # `channels`: os do servidor {raros: número}
 
     def _take(self, raw: dict) -> None:
@@ -88,11 +94,12 @@ class Discord(Messenger):
         self.chat, self.owner, self.me = int(raw["chat"]), int(raw["owner"]), int(raw["me"])
         self.robot, self.her, self.greeted = str(raw["robot"]), str(raw["her"]), str(raw.get("greeted", ""))
         self.server, self.channels = str(raw.get("server", "")), {k: int(v) for k, v in raw["channels"].items()}
-        self.key = key
+        self.menu, self.key = int(raw.get("menu", 0)), key
 
     def _save(self) -> None:
         self._keep({"chat": self.chat, "owner": self.owner, "me": self.me, "robot": self.robot, "her": self.her,
-                    "greeted": self.greeted, "server": self.server, "channels": self.channels})
+                    "greeted": self.greeted, "server": self.server, "channels": self.channels,
+                    "menu": self.menu})
 
     @property
     def ready(self) -> bool:
@@ -146,17 +153,24 @@ class Discord(Messenger):
             raise DiscordError("o Discord ainda não está ligado")
         return f"/channels/{self.channels[to] if to else self.chat}/messages"
 
-    def send(self, text: str, to: str = "") -> None:
+    def send(self, text: str, to: str = "", quiet: bool = False, buttons: bool = False) -> None:
         """Manda agora, no privado ou num canal do servidor. DiscordError se não der."""
-        self._call("POST", self._post_url(to), _card(text) if to else _plain(text))
+        self._call("POST", self._post_url(to), _card(text, to, quiet) if to else _plain(text, buttons))
 
-    def send_photo(self, jpg: bytes, caption: str, to: str = "") -> None:
-        self._call("POST", self._post_url(to), _card(caption, True) if to else _plain(caption), photo=jpg, limit=60)
+    def send_photo(self, jpg: bytes, caption: str, to: str = "", quiet: bool = False,
+                   buttons: bool = False) -> None:
+        card = _card(caption, to, quiet, True) if to else _plain(caption, buttons)
+        self._call("POST", self._post_url(to), card, photo=jpg, limit=60)
 
-    def pin(self, where: str, text: str, photo: bytes | None = None) -> None:
+    def pin(self, where: str, text: str, photo: bytes | None = None, quiet: bool = False) -> None:
         """Deixa no canal do servidor, se ela criou os canais. `text` em HTML, como nos painéis."""
         if self.ready and where in self.channels:
-            self.post(text, photo, to=where)
+            threading.Thread(target=self._pin, args=(where, text, photo, quiet), daemon=True, name="hpro-canal").start()
+
+    def _pin(self, where: str, text: str, photo: bytes | None, quiet: bool) -> None:
+        """Se o canal foi apagado, um aviso que ela precisa ver vai para o privado."""
+        if not self._post(text, photo, to=where, quiet=quiet) and where in ("raros", "avisos") and not quiet:
+            self._post(html.unescape(text), photo, buttons=where == "avisos")
 
     # ------------------------------------------------------------ os canais no servidor dela
     def make_channels(self, server: str = "") -> str:
@@ -193,18 +207,46 @@ class Discord(Messenger):
         self._save()
         return self.server
 
-    def show(self, text: str, buttons: list[list[tuple[str, str]]], at: int = 0) -> int:
-        """Um painel: troca o que está na mensagem `at`; se ela sumiu, manda outra. Devolve o número dela."""
+    def show(self, text: str, buttons: list[list[tuple[str, str]]], at: int = 0, panel: bool = False) -> int:
+        """Troca o que está na mensagem `at`; se ela sumiu, manda outra. Devolve o número dela.
+
+        `panel`: há um só no privado, sempre embaixo. Num aviso do servidor, a resposta fica no próprio aviso."""
         url, page = self._post_url(), {"embeds": [{"description": markdown(cut(text))[:4096], "color": _color(text)}],
                                        "components": _rows(buttons)}
-        if at:
-            try:
-                self._call("PATCH", f"{url}/{at}", page)
+        with self._showing:
+            if at in self._taps:
+                self._call("PATCH", f"/channels/{self._taps[at]}/messages/{at}", page)
                 return at
-            except DiscordError as e:
-                if e.code not in (400, 404):
-                    raise
-        return int(self._call("POST", url, page)["id"])
+            if panel and at and self.menu and at != self.menu:       # tocou num botão mais acima: ele já serviu
+                self._quietly("PATCH", f"{url}/{at}", {"components": []})
+                at = self.menu
+            if not at or not self._changed(f"{url}/{at}", page):
+                at = int(self._call("POST", url, page)["id"])
+            if panel and self._hello:
+                self.greeted, self._hello = self._hello, ""
+                self._save()
+            if panel and at != self.menu:
+                old, self.menu = self.menu, at
+                self._save()
+                if old:
+                    self._quietly("DELETE", f"{url}/{old}")
+            return at
+
+    def _changed(self, url: str, page: dict) -> bool:
+        try:
+            self._call("PATCH", url, page)
+            return True
+        except DiscordError as e:
+            if e.code not in (400, 404):
+                raise
+            return False
+
+    def _quietly(self, *call) -> None:
+        """Arrumação: se não der (ela já apagou, a internet piscou), não faz falta."""
+        try:
+            self._call(*call)
+        except DiscordError:
+            pass
 
     # ------------------------------------------------------------ ouvir
     def hear(self, after: int, wait: int = 0) -> tuple[int, list[Said]]:
@@ -256,12 +298,17 @@ class Discord(Messenger):
         return Said(m["content"][:500]) if m.get("content") else None
 
     def _hers(self, kind: str, d: dict) -> Said | None:
-        """Só o que é dela, no privado. O resto é jogado fora sem resposta."""
-        if int(d.get("channel_id") or 0) != self.chat:
-            return None
-        if kind == "MESSAGE_CREATE":
+        """Só o que é dela: o que escreve no privado e os botões em que toca, ali e nos avisos do servidor. O resto é
+        jogado fora sem resposta."""
+        where = int(d.get("channel_id") or 0)
+        if kind == "MESSAGE_CREATE" and where == self.chat:
             return self._written(d)
-        if kind != "INTERACTION_CREATE" or int((d.get("user") or {}).get("id", 0)) != self.owner:
+        who = d.get("user") or (d.get("member") or {}).get("user") or {}
+        if kind != "INTERACTION_CREATE" or int(who.get("id", 0)) != self.owner:
+            return None
+        if where in self.channels.values() and d.get("type") == 3:
+            self._taps[int(d["message"]["id"])] = where
+        elif where != self.chat:
             return None
         if d.get("type") == 3:                               # um botão: o Discord quer resposta em 3 s
             self._soon(d, {"type": 6})
@@ -281,11 +328,9 @@ class Discord(Messenger):
     def seen(self, tap: str) -> None:
         """O toque já foi respondido quando chegou."""
 
-    def greet(self, version: str, text: str, _buttons, _commands) -> None:
-        """Uma vez por versão: diz que está no ar. A lista de “/comandos” do robô é da parte de música: não mexo."""
-        self.send(f"{text} Para abrir os painéis a qualquer hora, escreva **menu**.")
-        self.greeted = version
-        self._save()
+    def greet(self, version: str, _text: str, _buttons, _commands) -> None:
+        """Uma vez por versão; quem diz isso é o menu novo. Os “/comandos” do robô são da parte de música: não mexo."""
+        self._hello = version                                # só vale quando o menu chegar (`show`)
 
     # ------------------------------------------------------------ por dentro
     def _call(self, method: str, path: str, data: dict | None = None, key: str = "", photo: bytes = b"",
@@ -319,16 +364,18 @@ class Discord(Messenger):
                            str(said.get("message", "")))
 
 
-def _plain(text: str) -> dict:
-    return {"content": text[:1900], "allowed_mentions": {"parse": []}}
+def _plain(text: str, buttons: bool = False) -> dict:
+    return {"content": text[:1900], "allowed_mentions": {"parse": []}, "components": _rows(ANSWERS) if buttons else []}
 
 
-def _card(text: str, photo: bool = False) -> dict:
-    out = {"description": markdown(cut(text))[:4096], "color": _color(text),
-           "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+def _card(text: str, to: str, quiet: bool, photo: bool = False) -> dict:
+    """Uma mensagem de canal. A primeira linha vai como texto: é o que o celular mostra na notificação."""
+    first, _, rest = markdown(cut(text)).partition("\n")
+    card = {"description": rest.strip()[:4096], "color": _color(text)}
     if photo:
-        out["image"] = {"url": "attachment://batalha.jpg"}
-    return {"embeds": [out], "flags": SILENT}
+        card["image"] = {"url": "attachment://batalha.jpg"}
+    return {**_plain(first), "embeds": [card] if rest.strip() or photo else [], "flags": SILENT * quiet,
+            "components": _rows(ANSWERS) if to == "avisos" else []}
 
 
 def markdown(text: str) -> str:

@@ -92,7 +92,7 @@ Vale para qualquer alvo: raro, ainda não capturado ou da lista. A cada turno, n
 1. **False Swipe** até sobrar 1 de HP, se alguém da equipe tem (RN-157). **Nenhum outro golpe que tira HP é usado numa
    captura**, comum ou rara, nem quando a conta diz que não derruba: ela depende do nível lido na tela, e um nível lido
    errado derruba o alvo. Quem não tem mais nada a fazer joga a bola com o HP cheio.
-2. **Status** (`catch.use_status`; em raros, sempre): sono, ou paralisia. Se outro da equipe tem um melhor, ele entra
+2. **Status** (`catch.use_status` nas capturas normais e `shiny.use_status` nos raros, uma sem mexer na outra): sono, ou paralisia. Se outro da equipe tem um melhor, ele entra
    (RN-134). Até 5 tentativas.
 3. **Bola**. Com o alvo dormindo vai direto para ela. No máximo `catch.max_balls` por batalha.
 
@@ -471,12 +471,16 @@ não segura a caça; sem internet, tenta 3 vezes e desiste. O aviso de raro leva
 aparece e no fim: só o título, a cena e a mensagem da batalha, sem o chat. Se a foto não for, o texto vai sozinho.
 
 ### RN-168 — A mesma conversa no Discord (D)
-O hPRO entra no Discord como o robô dela, sem outro programa aberto, e faz no privado tudo o que faz no Telegram: avisos,
-fotos, painéis, ordens e conversa (RN-145, RN-158, RN-159). Os dois podem ficar ligados juntos. O Discord diz quem é a dona
-do robô: só ela é ouvida, e só no privado; o que se escreve no servidor nem chega. O robô aparece desconectado para os
+O hPRO entra no Discord como o robô dela, sem outro programa aberto, e faz tudo o que faz no Telegram: avisos,
+fotos, painéis, ordens e conversa (RN-145, RN-158, RN-159). No privado há **um menu só, sempre embaixo**: ele se atualiza no
+lugar, e desce quando a conversa anda. Com os canais do servidor criados, os avisos vão só para eles. Os dois podem ficar ligados juntos. O Discord diz quem é a dona
+do robô: só ela é ouvida, no privado e nos
+botões dos avisos; o que se escreve no servidor nem chega. O robô aparece desconectado para os
 outros, e os “/comandos” que ele já tinha não são mudados. A chave vem da variável ou da credencial do Windows, da pasta do
 robô (só leitura) ou do que ela colar; fica no Gerenciador de Credenciais e nunca aparece no registro. Se ela pedir, o robô
-cria no servidor dela uma categoria privada com raros, capturas, avisos e sessões; o que vai para lá não toca o celular. Só
+cria no servidor dela uma categoria privada com raros, capturas, avisos e sessões. O que ela desligou em
+Avisos vai para lá sem tocar o celular, e um raro capturado toca uma vez só. Cada aviso que pede algo dela tem botões, e a
+resposta fica nele. Se o canal sumiu, o aviso vai para o privado. Só
 cria em servidor de que ela é dona, e, sem permissão, abre a página do Discord em que ela autoriza.
 
 ### RN-158 — Comandos pelo celular (D)

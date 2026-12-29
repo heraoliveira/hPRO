@@ -58,7 +58,7 @@ class CatchCfg:
     owned: list[str] = field(default_factory=list)      # já capturados (o bot mantém)
     balls: list[str] = field(default_factory=list)      # bolas permitidas; vazio = qualquer uma (menos as raras)
     ball_order: str = "worst"         # worst = pior (mais barata) primeiro | best = maior chance agora
-    use_status: bool = True           # paralisar/adormecer antes de jogar a bola
+    use_status: bool = True           # paralisar/adormecer antes de jogar a bola, menos nos raros
     max_balls: int = 15               # por batalha
 
 
@@ -82,6 +82,7 @@ class ShinyCfg:
     forms: bool = True                # formas de evento (ex.: Christmas) valem como shiny
     balls: list[str] = field(default_factory=list)
     ball_order: str = "best"          # no shiny vale a maior chance
+    use_status: bool = True           # paralisar/adormecer antes de jogar a bola, só nos raros
     max_balls: ClassVar[int] = 200
 
 

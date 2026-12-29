@@ -30,6 +30,7 @@ shiny:
   forms: true
   balls: []
   ball_order: best
+  use_status: true
 trips:
   enabled: true
   balls_below: 5

@@ -73,6 +73,22 @@ def test_rn020_a_full_capture_of_a_rare_has_no_damaging_move():
         assert act.kind == "ball" or act.kind == "attack" and act.index == 0
 
 
+def test_rn020_sleep_is_chosen_apart_for_rares_and_for_the_others():
+    moves = [("Sleep Powder", 10), ("Air Slash", 10)]
+    for normal in (True, False):
+        for rares in (True, False):
+            cfg = Config()
+            cfg.catch.targets, cfg.catch.use_status, cfg.shiny.use_status = ["ekans"], normal, rares
+            for shiny, form in ((False, ""), (True, ""), (False, "Christmas")):
+                st = state("ekans", moves)
+                st.shiny, st.form = shiny, form
+                want = "attack" if (rares if shiny or form else normal) else "ball"
+                for mine in (moves, [("Air Slash", 10)]):           # com quem está em campo, ou trocando
+                    st.moves = state("ekans", mine).moves
+                    act = RuleBrain(cfg).decide(st, BattleContext(team=[0.9, 0.9], helpers={1: ["sleep-powder"]}))
+                    assert (act.kind == "ball") is (want == "ball"), (normal, rares, shiny, form, act)
+
+
 def test_rn134_who_puts_to_sleep_enters_for_the_capture():
     team = {"team": [0.9, 0.8, 0.9, 0.9], "helpers": {1: ["hypnosis"], 3: ["stun-spore"]}}
     act = catch(ctx=BattleContext(**team))

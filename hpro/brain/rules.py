@@ -268,7 +268,7 @@ class RuleBrain:
 
     def _status(self, state: BattleState, ctx: BattleContext, moves: list[MoveSlot], shiny: bool) -> Action | None:
         """2) Sono é o que mais ajuda; depois, paralisia. Se outro da equipe tem um melhor, ele entra."""
-        if not (self.cfg.catch.use_status or shiny) or state.enemy_status or ctx.status_tries >= 5:
+        if not (self.cfg.shiny if shiny else self.cfg.catch).use_status or state.enemy_status or ctx.status_tries >= 5:
             return None
         types = self.data.types_of(state.enemy)
         mine = [(self.data.status_value(m.move.name, types), m) for m in moves if m.move and not m.move.is_damaging]

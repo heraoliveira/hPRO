@@ -299,6 +299,56 @@ def test_rn168_a_panel_changes_in_place(dc):
         dc.show("a", [], 50)
 
 
+def calls(dc, n=0):
+    return [(how, path.removeprefix(f"/channels/{DM}/messages")) for how, path, _ in dc.web.calls[n:]]
+
+
+def test_rn168_one_menu_always_at_the_bottom(dc):
+    link(dc)
+    r = Remote(App(dc), dc)
+
+    def go(said):
+        n = len(dc.web.calls)
+        r._heard.put((said, False))
+        r.tick()
+        while not r._out.empty():
+            r._reply(*r._out.get_nowait())
+        return calls(dc, n)
+    assert go(Said("menu")) == [("POST", "")]
+    first = dc.menu
+    assert first and dc.remake().menu == first
+    assert go(Said(tap="p:caca", message=first)) == [("PATCH", f"/{first}")]       # troca no lugar
+    assert go(Said("bolas 7")) == [("POST", ""), ("DELETE", f"/{first}")]           # escreveu: desce
+    assert "7 bolas" in dc.web.calls[-2][2]["embeds"][0]["description"]
+    second = dc.menu
+    assert go(Said("bom dia")) == [("POST", ""), ("POST", ""), ("DELETE", f"/{second}")]    # conversa: o menu embaixo
+    assert go(Said(tap="p:caca", message=10)) == [("PATCH", "/10"), ("PATCH", f"/{dc.menu}")]    # um botão antigo
+    assert dc.web.calls[-2][2] == {"components": []}
+    gone, dc.web.fail = dc.menu, [404]                                  # ela apagou o menu: faz outro
+    assert go(Said(tap="p:caca", message=gone))[:2] == [("PATCH", f"/{gone}"), ("POST", "")] and dc.menu != gone
+
+
+def test_rn168_she_answers_on_the_warning_itself(dc):
+    link(dc)
+    dc.web.can = discord.ADMIN
+    dc.make_channels()
+    dc.hear(0, 0)
+    where = dc.channels["avisos"]
+
+    def tap(who):
+        kind, d = tapped(9, "p:caca", where=where)
+        d["member"] = {"user": {"id": str(who)}}
+        del d["user"]
+        return kind, d
+    dc._line.queue = [tap(5), wrote(10, "parar", where=where), tap(HER)]
+    assert dc.hear(0, 25)[1] == [] and dc.hear(0, 25)[1] == []          # um amigo com cargo alto não manda nela
+    said, = dc.hear(0, 25)[1]
+    assert said == Said(tap="p:caca", message=50)
+    menu = dc.menu
+    dc.show("a", [], said.message, True)
+    assert dc.menu == menu and any(c[:2] == ("PATCH", f"/channels/{where}/messages/50") for c in dc.web.calls)
+
+
 def test_rn168_names_do_not_become_formatting():
     assert markdown("<b>Oi</b> a_b*c &lt;@1&gt;\n# x") == "**Oi** a\\_b\\*c \\<@1>\n\\# x"
     assert markdown("<pre>a_b `c`</pre>") == "```\na_b 'c'\n```"
@@ -306,7 +356,12 @@ def test_rn168_names_do_not_become_formatting():
 
 def test_rn168_greets_without_touching_the_music_commands(dc):
     link(dc).greet("9.9", "no ar", [], {})
-    assert dc.remake().greeted == "9.9" and "menu" in dc.web.calls[-1][2]["content"]
+    dc.web.fail = [500]
+    with pytest.raises(DiscordError):
+        dc.show("menu", [], 0, True)
+    assert not dc.remake().greeted                                      # não chegou: diz de novo depois
+    dc.show("menu", [], 0, True)
+    assert dc.remake().greeted == "9.9"
     assert not any("commands" in path for _, path, _ in dc.web.calls)
 
 
@@ -348,8 +403,18 @@ def test_rn168_what_goes_to_the_channels(dc, tmp_path):
     url = f"/channels/{dc.channels['raros']}/messages"
     until(lambda: dc.web.calls[-1][1] == url)
     assert b"JPG" in dc.web.calls[-1][2] and b"attachment://batalha.jpg" in dc.web.calls[-1][2]
-    dc.send("oi", to="avisos")
-    assert dc.web.calls[-1][2]["flags"] == discord.SILENT
+    dc.send("⏸ Preciso de você\ndetalhe", to="avisos")
+    sent = dc.web.calls[-1][2]
+    assert sent["content"] == "⏸ Preciso de você" and sent["embeds"][0]["description"] == "detalhe"
+    assert sent["flags"] == 0 and len(sent["components"]) == 2         # toca o celular, e tem botões
+    dc.send("oi", to="raros", quiet=True)
+    assert dc.web.calls[-1][2]["flags"] == discord.SILENT and not dc.web.calls[-1][2]["components"]
+    n = len(dc.web.calls)
+    dc.web.fail = [404]                                                 # ela apagou o canal: o aviso não se perde
+    dc._pin("avisos", "a &lt; b", None, False)
+    assert dc.web.calls[-1][1] == f"/channels/{DM}/messages" and dc.web.calls[-1][2]["content"] == "a < b"
+    assert len(dc.web.calls[-1][2]["components"]) == 2
+    assert len(dc.web.calls) == n + 2
 
     bot, _, _ = make_bot(tmp_path, enabled=False)
     pinned = []
@@ -365,6 +430,13 @@ def test_rn168_what_goes_to_the_channels(dc, tmp_path):
         bot._account()
         assert [w for w, *_ in pinned] == ["avisos", "capturas", "raros", "sessoes"]
         assert "Zubat" in pinned[1][1] and "capturas" in pinned[3][1]
+        assert [q for *_, q in pinned] == [True, False, True, False]    # avisos desligados: fica lá sem tocar
+        pinned.clear()
+        bot.cfg.notify.enabled = True
+        bot.battle.active, bot.battle.ctx.enemy, bot.battle.ctx.result = True, "zubat", "capturado"
+        bot.battle.ctx.shiny_alerted = True
+        bot.battle.end()
+        assert [(w, q) for w, *_, q in pinned] == [("raros", False), ("capturas", True)]        # toca uma vez só
     finally:
         bot.vision.stop()
 
@@ -514,6 +586,9 @@ def test_rn168_card_links_and_makes_the_channels(tmp_path, monkeypatch, dc):
         sent = []
         app.telegram.post = app.discord.post = lambda *a, **k: sent.append((a, k))
         app.tell_her("oi", b"x")
-        assert sent == [(("oi", b"x"), {})] * 2
+        assert sent == [(("oi", b"x"), {})]                             # com os canais, o privado fica só para o menu
+        dc.channels = {}
+        app.tell_her("oi", b"x")
+        assert len(sent) == 3
     finally:
         app.destroy()

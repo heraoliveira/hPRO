@@ -21,8 +21,8 @@ TELEGRAM = ("Leva 2 minutos e só precisa ser feito uma vez. Faça neste PC, com
             "4.  Ele responde com uma chave comprida. Copie, cole aqui embaixo e clique em Ligar.\n"
             "5.  Abre a conversa com o seu robô: clique em Começar. Pronto, chega um aviso de teste.\n"
             "Não mande essa chave para ninguém. O hPRO nunca pede sua senha nem código do Telegram.")
-DISCORD = ("O hPRO entra como a Herazinha e conversa só com você, no privado: os mesmos painéis, ordens e avisos do "
-           "Telegram. Não precisa abrir o programa dela, e a parte de música não é tocada.\n"
+DISCORD = ("O hPRO entra como a Herazinha e conversa só com você: o menu fica no privado, e os avisos nos canais do "
+           "servidor, se você criar. Não precisa abrir o programa dela, e a parte de música não é tocada.\n"
            "“Usar a Herazinha” procura a chave que já está neste PC. Se ela foi trocada, copie a nova no site do "
            "Discord, cole aqui e clique em Ligar. A chave fica guardada nas credenciais do Windows.")
 
@@ -188,7 +188,7 @@ class DiscordCard(RobotCard):
             where = self.tg.make_channels(server)
             if new:                                  # começa com o que já apareceu
                 for k, text in pages.items():
-                    self.tg.pin(k, text)
+                    self.tg.pin(k, text, quiet=True)
             return f"Pronto: os canais estão em {where}. Além de você e do robô, só administradores do servidor veem."
         self._work("Criando os canais…", job)
 
