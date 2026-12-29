@@ -283,14 +283,21 @@ class Trips(Part):
         self.bot.walker.reset()
         time.sleep(0.5)
 
-    def _find(self, img: np.ndarray) -> bool:
-        """Está em outro lugar do trajeto? (passou da porta, ou desmaiou e acordou no Pokécenter)"""
+    def _find(self, img: np.ndarray, adrift: bool = False) -> bool:
+        """Está em outro lugar do trajeto? (passou da porta, ou desmaiou e acordou no Pokécenter)
+
+        `adrift`: não estava em viagem; não se sabe nada de antes."""
         pos = self.bot.walker.find_player(img, near=False)
         here = self.trip.legs[self._i].place
         for p, photo in enumerate(self.trip.places):
             if p == here or photo.locate(img, pos) is None:
                 continue
-            ks = [i for i, k in enumerate(self.trip.legs) if k.place == p]
+            legs = self.trip.legs
+            # só passou pela porta: segue o trajeto
+            if not adrift and self._i + 1 < len(legs) and legs[self._i + 1].place == p:
+                self._enter(self._i + 1)
+                return True
+            ks = [i for i, k in enumerate(legs) if k.place == p]
             hps = [h for h in party_hp(img) if h is not None]
             cured = self.trip.kind != "pokecenter" or (hps and min(hps) >= tr.FULL)
             later = [i for i in ks if i > self._i] if self._done_acts() or not cured else ks[-1:]
@@ -306,7 +313,7 @@ class Trips(Part):
         for t in filter(None, self._known.values()):
             self.trip, self._i = t, 0
             old = w.photo, w.zone
-            if self._find(img):
+            if self._find(img, adrift=True):
                 self.log(f"👣 ela está no caminho do {t.title}: sigo o trajeto gravado de volta à caça")
                 return True
             w.photo, w.zone = old

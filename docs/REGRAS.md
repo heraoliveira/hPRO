@@ -400,6 +400,9 @@ Pokecenter Cerulean, e de volta), com um trecho para cada um e o nome que o jogo
   gravou entra no lugar do que havia entre os dois. Serve para o mapa que faltou, para o Pokécenter e para refazer um trecho.
 - **“Novo trecho”**: à mão, depois do escolhido, em um mapa do trajeto ou em uma zona já fotografada.
 
+- **Na viagem**: perdeu-se e está no lugar do trecho seguinte? Só passou pela porta: segue. Procurar entre todos os trechos
+  a mandava para o fim da volta quando a equipe estava com o HP cheio e sem PP.
+
 ### RN-164 — Descanso entre batalhas (D)
 Com `rest.enabled`, a cada 10 a 30 batalhas ela fica parada de 1 a 3 minutos, os dois sorteados de cada vez. Conta toda
 batalha: vencida, fugida ou de captura. Durante o descanso nada é mandado ao jogo. Só começa no mapa, e nunca no meio de uma

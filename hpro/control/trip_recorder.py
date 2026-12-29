@@ -43,6 +43,7 @@ class TripRecorder(MapRecorder):
         self._arrows: list[tuple[float, str]] = []
         self._lost_at = 0.0                      # a primeira tela em que não se reconheceu (0 = se reconhece)
         self._guess: list[Cell] = []             # por onde deve ter passado, se não foi vista nenhuma vez neste lugar
+        self._shots = 0
         self._poor = False                       # já avisei que este lugar tem poucos detalhes
         self._act_at = 0.0
         self._other_at = 0.0                     # último clique ou tecla que não anda: pode ter aberto uma janela
@@ -137,6 +138,8 @@ class TripRecorder(MapRecorder):
             if shot is not None:
                 super().tick(shot)
             return
+        if self._covered(*shot):
+            return
         n, w, img = len(self.path), self.walker, shot[1]
         w.led = self._dir
         super().tick(shot)
@@ -189,6 +192,20 @@ class TripRecorder(MapRecorder):
             if self.now - self._lost_at >= (RENAMED_S if new else LOST_S) and (new or self.lost % 3 == 0):
                 self._elsewhere(img, new)
         self._before = self.last_look = img
+
+    def _covered(self, now: float, img: np.ndarray) -> bool:
+        """Uma janela tampa o mapa há tempo (a loja): procurar o lugar em toda tela atrasava a análise em minutos.
+        Olha uma em cada quatro; das outras, só guarda o que ela fez."""
+        self._shots += 1
+        if self.lost <= 10 or self._shots % 4 == 0 or self.fighting:
+            return False
+        tag = place_tag(img)
+        if tag is None or not self._known(self.leg.place, tag):
+            return False
+        self.now = now
+        self._inputs(img)
+        self._before = self.last_look = img
+        return True
 
     def _walked_out(self, tag: np.ndarray | None) -> bool:
         """Saiu andando do lugar? Se o último comando foi outro (loja, mochila, conversa), é uma janela que tampa o

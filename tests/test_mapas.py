@@ -239,3 +239,34 @@ def test_rn166_a_leg_that_ends_before_the_door_goes_on_to_it(world):  # noqa: F8
     bot.trips._healed = lambda: bot.hp.__setitem__(0, 1.0) or True
     travel(bot, w)
     assert any("voltei do Pokécenter" in m for m in bot.logs), bot.logs
+
+
+def test_rn166_went_through_the_door_with_full_hp_and_goes_on_to_the_counter(world):  # noqa: F811
+    """29/12: o caminho gravado passava 1 tile da porta. Com a equipe cheia, ela ia para o fim da volta."""
+    bot, w = world
+    t = record(bot, w).trip
+    t.legs[0].path.append((7, 1))                                           # um tile além da porta
+    t.save(bot.zone)
+    w.at, w.now.x, w.now.y, w.now.visited = 0, 8.0, 3.0, [(8, 3)]
+    bot.trips.restart(bot.zone)
+    bot.walker.set_map(bot.zone)
+    bot.trips.request("pokecenter")
+    bot.trips._enter = lambda i, e=bot.trips._enter: seen.append(i) or e(i)
+    seen, bot.hp[:] = [], [1.0] * 6
+    bot.trips._healed = lambda: True
+    travel(bot, w)
+    assert seen == [0, 1, 2, 3] and any("voltei do Pokécenter" in m for m in bot.logs), (seen, bot.logs)
+
+
+def test_rn166_an_open_shop_does_not_delay_the_reading(world, monkeypatch):  # noqa: F811
+    bot, w = world
+    monkeypatch.setattr("hpro.control.trip_recorder.place_tag", lambda _i: tag(1))
+    rec = recorder(bot, w)
+    walk(w, rec, OUT[:2])
+    looks = []
+    monkeypatch.setattr(bot.walker, "observe", lambda _i: looks.append(1))
+    rec.watch.got.append((w.clock.now(), "space", (0, 0)))
+    wait(rec, w, 50)
+    rec.watch.got.append((w.clock.now(), "", (300, 200)))
+    wait(rec, w, 2)
+    assert len(looks) < 25 and [a.key for a in rec.leg.acts] == ["space", ""] and rec.leg.acts[1].look is not None
