@@ -10,8 +10,9 @@ call .venv\Scripts\activate.bat
 python -m pip install --upgrade pip
 pip install -r requirements.txt || goto :erro
 if not exist config.yaml copy config.example.yaml config.yaml >nul
+python -m hpro.shortcut
 echo.
-echo Pronto! Use iniciar.bat para abrir o hPRO.
+echo Pronto! Procure por hPRO no menu Iniciar (ou use iniciar.bat).
 pause
 exit /b 0
 :erro

@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-161**.
+  só fica o que vale hoje. O próximo código livre é o **RN-162**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -429,6 +429,11 @@ recusado com o motivo. Vale só mensagem dela, na conversa particular com que o 
 ligado; qualquer outra é jogada fora sem resposta. Cada ordem vale uma vez, e a que chegou com o hPRO fechado ou sem
 internet não é cumprida: ele diz isso e pede de novo. Pausa pedida por ela não volta sozinha. Nada abre janela de aviso no
 PC. As ordens ficam no registro. Uma vez por versão, o robô se apresenta com os botões. O hPRO precisa estar aberto no PC.
+
+### RN-161 — hPRO no menu Iniciar (D)
+O ícone é um **h** minúsculo branco em fundo vermelho, na janela, na barra de tarefas e no atalho. Ao abrir, o hPRO deixa um
+atalho “hPRO” no menu Iniciar, que dá para fixar ali e na barra de tarefas; só o reescreve se ele sumiu ou se a pasta mudou.
+Abrir o hPRO com ele já aberto traz a janela que existe para a frente, em vez de abrir outro.
 
 ### RN-160 — Resposta rápida no Telegram (P)
 O caminho até o Telegram tenta o IPv4 primeiro, com 4 s por endereço, e fica aberto entre as chamadas: um IPv6 que não

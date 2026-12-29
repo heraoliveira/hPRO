@@ -12,7 +12,8 @@ Uma IA local (Ollama, opcional) entra só quando a leitura comum fica em dúvida
 
 1. Python 3.10, 3.11 ou 3.12 instalado (marque *Add to PATH*). O leitor de texto ainda não aceita o 3.13.
 2. Rode `instalar.bat` (cria `.venv`, instala dependências e copia `config.example.yaml` → `config.yaml`).
-3. Abra o jogo e entre na sua conta. Rode `iniciar.bat`.
+3. Abra o jogo e entre na sua conta. Abra o **hPRO** pelo menu Iniciar: com o botão direito dá para fixar ali e na barra
+   de tarefas. (O `iniciar.bat` continua funcionando.)
 4. **Caça → 📷 Fotografar lugar novo**: dê um nome, ande pela região com o jogo na frente e clique em
    **⏹ Concluir gravação**.
 5. No editor que abre, **pinte de verde** onde ela vai caçar (vermelho = não caçar aqui) e **Salvar e usar**. Em
@@ -32,6 +33,7 @@ captura → leitura (OpenCV/OCR) → regras → tecla ou clique → olha de novo
 | Camada | Onde | O quê |
 |---|---|---|
 | Janela do jogo | `control/win.py`, `control/background.py` | captura, teclado e mouse: cliques reais ou injetados |
+| Ícone e atalho | `shortcut.py`, `tools/icone.py` | o hPRO no menu Iniciar e na barra de tarefas |
 | Windows | `control/winapi.py` | só as chamadas ao Windows (ctypes), num lugar só |
 | Posição | `control/photomap.py` | encaixa a tela na foto da zona; rastreio rápido (~4 ms) entre uma olhada e outra |
 | Plano | `control/zone.py` | trechos retos mais compridos da zona e o caminho entre eles |

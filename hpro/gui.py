@@ -15,7 +15,7 @@ from collections import deque
 from pathlib import Path
 from tkinter import messagebox, ttk
 
-from . import __version__, update
+from . import __version__, shortcut, update
 from .bot import Bot
 from .config import Config
 from .play.album import Album
@@ -42,8 +42,10 @@ PAGES = (("home", "📊", "Painel"), ("hunt", "🎯", "Caça"), ("battle", "⚔"
 
 class App(tk.Tk):
     def __init__(self) -> None:
+        shortcut.claim_taskbar()                     # antes da primeira janela
         super().__init__()
         self.title(f"hPRO {__version__}")
+        self._show_icon()
         self.geometry(f"{SIZE[0]}x{SIZE[1]}")
         self.minsize(*MIN_SIZE)
         self.fonts = theme.apply(self)
@@ -80,6 +82,14 @@ class App(tk.Tk):
         self.after(250, self._poll)
         self.after(250, self._hear_her)
         self.after(3000, self.update_button.look)
+
+    def _show_icon(self) -> None:
+        """O h vermelho na janela, na barra de tarefas e nas janelas que o HUD abrir (RN-161)."""
+        try:
+            self.iconbitmap(default=str(shortcut.ICON))
+        except tk.TclError:                          # .ico só existe no Windows
+            self._icon = tk.PhotoImage(master=self, file=str(shortcut.ICON.with_suffix(".png")))
+            self.iconphoto(True, self._icon)
 
     def report_callback_exception(self, exc, val, tb) -> None:
         """Erro num botão: sem console (pythonw) ele sumiria sem ninguém saber."""
@@ -644,6 +654,8 @@ def _rotate_log(limit: int = 3_000_000) -> None:
 
 
 def main(hunt: bool = False) -> None:
+    if not shortcut.only_one():
+        return
     try:
         app = App()
     except Exception as e:
@@ -656,6 +668,8 @@ def main(hunt: bool = False) -> None:
     if hunt:
         app.after(1500, app.start)
     app.remote.start()
+    app.background(lambda: shortcut.keep(app.trace))
     app.mainloop()
+    shortcut.leave()
     if app.reopen_hunting is not None:
         update.reopen(str(CFG_PATH), app.reopen_hunting)
