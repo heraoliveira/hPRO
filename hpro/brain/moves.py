@@ -1,7 +1,8 @@
 """Decide o que fazer quando um Pokémon quer aprender um golpe novo (RN-012).
 
 Avalia os 5 golpes (4 atuais + o novo) e mantém os 4 melhores para caçar **para aquele Pokémon**: um de status que ajude
-na captura (sono, ou paralisia) e três de ataque. False Swipe fica fora dessa conta: entra sempre, nunca sai e não tira
+na captura (sono, ou paralisia) e três de ataque. Sem um desses, quatro de ataque: status que não ajuda a capturar
+(Leer, Growl...) dá lugar a qualquer ataque. False Swipe fica fora dessa conta: entra sempre, nunca sai e não tira
 o lugar do status (RN-157). A força de um ataque é o dano que ele tira, em média, de todas as
 espécies: conta o atributo que ele usa (Atk. ou Sp. Atk.) e a defesa que ele enfrenta. Entre dois quase iguais, do
 mesmo tipo, fica o de mais PP: dura mais até o Pokécenter e gasta menos Ether (RN-170). Os de locomoção ficam com quem
@@ -21,6 +22,7 @@ from .damage import HITS, PENALTY, attack_guard
 
 RESERVE = (1.0, 0.15, 0.05)      # contra cada espécie vale o melhor golpe; o 2º e o 3º contam um pouco (PP, variedade)
 WORTH = 1.03                     # trocar um golpe por menos de 3% de ganho não vale
+USELESS = 0.2                    # ataque que quase nunca funciona ou derruba quem usa: não ocupa o lugar de um status
 ALIKE = 0.85                     # dois do mesmo tipo são “quase iguais” se o mais fraco tem ao menos isto do outro
 
 
@@ -84,18 +86,20 @@ def _spares(name: str) -> int:
 
 
 def set_value(moves: list[Move], who: Learner) -> tuple[float, ...]:
-    """Compara nesta ordem: False Swipe, ataques (até três), o melhor status para captura, e o dano médio do conjunto.
+    """Compara nesta ordem: False Swipe, ataques (até três), o melhor status para captura, quantos ataques ao todo (o 4º
+    vale mais que um status que não ajuda a capturar) e o dano médio do conjunto.
     Com False Swipe, o status vem antes dos ataques, que são dois: é a dupla das capturas."""
     spares = max((_spares(m.name) for m in moves), default=0)
     attacks = [m for m in moves if m.can_ko]
     status = max((get_data().status_value(m.name, []) for m in moves if not m.is_damaging), default=0.0)
+    count = sum(PENALTY.get(m.name, 1.0) > USELESS for m in attacks)
     total = 0.0
     if attacks:
         best = -np.sort(-np.stack([strength(m, who) for m in attacks]), axis=0)
         total = sum(w * float(row.mean()) for w, row in zip(RESERVE, best, strict=False))
     if spares:
-        return spares, status, min(2, len(attacks)), total
-    return spares, min(3, len(attacks)), status, total
+        return spares, status, min(2, len(attacks)), count, total
+    return spares, min(3, len(attacks)), status, count, total
 
 
 def alike(a: Move, b: Move, who: Learner) -> bool:

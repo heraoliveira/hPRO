@@ -30,7 +30,9 @@ não são aprendidos e só entram se não houver outro.
 
 ### RN-012 — Golpe novo
 `learn_moves`: `smart` busca **três ataques e um golpe de status**: no máximo um de status, e só o que ajuda a capturar
-(sono; depois, paralisia). Sem nenhum desses, quatro ataques. A força de um ataque é o dano que ele tira, em média, de todas as espécies: poder,
+(sono; depois, paralisia). Sem nenhum desses, quatro ataques. Status que não ajuda a capturar (Leer, Growl, Tail Whip…) dá lugar a
+qualquer ataque, mesmo fraco. Com quatro ataques, quando aparece um status que ajuda, ele entra e sai o ataque mais fraco pelos
+critérios abaixo. A força de um ataque é o dano que ele tira, em média, de todas as espécies: poder,
 precisão, tipo (e o bônus de ser do mesmo tipo), o atributo que ele usa **naquele Pokémon** (Atk. ou Sp. Atk.) e a defesa
 que enfrenta. Os atributos são os da ficha dele (RN-134), já com nível, natureza, IV e EV; sem a ficha, a média da
 espécie. Vale o melhor golpe do conjunto contra cada espécie, e só troca com pelo menos 3% de ganho.

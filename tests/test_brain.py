@@ -1,3 +1,5 @@
+import pytest
+
 from hpro.brain import BattleContext, RuleBrain
 from hpro.config import Config
 from hpro.gamedata import get_data
@@ -199,3 +201,17 @@ def test_rn012_last_resort_is_not_learned_and_is_the_first_to_go():
     known = ["fire-fang", "ice-fang", "thunder-fang"]
     assert choose_forget("granbull", [*known, "headbutt"], "last-resort", (93, 51))[0] is None
     assert choose_forget("granbull", [*known, "last-resort"], "headbutt", (93, 51))[0] == "last-resort"
+
+
+@pytest.mark.parametrize("who, cur, new, out", [
+    ("growlithe", ["leer", "flamethrower", "crunch", "close-combat"], "ember", "leer"),        # mesmo por um fraco
+    ("raticate", ["crunch", "hyper-fang", "sucker-punch", "tail-whip"], "tackle", "tail-whip"),
+    ("scyther", ["false-swipe", "leer", "slash", "x-scissor"], "wing-attack", "leer"),
+    ("raticate", ["leer", "crunch", "hyper-fang", "sucker-punch"], "last-resort", None),       # quase nunca funciona
+    ("raticate", ["quick-attack", "crunch", "hyper-fang", "sucker-punch"], "leer", None),
+    ("raticate", ["quick-attack", "crunch", "hyper-fang", "sucker-punch"], "thunder-wave", "quick-attack"),
+    ("raticate", ["leer", "quick-attack", "crunch", "hyper-fang"], "thunder-wave", "leer"),
+    ("butterfree", ["sleep-powder", "psybeam", "bug-buzz", "gust"], "air-slash", "gust")])     # o que ajuda fica
+def test_rn012_only_a_status_that_helps_to_catch_keeps_a_place(who, cur, new, out):
+    from hpro.brain.moves import choose_forget
+    assert choose_forget(who, cur, new)[0] == out
