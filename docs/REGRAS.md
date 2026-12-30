@@ -342,7 +342,7 @@ O hPRO identifica quando alguém fala com ela, no chat ou numa janela, e anota e
 (**equipe** do jogo, **jogador** ou o próprio **jogo**), o nome, o cargo, o texto e o que pede (código, resposta, ação ou
 pergunta). É da equipe quem traz a marca do cargo (“[GM]”, “(ADM)”…) ou está na lista pública do jogo
 (`data/equipe.json`). De jogador só conta o que é com ela: mensagem particular, o nome dela, ou alguém por perto. Conversa dos
-outros, anúncio de raro e o que ela escreve não são anotados. O que pode não ser com ela fica marcado como sem certeza.
+outros, anúncio de raro, aviso de todo dia do jogo (a vara usada, AFK) e o que ela escreve não são anotados. O que pode não ser com ela fica marcado como sem certeza.
 Usa o texto que o bot já leu, sem OCR próprio. O chat é olhado a cada 12 s e só as linhas novas passam pelo
 OCR. Quando é da equipe, a tela fica guardada em `frames/` (`_contato.png`).
 
@@ -388,11 +388,13 @@ lê e clica: equipe, chat, batalha, mochila e avisos. Vale mudar no meio da caç
 coisa: o mapa fotografado só serve no zoom em que foi feito.
 
 ### RN-134 — Conhecer a equipe (D)
-Ao começar, e quando a equipe muda (outro Pokémon ou ordem, golpe novo, evolução, todos curados), o bot abre a ficha de
+Em todo tipo de caça (andando, pescando, surfando), ao começar e quando a equipe muda (outro Pokémon ou ordem, golpe novo, evolução, todos curados), o bot abre a ficha de
 cada um no mapa, anota golpes, PP, Atk. e Sp. Atk. e fecha. É assim que sabe quem adormece, em qualquer lugar da equipe: na captura
 entra o de maior chance de adormecer aquele alvo (Sleep Powder não pega em planta). Na batalha, o PP do ativo é
 atualizado pelo painel de golpes. A ficha é lida onde estiver, mesmo por cima do painel da equipe, e é fechada antes de abrir
-a próxima. Fichas que não abrem: segue sem elas e tenta de novo em 10 minutos.
+a próxima. Ficha que não abriu: espera uns segundos e tenta de novo só as que faltam, sem começar a caçar. Depois de 3 leituras
+sem conseguir, caça assim, avisa e continua tentando, cada vez mais espaçado. Se a leitura foi interrompida (pausa, outra janela
+na frente), continua assim que der.
 
 ### RN-135 — Trajetos até o Pokécenter e o Pokémart (D, J)
 A jogadora leva a personagem uma vez, da zona de caça ao balcão e de volta, e o bot repete. O trajeto **pertence à zona

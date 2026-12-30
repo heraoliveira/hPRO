@@ -44,6 +44,7 @@ def test_rn171_who_talks_to_her_and_what_they_ask(line, who, role, asks, to_her)
 @pytest.mark.parametrize("line", [
     "[10:00:06] (All) Heraoliveira: oi", "[10:00:07] (All) Bob: gm", "[10:00:11] (All) Zed: gm guys, a mod is here",
     "[10:00:12] System: You are now AFK!", "[00:06:20]System:You arenowAFK!",
+    "[09:30:44] System: Youhaveused theOldRod!", "[09:39:03] System: Welcome to Pokemon Revolution!(Gold Server)",
     "[10:01:12] Bob encountered a Shiny Zubat.",
     "[07:54:48] A player encountered a Christmas Caterpie.", "[15:24:43] (All) Nox: gz", "defiant<Annihilape>", ""])
 def test_rn171_other_peoples_talk_is_left_alone(line):

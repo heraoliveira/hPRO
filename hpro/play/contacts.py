@@ -10,7 +10,7 @@ from collections import deque
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from ..contact import STAFF, Contact, from_chat, from_tab, from_window, same_name, split, squash
+from ..contact import STAFF, Contact, from_chat, from_tab, from_window, routine, same_name, split, squash
 from ..files import read_text, write_atomic
 from ..vision import chat_tabs
 from .part import Part
@@ -86,7 +86,7 @@ class Contacts(Part):
         """O que já foi anotado, do mais antigo para o mais novo."""
         try:
             return [r for r in csv.DictReader(io.StringIO(read_text(self.path)))
-                    if all(r.get(k) is not None for k in FIELDS)]
+                    if all(r.get(k) is not None for k in FIELDS) and not routine(r["texto"])]
         except (OSError, csv.Error, UnicodeDecodeError):
             return []
 

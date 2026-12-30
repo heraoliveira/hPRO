@@ -14,7 +14,9 @@ from ..vision.summary import Summary, read_attack, read_summary
 from .part import Part
 
 HURTS = 20                        # dano esperado (poder × tipo × precisão) abaixo disso quase não tira HP
-RETRY_S = 600                     # não conseguiu ler as fichas ou mudar a ordem: só tenta de novo depois disso
+RETRY_S = 600                     # não conseguiu mudar a ordem: só tenta de novo depois disso
+CARD_S = (3, 10, 60, 180, 600)    # ficha que não abriu: espera cada vez mais e tenta de novo
+WAITS = 3                         # leituras que não deram certo antes de caçar sem conhecer a equipe toda
 _SHIFTS = sorted(((y, x) for y in range(-2, 3) for x in range(-2, 3)), key=lambda s: abs(s[0]) + abs(s[1]))
 HELPFUL = SLEEP_MOVES | PARALYZE_MOVES | FALSE_SWIPE_MOVES
 
@@ -49,6 +51,8 @@ class Team(Part):
         self._looked_at = 0.0
         self._lowest = 1.0               # HP do mais fraco na olhada anterior
         self._not_before = 0.0
+        self._unread: set[int] = set()   # fichas que faltam ler
+        self._fails = 0                  # leituras seguidas em que faltou alguma
         self._no_order_before = 0.0
 
     # ------------------------------------------------------------ saber
@@ -87,6 +91,10 @@ class Team(Part):
     def look(self, img: np.ndarray) -> bool:
         """No mapa: lê a equipe se ela mudou e acerta quem vai na frente. True = mexeu na tela."""
         now = time.time()
+        if self._unread and self._fails < WAITS and now < self._not_before:      # não caça sem conhecer a equipe
+            self.stats.state = "conhecendo a equipe"
+            time.sleep(0.2)
+            return True
         if now - self._looked_at < 2.0 and self.bot.battle.ended_at < self._looked_at:
             return False
         self._looked_at = now
@@ -135,7 +143,7 @@ class Team(Part):
         return out
 
     def due(self, img: np.ndarray) -> bool:
-        """A equipe mudou desde a última leitura?"""
+        """A equipe mudou desde a última leitura, ou ficou ficha por ler?"""
         if time.time() < self._not_before:
             return False
         now = self._panel(img)
@@ -146,17 +154,21 @@ class Team(Part):
             return True
         same = len(old) == len(now) and all(_same(a, b) for a, b in zip(old, now, strict=True))
         self._changed = 0 if same else self._changed + 1
-        return self._changed >= 2
+        return self._changed >= 2 or same and bool(self._unread)
 
     def study(self, img: np.ndarray) -> None:
-        """Abre a ficha de cada um, anota golpes e PP e fecha. Uns 10 segundos, só quando a equipe muda."""
+        """Abre a ficha de cada um, anota golpes e PP e fecha. Uns 10 segundos, só quando a equipe muda.
+
+        Se faltou alguma, a próxima leitura é só das que faltam."""
         self.stats.state = "conhecendo a equipe"
         s, hps, names = hud_scale(img), party_hp(img), self._panel(img)
-        self.moves, self.attack = [{} for _ in range(SLOTS)], [None] * SLOTS
-        self.drained.clear()
-        read = 0
-        for i, hp in enumerate(hps):
-            if hp is None or self.bot.should_stop():
+        if self._names is None or self._changed or not self._unread:         # outra equipe: do começo
+            self.moves, self.attack = [{} for _ in range(SLOTS)], [None] * SLOTS
+            self.drained.clear()
+            self._unread, self._fails = {i for i, hp in enumerate(hps) if hp is not None}, 0
+        self._names, self._changed = names, 0
+        for i in sorted(self._unread):
+            if self.bot.should_stop():
                 break
             x1, y1, x2, y2 = slot_box(i, s)
             for _ in range(2):                       # um clique que o jogo não viu não deixa ninguém sem ler
@@ -170,16 +182,22 @@ class Team(Part):
             self.moves[i] = card.moves
             self.attack[i] = (card.pokemon, card.attack) if card.pokemon and card.attack else None
             self._judge(i)
-            read += 1
+            self._unread.discard(i)
             self.win.click(*card.close)
             if self._card(False) is not None:
                 self.trace("⚠ a ficha não fechou: tento de novo")
                 self.win.click(*card.close)
                 self._card(False)
-        if not read:
-            self._not_before = time.time() + RETRY_S
+        if self._unread:
+            if self.bot.should_stop():               # interrompida (pausa, outra janela): continua assim que der
+                return
+            self._not_before = time.time() + CARD_S[min(self._fails, len(CARD_S) - 1)]
+            self._fails += 1
+            if self._fails == WAITS:
+                self.log(f"⚠ não consegui ler a ficha de {len(self._unread)} da equipe: caço assim e tento de novo "
+                         "daqui a pouco")
             return
-        self._names, self._changed = names, 0
+        self._fails = 0
         data = get_data()
         best = max(((data.status_value(n, []), -i, n) for i, names in self.helpers().items() for n in names),
                    default=(0.0, 0, ""))
@@ -281,6 +299,7 @@ class Team(Part):
         self.log(f"🔁 o 1º da equipe está {why}: pus o {best + 1}º na frente")
         for known in (self.moves, self.attack):
             known[0], known[best] = known[best], known[0]
-        self.drained = {best if i == 0 else 0 if i == best else i for i in self.drained}
+        self.drained, self._unread = ({best if i == 0 else 0 if i == best else i for i in s}
+                                      for s in (self.drained, self._unread))
         self._names = after
         return True

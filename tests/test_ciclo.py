@@ -172,9 +172,88 @@ def test_rn134_card_that_does_not_open_does_not_stop_the_hunt(tmp_path, monkeypa
     try:
         b.team.study(np.zeros((819, 1456, 3), np.uint8))
         assert sum(i[0] == "click" for i in b.win.inputs) == 4 and not b.team.helpers()      # 2 tentativas cada
-        assert not b.team.due(np.zeros((819, 1456, 3), np.uint8))         # só tenta de novo daqui a 10 minutos
+        assert not b.team.due(np.zeros((819, 1456, 3), np.uint8))         # espera uns segundos
     finally:
         b.vision.stop()
+
+
+@pytest.fixture
+def cards(tmp_path, monkeypatch):
+    """Um bot no mapa com 3 na equipe. `shut`: {lugar: quantas vezes a ficha dele ainda não abre}."""
+    b, logs, _ = make_bot(tmp_path, enabled=False)
+    now, blank = [1000.0], np.zeros((1080, 1920, 3), np.uint8)
+    it = SimpleNamespace(bot=b, logs=logs, now=now, shut={}, read=[], away=lambda: False)
+    monkeypatch.setattr("hpro.play.team.time", SimpleNamespace(
+        time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s)))
+    monkeypatch.setattr("hpro.play.team.hud_scale", lambda _i: 1.0)
+    monkeypatch.setattr("hpro.play.team.party_hp", lambda _i: [1.0, 1.0, 1.0, None, None, None])
+    monkeypatch.setattr("hpro.play.team.slot_box", lambda i, _s: (0, 100 * i, 10, 100 * i + 10))
+    monkeypatch.setattr(b.team, "_panel", lambda _i: [np.full((26, 120), k % 2, np.uint8) for k in range(3)])
+    monkeypatch.setattr(b.team, "arrange", lambda _i: False)
+    monkeypatch.setattr(b, "should_stop", lambda: it.away())
+    b.win.capture = lambda: blank
+
+    def card(opened):
+        i = b.win.inputs[-1][2] // 100
+        if not opened:
+            return None
+        if it.shut.get(i, 0) > 0:
+            it.shut[i] -= 1
+            return None
+        it.read.append(i)
+        return SimpleNamespace(moves={"tackle": 30 + i}, pokemon="pidgey", attack=(10, 10), close=(0, 100 * i))
+    monkeypatch.setattr(b.team, "_card", card)
+    it.img = blank
+    yield it
+    b.vision.stop()
+
+
+@pytest.mark.parametrize("fishing", [False, True])
+def test_rn134_every_kind_of_hunt_reads_the_whole_team_before_starting(cards, monkeypatch, fishing):
+    b, hunted = cards.bot, []
+    step = SimpleNamespace(moved=1, battle=False, trouble="", state="")
+    monkeypatch.setattr(b.walker, "step", lambda: hunted.append(sorted(cards.read)) or step)
+    monkeypatch.setattr(b.fishing, "step", lambda: hunted.append(sorted(cards.read)) or step)
+    monkeypatch.setattr(type(b.fishing), "on", property(lambda _s: fishing))
+    monkeypatch.setattr("hpro.bot.maybe_dialog", lambda _i: False)
+    for part, name in ((b.dialogs, "asking"), (b.dialogs, "check"), (b.trips, "step"), (b.cure, "look"),
+                       (b.stock, "look"), (b, "_team_down"), (b.contacts, "keep_chat_open")):
+        monkeypatch.setattr(part, name, lambda *_a: False)
+    cards.shut = {0: 2}                                                   # como em 30/12: a do 1º não abriu
+    for _ in range(60):
+        b._walk()
+        if hunted:
+            break
+    assert hunted == [[0, 1, 2]] and b.team.moves[0] == {"tackle": 30} and cards.now[0] - 1000 < 15
+
+
+def test_rn134_only_the_missing_cards_are_read_again(cards):
+    t = cards.bot.team
+    cards.shut = {1: 4}                                                   # duas leituras sem abrir
+    while t.look(cards.img):
+        pass
+    assert cards.read == [0, 2, 1] and not t._unread
+
+
+def test_rn134_interrupted_reading_goes_on_as_soon_as_possible(cards):
+    t = cards.bot.team
+    cards.away = lambda: bool(cards.read)                                 # ela foi para outra janela depois da 1ª
+    t.study(cards.img)
+    assert cards.read == [0] and t.due(cards.img)
+    cards.away = lambda: False
+    t.study(cards.img)
+    assert cards.read == [0, 1, 2]
+
+
+def test_rn134_card_that_never_opens_does_not_hold_the_hunt_forever(cards):
+    t = cards.bot.team
+    cards.shut = {2: 10 ** 6}
+    t0 = cards.now[0]
+    while t.look(cards.img):
+        assert cards.now[0] - t0 < 60
+    assert t.moves[0] and any("não consegui ler a ficha de 1" in x for x in cards.logs)
+    cards.shut, cards.now[0] = {}, cards.now[0] + 700
+    assert t.look(cards.img) and not t._unread                            # e continua tentando
 
 
 def test_rn134_everyone_full_at_once_means_the_team_was_healed(tmp_path, monkeypatch):

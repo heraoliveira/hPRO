@@ -26,7 +26,7 @@ _FROM = re.compile(r"^(?:\[?pm\]?|from|de)\s+(?P<name>[A-Za-z0-9_]{2,20})\s*:\s*
 _INSIDE = re.compile(r"(?<![\])])\s(?=(?:\[?\d{1,2}:\d{2}:\d{2}[\])]\s*)?\((?:" + "|".join(CHANNELS) +
                      r")\)\s*\w{2,20}\s*:)")
 _WIDE = str.maketrans("（）：［］", "():[]")             # o OCR às vezes usa a pontuação chinesa
-_ROUTINE = re.compile(r"younolongerafk|youare(no|now)\w*afk|encountered")
+_ROUTINE = re.compile(r"younolongerafk|youare(no|now)\w*afk|encountered|youhaveused|welcometopokemonrev")
 
 # algo para digitar, ou pergunta direta a quem joga (o OCR às vezes come os espaços)
 _CODE = re.compile(r"captcha|verif|botcheck|antibot|type(the|this|in)|(the|this|your|enter|security|a)code|"
@@ -91,6 +91,11 @@ def mentions(text: str, me: str) -> bool:
                               for w in map(same_name, re.findall(r"\w+", text)))
 
 
+def routine(text: str) -> bool:
+    """Aviso de todo dia do jogo (a vara usada, AFK, um encontro): não é ninguém falando com ela."""
+    return bool(_ROUTINE.search(squash(text)))
+
+
 def split(line: str) -> list[str]:
     """Uma leitura às vezes junta duas mensagens na mesma linha."""
     return [p.strip() for p in _INSIDE.split(line) if p.strip()]
@@ -102,7 +107,7 @@ def from_chat(line: str, me: str) -> Contact | None:
     ts = _TS.match(line)
     clock = "".join(g or "00" for g in ts.groups()).zfill(6) if ts else ""
     rest, channel = re.sub(r"^1(?=\()", "", line[ts.end():]) if ts else line, ""      # “]” lido como 1
-    if _ROUTINE.search(squash(rest)):
+    if routine(rest):
         return None
     tag = _TAG.match(rest)
     if not tag and (m := re.match(_CHANNEL, rest)):
