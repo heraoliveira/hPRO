@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-from ..contact import is_direct
+from ..contact import what_it_asks
 from ..gamedata import get_data
 from .battle import crop
 from .hud import REF_W, chat_box, last_scale, zoom
@@ -39,8 +39,8 @@ class QuestionDialog:
 
     @property
     def personal(self) -> bool:
-        """Pergunta direta a quem joga (contact.py)."""
-        return is_direct(self.text)
+        """Pede um código ou uma resposta (contact.py)."""
+        return what_it_asks(self.text) in ("codigo", "resposta")
 
 
 DIALOG_AREA = (0.30, 0.22, 0.70, 0.84)       # onde as janelas do jogo abrem (frações da tela)

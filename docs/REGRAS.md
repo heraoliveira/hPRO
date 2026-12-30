@@ -338,6 +338,7 @@ quem é (**equipe** do jogo, **jogador** ou o próprio **jogo**), o nome, o carg
 pergunta). Equipe: a marca do cargo (“[GM]”, “(ADM)”…) ou o nome na lista pública do jogo (`data/equipe.json`). Jogador:
 mensagem particular, o nome dela no texto, ou alguém por perto; os casos incertos têm `sure` falso. Conversa dos outros, anúncio de
 raro, aviso de rotina do jogo (vara usada, AFK) e o que ela escreve ficam de fora. A mesma mensagem lida outra vez conta uma vez.
+Janela que pede um código ou uma resposta é identificada do mesmo jeito: fica aberta como está, e a caça continua quando ela sai.
 O resultado fica na memória, nos 50 mais recentes (`Contacts.found`). O chat é olhado a cada 12 s e só as linhas novas passam
 pelo OCR.
 
@@ -348,8 +349,9 @@ efeito, espera 5 minutos.
 
 ### RN-183 — “gz” para quem encontrou um shiny
 Com `chat.gz` (ligado), quando o chat anuncia o shiny de outra pessoa (“Fulana encountered a Shiny Zubat”, ou “A player
-encountered…”), o bot escreve “gz” na aba All, de 2 a 6 segundos depois de ler o anúncio, no mapa e fora de batalha. Forma de
-evento (“Christmas …”) não conta, nem o shiny dela. Um “gz” por anúncio; anúncio com mais de 3 minutos é ignorado. Antes de
+encountered…”), o bot escreve “gz” na aba All, de 1 a 4 segundos depois de ler o anúncio, no mapa e fora de batalha. Forma de
+evento (“Christmas …”) não conta, nem o shiny dela. Um “gz” por anúncio, até 30 segundos depois da hora que o chat mostra para ele; passou disso (uma
+batalha comprida, por exemplo), não manda. Antes de
 enviar confere se o texto apareceu no campo, e depois, se o campo voltou ao normal. Depois de 3 vezes sem resposta do campo,
 desiste até a próxima caça.
 

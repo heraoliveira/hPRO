@@ -134,7 +134,8 @@ def test_rn138_other_notices_in_battle(bot, monkeypatch, lines, hers):
     clicks = []
     monkeypatch.setattr(bot.dialogs, "_click", lambda pt: clicks.append(pt) or True)
     bot.win.img = notice(screen("raro_metapod_normal"), *lines)
-    assert bot.battle._notice() and bool(clicks) is not hers and bot.paused is hers
+    assert bot.battle._notice() and bool(clicks) is not hers and not bot.paused
+    assert [c.asks == "resposta" for c in bot.contacts.found] == [hers]
 
 
 @pytest.mark.ocr

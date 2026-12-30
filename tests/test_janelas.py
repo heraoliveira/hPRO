@@ -87,9 +87,13 @@ def test_rn130_reads_the_real_evolution_screens(fx):
 
 
 @pytest.mark.parametrize("text", ["Are you still there?", "Areyoustillthere?", "Please type the code"])
-def test_rn130_direct_questions_are_hers(bot, text):
-    assert bot.show(QuestionDialog(text, False, (8, 8), (9, 9)))
-    assert bot.clicks == [] and bot._pause.is_set() and "pergunta" in bot.alert
+def test_rn171_window_that_asks_something_is_only_identified(bot, text):
+    q = QuestionDialog(text, False, (8, 8), (9, 9))
+    for _ in range(15):
+        assert bot.show(q, q)
+    assert [c.asks for c in bot.contacts.found] in (["resposta"], ["codigo"])
+    assert not bot.clicks and not bot.win.inputs and not bot._pause.is_set() and not bot.alert and not bot.lines
+    assert bot.dialogs.due                                    # a caça e a reabertura do jogo esperam ela sair
 
 
 def test_rn130_invites_are_hers_when_she_wants(bot):
@@ -114,7 +118,7 @@ def test_rn138_ai_answers_unknown_windows(bot, monkeypatch, text, reply, clicks)
     bot.win.img = np.zeros((819, 1456, 3), np.uint8)
     q = QuestionDialog(text, False, (8, 8), (9, 9))
     assert bot.show(q) and bot.clicks == clicks and asked == ["question"]
-    assert bot._pause.is_set() is (not clicks)
+    assert not bot._pause.is_set()
     if clicks:
         bot.show(q, q)                                        # a mesma janela ainda aberta: não pergunta de novo
         assert bot.clicks == clicks * 2 and asked == ["question"] * 2

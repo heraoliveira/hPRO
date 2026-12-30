@@ -28,7 +28,7 @@ _INSIDE = re.compile(r"(?<![\])])\s(?=(?:\[?\d{1,2}:\d{2}:\d{2}[\])]\s*)?\((?:" 
 _WIDE = str.maketrans("（）：［］", "():[]")             # o OCR às vezes usa a pontuação chinesa
 _ROUTINE = re.compile(r"younolongerafk|youare(no|now)\w*afk|encountered|youhaveused|welcometopokemonrev")
 
-# algo para digitar, ou pergunta direta a quem joga (o OCR às vezes come os espaços)
+# o que cada mensagem pede (o OCR às vezes come os espaços)
 _CODE = re.compile(r"captcha|verif|botcheck|antibot|type(the|this|in)|(the|this|your|enter|security|a)code|"
                    r"(digite|escreva)(o|a|isso|esse)|codigo|código")
 _REPLY = re.compile(r"areyou(still|really)*(there|here|afk|abot|botting|online|real)|youthere|"
@@ -59,12 +59,6 @@ def squash(text: str) -> str:
 def same_name(name: str) -> str:
     """O nome sem o que o OCR troca: l, I e 1; O e 0."""
     return re.sub(r"[^a-z0]", "", name.lower().replace("1", "l").replace("i", "l").replace("o", "0"))
-
-
-def is_direct(text: str) -> bool:
-    """Pergunta direta a quem joga, ou algo para digitar?"""
-    t = squash(text)
-    return bool(_CODE.search(t) or _REPLY.search(t))
 
 
 def what_it_asks(text: str) -> str:
@@ -144,14 +138,14 @@ def _channel(read: str) -> str:
 def from_window(text: str, me: str, buttons: bool, invite: bool = False) -> Contact | None:
     """O contato numa janela do jogo. Sem botões conhecidos, só conta se diz ser da equipe ou pede algo a ela."""
     role = re.search(r"\b" + _ROLE + r"\b", text, re.I)
-    asks = "codigo" if _CODE.search(squash(text)) else "resposta" if _REPLY.search(squash(text)) else ""
+    asks = what_it_asks(text)
     if role and len(role["role"]) < 5 and not re.search(r"[\[(<]\s*" + role["role"] + r"\s*[\])>]", text, re.I):
         role = None                                          # “gm”, “mod” ou “cc” soltos podem ser qualquer coisa
-    if not (role or asks or invite or buttons):
+    if not (role or asks in ("codigo", "resposta") or invite or buttons):
         return None
     m = re.search(r"\(([A-Za-z0-9_]{3,20})\)", text) if invite else None
     return Contact("janela", STAFF if role else PLAYER if invite else GAME, text, m[1] if m else "",
-                   " ".join(role["role"].split()) if role else "", asks=asks or what_it_asks(text))
+                   " ".join(role["role"].split()) if role else "", asks=asks)
 
 
 @lru_cache(maxsize=1)

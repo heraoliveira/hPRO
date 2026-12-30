@@ -44,7 +44,7 @@ class Dialogs(Part):
             img = img if img is not None else self.grab()
             heard: list[str] = []
             d = None if img is None else read_dialog(img, heard)
-            if isinstance(d, QuestionDialog) and not (d.evolution or d.rare):
+            if isinstance(d, QuestionDialog) and (d.personal or not (d.evolution or d.rare)):
                 self.bot.contacts.window(d.text, True, d.invite)
             elif d is None and heard:
                 self.bot.contacts.window(heard[0], False)
@@ -134,28 +134,39 @@ class Dialogs(Part):
             return self.cfg.learn_moves == "smart" and worth_forgetting(who, d.forgetting, d.new_move, attack)
         return self._choose(d)[0] == (d.forgetting or None)
 
+    def _leave(self) -> bool:
+        """Identificada junto com os outros contatos (RN-171): fica aberta como está, e a caça espera ela sair."""
+        self.stats.state = "janela do jogo aberta"
+        self._tries, self.due = 0, True
+        b = self.bot.battle
+        b.progress_at = time.time()
+        b.forget_timers()
+        time.sleep(2.0)
+        return False
+
     def _answer_question(self, d, img) -> bool:
-        if d.rare and not d.personal:
+        if d.personal:
+            return self._leave()
+        if d.rare:
             self.log(f"✨ o jogo avisou de um Pokémon raro: {d.text[:120]}")
             if self._tries == 1:
                 self.save_debug(img, "raro")
             self.bot.rares.rare_notice(d.rare)
             return self._click(d.yes)
-        if d.invite and self.cfg.safety.decline_invites and not d.personal:
+        if d.invite and self.cfg.safety.decline_invites:
             self.log("🚫 convite de outro jogador recusado")
             self.trace(f"   li: {d.text[:160]!r}")
             return self._click(d.no)
-        if not d.evolution and not d.invite and not d.personal:
+        if not d.evolution and not d.invite:
             if not d.no:                            # aviso só com “Ok”: não há o que escolher
                 self.trace(f"   li: {d.text[:160]!r}: Ok")
                 return self._click(d.yes)
             answer = self._ask_ai(d, img)
             if self.bot.should_stop():
                 return False
-            if answer != "player":
-                return self._click(d.yes if answer == "yes" else d.no)
-        if not d.evolution:                         # convite com a recusa desligada, ou pergunta direta
-            self.attention_pause("o jogo fez uma pergunta", img, d.text[:160], resume=False)
+            return self._leave() if answer == "player" else self._click(d.yes if answer == "yes" else d.no)
+        if not d.evolution:                         # convite com a recusa desligada
+            self.attention_pause("outro jogador mandou um convite", img, d.text[:160], resume=False)
             return False
         if not self._evolving:
             self._evolving = time.time()

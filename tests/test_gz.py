@@ -82,8 +82,11 @@ def test_rn183_only_with_the_all_tab_and_while_it_is_fresh(chat, monkeypatch):
     chat.greet.heard([SHINY])
     assert not later(chat) and not chat.keys
     monkeypatch.setattr(chat.contacts, "on_base", lambda _i: True)
-    assert not later(chat, 200) and not chat.keys                     # batalha comprida: passou da hora
-    chat.greet.heard(["[22:10:00] Ana encountered a Shiny Zubat."])    # linha antiga, na primeira leitura
+    assert not later(chat) and not chat.keys                          # o anúncio já tem 33 segundos
+    chat.greet.heard(["[22:20:18] Ana encountered a Shiny Zubat."])
+    assert later(chat, 9) and chat.sent == ["gz"] and "há 11 s" in chat.logs[-1]      # ainda está em tempo
+    chat.keys.clear()
+    chat.greet.heard(["[22:19:40] Ana encountered a Shiny Zubat."])    # linha antiga, na primeira leitura
     assert not later(chat) and not chat.keys
 
 
@@ -103,7 +106,8 @@ def test_rn183_nothing_is_sent_when_the_field_does_not_answer(chat):
     chat.works = False
     for k in range(5):
         chat.greet.heard([f"[22:2{k}:00] Ana encountered a Shiny Zubat."])
-        later(chat, 60)
+        later(chat)
+        chat.now[0] += 50
     assert not chat.sent and chat.keys.count("enter") == mod.FAILS     # e para de tentar nesta caça
 
 

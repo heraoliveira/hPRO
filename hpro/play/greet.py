@@ -13,8 +13,8 @@ from ..vision.hud import hud_scale
 from .part import Part
 
 TEXT = "gz"
-OLD_S = 180                    # anúncio mais velho que isso já passou
-WAIT_S = (2.0, 6.0)            # do anúncio lido até a mensagem
+FRESH_S = 30                   # da hora do anúncio no chat até a mensagem: depois disso o momento passou
+WAIT_S = (1.0, 4.0)            # do anúncio lido até a mensagem
 FAILS = 3                      # vezes seguidas em que o campo do chat não respondeu: desiste nesta caça
 
 
@@ -53,13 +53,15 @@ class Greet(Part):
                 continue
             self._seen.append(clock)
             when = _when(clock, now)
-            if now - when > OLD_S or not self.cfg.chat.gz:
+            if now - when > FRESH_S or not self.cfg.chat.gz:
                 continue
             if not self._at:                                  # dois anúncios juntos: um “gz” serve para os dois
-                self._at, self._until = now + random.uniform(*WAIT_S), now + OLD_S
+                self._at, self._until = now + random.uniform(*WAIT_S), when + FRESH_S
                 self._nameless = 0.0 if who else when
-            elif who:
-                self._nameless = 0.0
+            else:
+                self._until = when + FRESH_S
+                if who:
+                    self._nameless = 0.0
 
     def step(self, img: np.ndarray) -> bool:
         """No mapa, sem batalha: manda, se é hora. True = mexeu no jogo."""
@@ -75,7 +77,8 @@ class Greet(Part):
         self.bot.walker.reset()
         if self._write(img):
             self._fails = 0
-            self.log("🎉 gz no chat: alguém encontrou um shiny")
+            ago = now - self._until + FRESH_S
+            self.log(f"🎉 gz no chat: alguém encontrou um shiny há {ago:.0f} s")
         else:
             self._fails += 1
             self.trace("⚠ o campo do chat não respondeu: o gz não foi")
