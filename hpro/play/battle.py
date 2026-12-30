@@ -64,6 +64,7 @@ class Battle(Part):
         self.active = False
         self.seen_at = 0.0               # última vez que a janela da batalha foi vista
         self.ended_at = 0.0
+        self.rare_at = 0.0               # quando ela encontrou o último raro
         self.progress_at = 0.0           # última ação ou mensagem nova
         self._unknown_since: float | None = None
         self._idle_since: float | None = None
@@ -572,7 +573,7 @@ class Battle(Part):
         """Encontro raro: avisa uma vez e guarda a tela."""
         if self.ctx.shiny_alerted:
             return
-        self.ctx.shiny_alerted = True
+        self.ctx.shiny_alerted, self.rare_at = True, time.time()
         self.ctx.rare_kind = "Shiny" if st.shiny else st.form or "Raro"
         self.stats.shinies += 1
         img = self.grab()

@@ -1,4 +1,4 @@
-"""IA visual local (Ollama). Nunca clica nem anda; só devolve leituras validadas."""
+"""IA visual local (Ollama): devolve leituras validadas."""
 from __future__ import annotations
 
 import threading

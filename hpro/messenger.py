@@ -16,7 +16,7 @@ LONGEST = 3500                    # os dois aceitam 4096 por mensagem ou painel
 
 
 class MessengerError(Exception):
-    """O que deu errado, em palavras para ela. Nunca traz a chave."""
+    """O que deu errado, em palavras para ela."""
 
     def __init__(self, text: str, code: int = 0, wait: float = 0.0, detail: str = ""):
         super().__init__(text)

@@ -27,6 +27,7 @@ from .play.contacts import Contacts
 from .play.cure import Cure
 from .play.dialogs import Dialogs
 from .play.fishing import CAST, Fishing
+from .play.greet import Greet
 from .play.ledger import Finds, Ledger
 from .play.ledger import lines as summary
 from .play.part import Stats
@@ -94,6 +95,7 @@ class Bot:
         self.rares = Rares(self)
         self.recovery = Recovery(self)
         self.contacts = Contacts(self)
+        self.greet = Greet(self)
         self.breaks = Rest(self)
         self.fishing = Fishing(self)
         self.ledger = Ledger(self.frames_dir / "sessoes.csv")
@@ -540,6 +542,7 @@ class Bot:
         self.trips.restart(photo)
         self.breaks.restart()
         self.fishing.restart()
+        self.greet.restart()
         self.log(f"▶ caçando em “{photo.name}” — {self.cfg.hotkey_stop} para parar")
         return True
 
@@ -652,7 +655,7 @@ class Bot:
             return
         if not self.recovery.since:
             self.stats.state = "caçando"
-            if self.contacts.keep_chat_open(img):
+            if self.contacts.keep_chat_open(img) or self.greet.step(img):
                 return
         r = self.fishing.step() if self.fishing.on else self.walker.step()
         if r.moved or r.battle or r.state == CAST:

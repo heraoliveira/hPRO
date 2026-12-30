@@ -50,6 +50,8 @@ safety:
   stop_at: ''
   decline_invites: true
   attention_resume_min: 30.0
+chat:
+  gz: true
 vision:
   enabled: false
   model: qwen2.5vl:7b

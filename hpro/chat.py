@@ -18,6 +18,7 @@ KNOWN_H = 27                           # altura, no HUD, do pedaço de baixo pro
 _TS = re.compile(r"^\s*\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*")
 _RARE = re.compile(r"^\s*(?P<who>[A-Za-z0-9_]{3,20}|A player)\s+encountered\s+an?\s+"
                    r"(?P<what>[A-Za-z' .-]+?)[.!]?\s*$", re.I)
+_SHINY = re.compile(r"^(?P<who>[A-Za-z0-9_]{2,20}?)encountered(an?)?shiny[A-Za-z'.-]+[.!]?$", re.I)
 
 
 def anonymous_encounter(line: str) -> tuple[str, str]:
@@ -26,6 +27,19 @@ def anonymous_encounter(line: str) -> tuple[str, str]:
     if not ts or not m or m["who"].lower() != "a player":
         return "", ""
     return "".join(re.findall(r"\d", ts[0])).zfill(6), m["what"].strip()
+
+
+def shiny_of_others(line: str, player_name: str) -> tuple[str, str]:
+    """(hora “113427”, quem) se a linha anuncia o shiny de outra pessoa. Quem = “” no “A player encountered a…”.
+
+    Conversa não conta, nem forma de evento que não é shiny. O OCR às vezes come os espaços."""
+    ts = _TS.match(line)
+    m = _SHINY.match(re.sub(r"\s", "", clean_line(line)))
+    if not ts or not m or player_name and m["who"].lower() == player_name.lower():
+        return "", ""
+    hour, minute, *second = re.findall(r"\d+", ts[0])
+    clock = f"{int(hour):02}{minute}{second[0] if second else '00'}"
+    return clock, "" if m["who"].lower() == "aplayer" else m["who"]
 
 
 def rare_encounter(lines: list[str], player_name: str) -> str:

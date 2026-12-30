@@ -144,8 +144,6 @@ class Team(Part):
 
     def due(self, img: np.ndarray) -> bool:
         """A equipe mudou desde a última leitura, ou ficou ficha por ler?"""
-        if time.time() < self._not_before:
-            return False
         now = self._panel(img)
         if not now:
             return False
@@ -154,7 +152,7 @@ class Team(Part):
             return True
         same = len(old) == len(now) and all(_same(a, b) for a, b in zip(old, now, strict=True))
         self._changed = 0 if same else self._changed + 1
-        return self._changed >= 2 or same and bool(self._unread)
+        return self._changed >= 2 or same and bool(self._unread) and time.time() >= self._not_before
 
     def study(self, img: np.ndarray) -> None:
         """Abre a ficha de cada um, anota golpes e PP e fecha. Uns 10 segundos, só quando a equipe muda.

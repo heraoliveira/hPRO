@@ -245,6 +245,16 @@ def test_rn134_interrupted_reading_goes_on_as_soon_as_possible(cards):
     assert cards.read == [0, 1, 2]
 
 
+def test_rn134_team_changed_while_a_card_is_missing_is_read_at_once(cards, monkeypatch):
+    t = cards.bot.team
+    cards.shut = {2: 10 ** 6}
+    while t.look(cards.img):
+        pass
+    assert t._not_before > cards.now[0] and not t.due(cards.img)
+    monkeypatch.setattr(t, "_panel", lambda _i: [np.full((26, 120), (k + 1) % 2, np.uint8) for k in range(3)])
+    assert [t.due(cards.img) for _ in range(2)] == [False, True]
+
+
 def test_rn134_card_that_never_opens_does_not_hold_the_hunt_forever(cards):
     t = cards.bot.team
     cards.shut = {2: 10 ** 6}

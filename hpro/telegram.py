@@ -1,9 +1,9 @@
 """Avisos no celular pelo Telegram, por um robô que é só dela (RN-145).
 
-Só sai texto curto e, com um raro, a foto da batalha, para a conversa dela com o robô: nunca a tela toda, nem senha.
+Só sai texto curto e, com um raro, a foto da batalha, para a conversa dela com o robô.
 Na volta, só vale o que ela mesma escreve ou toca nessa conversa (os painéis e as ordens estão em remote/, RN-158).
 O hPRO não entra na conta dela: usa a chave do robô, que o BotFather entrega e que só manda no próprio robô. A chave
-fica em calib/telegram.dat, cifrada pelo Windows para o usuário dela, e nunca aparece no registro."""
+fica em calib/telegram.dat, cifrada pelo Windows para o usuário dela."""
 from __future__ import annotations
 
 import json

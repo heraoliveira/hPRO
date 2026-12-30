@@ -1,0 +1,121 @@
+"""“gz” no chat All para quem encontrou um shiny (RN-183)."""
+from __future__ import annotations
+
+import random
+import time
+from collections import deque
+
+import cv2
+import numpy as np
+
+from ..chat import shiny_of_others
+from ..vision.hud import hud_scale
+from .part import Part
+
+TEXT = "gz"
+OLD_S = 180                    # anúncio mais velho que isso já passou
+WAIT_S = (2.0, 6.0)            # do anúncio lido até a mensagem
+FAILS = 3                      # vezes seguidas em que o campo do chat não respondeu: desiste nesta caça
+
+
+def field(img: np.ndarray) -> np.ndarray | None:
+    """O começo do campo onde se escreve, com o “Press Enter to chat”."""
+    s = hud_scale(img)
+    if s is None:
+        return None
+    h, w = img.shape[:2]
+    return img[int(h - 16 * s):int(h - 5 * s), int(w - 297 * s):int(w - 200 * s)].copy()
+
+
+def differs(a: np.ndarray, b: np.ndarray) -> bool:
+    d = cv2.absdiff(a, b).max(axis=2)
+    return float((d > 45).mean()) > 0.03
+
+
+class Greet(Part):
+    def __init__(self, bot):
+        super().__init__(bot)
+        self._seen: deque[str] = deque(maxlen=60)        # a hora dos anúncios já vistos
+        self._at = 0.0                   # quando mandar (0 = nada a mandar)
+        self._until = 0.0                # depois disso não faz mais sentido
+        self._nameless = 0.0             # a hora do anúncio, se foi “A player…”: pode ser o dela (0 = tinha nome)
+        self._fails = 0
+
+    def restart(self) -> None:
+        self._at, self._fails = 0.0, 0
+
+    def heard(self, lines: list[str]) -> None:
+        """As linhas do chat que acabaram de ser lidas."""
+        me, now = self.bot.rares.reader.player_name, time.time()
+        for line in lines:
+            clock, who = shiny_of_others(line, me)
+            if not clock or clock in self._seen:
+                continue
+            self._seen.append(clock)
+            when = _when(clock, now)
+            if now - when > OLD_S or not self.cfg.chat.gz:
+                continue
+            if not self._at:                                  # dois anúncios juntos: um “gz” serve para os dois
+                self._at, self._until = now + random.uniform(*WAIT_S), now + OLD_S
+                self._nameless = 0.0 if who else when
+            elif who:
+                self._nameless = 0.0
+
+    def step(self, img: np.ndarray) -> bool:
+        """No mapa, sem batalha: manda, se é hora. True = mexeu no jogo."""
+        now = time.time()
+        if not self._at or now < self._at or self._fails >= FAILS:
+            return False
+        if now > self._until or not self.cfg.chat.gz or self._hers():
+            self._at = 0.0
+            return False
+        if not self.bot.contacts.on_base(img):
+            return False
+        self._at = 0.0
+        self.bot.walker.reset()
+        if self._write(img):
+            self._fails = 0
+            self.log("🎉 gz no chat: alguém encontrou um shiny")
+        else:
+            self._fails += 1
+            self.trace("⚠ o campo do chat não respondeu: o gz não foi")
+        return True
+
+    def _hers(self) -> bool:
+        """O “A player…” saiu na hora em que ela encontrou um raro? O bot confere os sinais uns segundos depois."""
+        return bool(self._nameless) and -65 <= self.bot.battle.rare_at - self._nameless <= 65
+
+    def _write(self, img: np.ndarray) -> bool:
+        empty = field(img)
+        if empty is None:
+            return False
+        self._tap("enter")
+        for key in TEXT:
+            self._tap(key)
+        written = self._field()
+        if written is None or not differs(empty, written):    # o que foi escrito não apareceu: não envia
+            self._tap("esc")
+            return False
+        self._tap("enter")
+        after = self._field()
+        if after is None or differs(empty, after):            # o campo tem de voltar ao que era, para as setas andarem
+            self._tap("esc")
+        return True
+
+    def _tap(self, key: str) -> None:
+        self.win.hold(key, 0.06)
+        time.sleep(random.uniform(0.12, 0.25))
+
+    def _field(self) -> np.ndarray | None:
+        time.sleep(0.4)
+        img = self.grab()
+        return None if img is None else field(img)
+
+
+def _when(clock: str, now: float) -> float:
+    """“113427” de hoje; se ainda não chegou, foi ontem."""
+    try:
+        at = time.mktime(time.strptime(time.strftime("%Y%m%d", time.localtime(now)) + clock, "%Y%m%d%H%M%S"))
+    except ValueError:
+        return 0.0
+    return at if at <= now + 60 else at - 86400

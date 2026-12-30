@@ -43,7 +43,7 @@ captura → leitura (OpenCV/OCR) → regras → tecla ou clique → olha de novo
 | Pesca | `play/fishing.py`, `vision/balloon.py` | usar a vara, esperar o balão e trocar de ponto |
 | Trajetos | `control/trip.py`, `play/trips.py` | ir ao Pokécenter e ao Pokémart e voltar |
 | Batalha | `vision/battle.py`, `brain/rules.py` | leitura da janela e decisão (golpe, captura, fuga, troca, itens) |
-| Chat | `chat.py`, `vision/chat_tabs.py` | anúncio de encontro raro, e a aba Local sempre aberta |
+| Chat | `chat.py`, `vision/chat_tabs.py`, `play/greet.py` | anúncio de encontro raro, a aba All aberta e o “gz” de shiny |
 | Contatos | `contact.py`, `play/contacts.py` | identificar quem fala com você: equipe do jogo ou jogador |
 | IA local | `ai/` | dúvida de batalha, batalha parada, janelas desconhecidas e resgate |
 | Partes da caçada | `play/` | equipe, batalha, mochila, janelas do jogo, encontro raro e destravar |
@@ -132,12 +132,11 @@ mapas. Em **Ver o caminho** dá para pintar outro caminho, criar um trecho e reg
 
 ### Shiny
 
-Nenhum golpe sai antes de conferir cinco sinais: a **janela** de Pokémon raro do jogo, o **desenho** diferente do normal
+Cinco sinais são conferidos antes do primeiro golpe: a **janela** de Pokémon raro do jogo, o **desenho** diferente do normal
 da espécie (aprendido na caça), o **“S” dourado** à esquerda do nome, a palavra no **título** da
 batalha e o **anúncio no chat** (“Fulana encountered a Shiny Zubat”, só com o seu nome). Basta um. Formas de evento
 (“Christmas …”) podem valer como shiny. A pokébola de “já
-capturado” não impede. Falta validar com um shiny real: a tela de todo encontro raro fica guardada
-em `frames/` para isso.
+capturado” não impede. A tela de todo encontro raro fica guardada em `frames/`.
 
 ### Já capturado e pokébolas
 
@@ -149,7 +148,7 @@ Cherish e Beast) e a ordem.
 
 O registro do HUD mostra só o que interessa a quem joga. Coordenadas, leituras e tempos ficam no `hpro.log`, e
 telas de diagnóstico em `frames/`. Imagens de encontros e telas de diagnóstico ficam 3 dias, e `frames/` nunca passa de
-1 GB; das telas de shiny ficam as 100 mais recentes. Nada é guardado em vídeo.
+1 GB; das telas de shiny ficam as 100 mais recentes.
 
 ## IA local (Ollama)
 
@@ -158,13 +157,13 @@ telas de diagnóstico em `frames/`. Imagens de encontros e telas de diagnóstico
 2. **Ajustes → Usar a IA local → 🧠 Testar a IA**: só dá ✅ se o modelo ler certo uma imagem de teste.
 
 O hPRO abre o Ollama se ele estiver fechado, não espera por ele para começar a caçar, e descarrega o modelo ao parar.
-Numa placa de 8 GB, se ficar apertado junto com o jogo, use `qwen2.5vl:3b`. O bot nunca troca de modelo sozinho.
+Numa placa de 8 GB, se ficar apertado junto com o jogo, use `qwen2.5vl:3b`.
 Ollama fora do ar, resposta inválida ou lenta: o bot segue sem ela.
 
-## Regras de negócio
+## Referência técnica
 
-As regras do bot ficam em [`docs/REGRAS.md`](docs/REGRAS.md), cada uma com um código **RN-xxx**. Toda
-regra tem um teste que cita o código no nome, e `python tools/conferir_regras.py` (também na CI)
+O que cada função faz está em [`docs/REGRAS.md`](docs/REGRAS.md), cada item com um código **RN-xxx** e um teste que cita o
+código no nome, e `python tools/conferir_regras.py` (também na CI)
 confere isso.
 
 ## Desenvolvimento

@@ -1,4 +1,4 @@
-"""Quem falou com ela (RN-171), o chat aberto na Local (RN-172) e a leitura só das linhas novas (RN-129)."""
+"""Quem falou com ela (RN-171), o chat aberto na All (RN-172) e a leitura só das linhas novas (RN-129)."""
 from difflib import SequenceMatcher
 
 import cv2
@@ -72,26 +72,18 @@ def test_rn171_an_invite_and_a_check_on_her_are_the_same_old_dialogs(fx):
     assert not QuestionDialog("Do you want to use the elevator?").personal
 
 
-def test_rn171_only_writes_down_and_never_twice(bot, monkeypatch):
-    said, shots = [], []
-    bot._tell = bot._pin = lambda *a, **k: said.append(a)
-    bot.cfg.notify.enabled = True
-    monkeypatch.setattr(type(bot), "save_debug", lambda _s, _i, tag: shots.append(tag))
+def test_rn171_identifies_once_and_keeps_nothing_on_disk(bot, tmp_path):
     c = bot.contacts
     c.chat(["[10:00:02] [GM] Eon: please type the code 4412", "[10:00:05] (All) Bob: gz"])
     c.chat(["[10:00:02] [GM] Eon:pleasetype thecode 4412", "[10:00:09] (PM) Bob: oi"])        # a mesma, lida de novo
-    got = [(r["quem"], r["nome"], r["pede"]) for r in c.rows()]
-    assert got == [("equipe", "Eon", "codigo"), ("jogador", "Bob", "")] and c.rows()[0]["hora_do_chat"] == "100002"
-    assert shots == ["contato"] and not said and not bot.paused and not bot.win.inputs and not bot.alert
-    again = mod.Contacts(bot)                                           # reabriu o hPRO: o chat ainda mostra as mesmas
-    again.chat(["[10:00:02] [GM] Eon: please type the code 4412"])
-    assert len(again.rows()) == 2
-    again.window("Are you there?", True)
-    again.window("Are you there?", True)
-    assert [x.asks for x in again.found] == ["resposta"]
+    c.window("Are you there?", True)
+    c.window("Are you there?", True)
+    assert [(x.who, x.name, x.asks) for x in c.found] == [
+        ("equipe", "Eon", "codigo"), ("jogador", "Bob", ""), ("jogo", "", "resposta")]
+    assert not bot.win.inputs and not bot.paused and not list(tmp_path.rglob("*contato*"))
 
 
-def test_rn171_a_window_the_bot_reads_is_noted(bot, monkeypatch):
+def test_rn171_a_window_the_bot_reads_is_identified(bot, monkeypatch):
     said = "[ADM] Zed: type the code 9"
     monkeypatch.setattr("hpro.play.dialogs.read_dialog", lambda _i, heard=None: heard.append(said))
     bot.dialogs.check(np.zeros((819, 1456, 3), np.uint8))
@@ -110,7 +102,7 @@ def test_rn172_sees_the_tabs_without_reading_them(fx, monkeypatch):
     assert chat_tabs.look(fx("evolucao_aviso")) is None                 # sem chat à vista
 
 
-def test_rn172_opens_the_chat_and_goes_back_to_local(bot, fx, monkeypatch):
+def test_rn172_opens_the_chat_and_goes_back_to_all(bot, fx, monkeypatch):
     now, reads = [1000.0], []
     monkeypatch.setattr(mod.time, "time", lambda: now[0])
     real = chat_tabs.read
@@ -124,8 +116,9 @@ def test_rn172_opens_the_chat_and_goes_back_to_local(bot, fx, monkeypatch):
     (_, x, y), = look("caverna_tela")
     assert x > 1890 and 1035 < y < 1070                                 # a setinha do canto
     (_, x, y), = look("convite_batalha")
-    assert abs(x - 1881) < 12 and abs(y - 815) < 8                      # a aba Local
-    assert not look("overworld_1") and not look("overworld_1") and not look("overworld_1")
+    assert abs(x - 1800) < 12 and abs(y - 815) < 8                      # a aba All
+    assert not look("chat_na_all") and not look("chat_na_all") and not look("chat_na_all")
+    assert bot.contacts.on_base(fx("chat_na_all")) and not bot.contacts.on_base(fx("convite_batalha"))
     assert len(reads) == 3                                              # só quando as abas mudaram
     clicks = [bool(look("convite_batalha")) for _ in range(6)]
     assert clicks == [True, True, True, False, False, False]            # não adianta insistir

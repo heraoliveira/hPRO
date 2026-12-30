@@ -97,6 +97,11 @@ class SafetyCfg:
 
 
 @dataclass
+class ChatCfg:
+    gz: bool = True                   # dar “gz” no chat All a quem encontra um shiny (RN-183)
+
+
+@dataclass
 class VisionCfg:
     """IA local (Ollama): só entra na dúvida e quando a automação trava."""
     enabled: bool = False
@@ -153,6 +158,7 @@ class Config:
     trips: TripsCfg = field(default_factory=TripsCfg)
     shop: ShopCfg = field(default_factory=ShopCfg)
     safety: SafetyCfg = field(default_factory=SafetyCfg)
+    chat: ChatCfg = field(default_factory=ChatCfg)
     vision: VisionCfg = field(default_factory=VisionCfg)
     notify: NotifyCfg = field(default_factory=NotifyCfg)
     learn_moves: str = "smart"        # smart (decide pelos dados) | skip (nunca aprende) | pause (você decide)

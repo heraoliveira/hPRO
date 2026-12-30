@@ -32,6 +32,13 @@ def _nothing_in_the_project_folder(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _hud_size_is_not_carried_over():
+    """O tamanho do HUD visto numa tela de um teste não serve para a de outro."""
+    from hpro.vision import hud
+    hud._known.clear()
+
+
+@pytest.fixture(autouse=True)
 def _tk_dies_in_its_own_thread(request):
     """Uma janela fechada que o Python só recolhe depois, numa thread de outro teste, derruba o processo."""
     yield

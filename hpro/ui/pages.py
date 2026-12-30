@@ -233,6 +233,10 @@ class OptionPages:
         self._row(c, "Se eu não responder, voltar sozinho em", "safety.attention_resume_min",
                   NumberField(c, 0, 600, 5, float, "min"), "0 = só volta quando você mandar")
 
+        c = self._card(p, "Chat do jogo")
+        self._check(c, "Dar “gz” a quem encontra um shiny", "chat.gz",
+                    "no chat All, quando o jogo anuncia o shiny de outro jogador; formas de evento não contam")
+
         c = self._card(p, "Aviso no celular",
                        "Uma mensagem mandada por um robô que é só seu, no Telegram, no Discord ou nos dois. Vai só "
                        "texto e, se você quiser, a foto da batalha com um raro.")
