@@ -62,7 +62,7 @@ def run_selftest(client: OllamaClient, log=print, image: np.ndarray | None = Non
         split = client.memory_split()
         if split:
             log(f"   memória do modelo: {split[0]:.1f} GB na placa de vídeo, {split[1]:.1f} GB na RAM"
-                + ("  ⚠ parte na RAM: mais lento; o qwen2.5vl:3b cabe inteiro na placa" if split[1] > 0.5 else ""))
+                + ("  ⚠ parte na RAM: mais lento; o qwen2.5vl:3b cabe inteiro na placa" if split[1] > 1.5 else ""))
     except VisionError:
         pass
     ok = image is not None or (got_code == code and got_color == color)

@@ -128,7 +128,7 @@ class VisionService:
             return
         gpu, ram = split
         self.trace(f"🧠 memória do modelo: {gpu:.1f} GB na placa de vídeo, {ram:.1f} GB na RAM")
-        if ram > 0.5:
+        if ram > 1.5:                     # a 8b deixa uns 0,7 GB na RAM, e isso já está nos tempos de espera
             self.log("⚠ a IA não coube toda na placa de vídeo junto com o jogo e vai responder mais devagar: "
                      "experimente o modelo qwen2.5vl:3b em Ajustes")
 

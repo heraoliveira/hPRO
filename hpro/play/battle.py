@@ -674,6 +674,7 @@ class Battle(Part):
                 while (time.time() < wait_until and not self.bot.stopping
                        and self.vision.busy("battle", self.encounter_id)):
                     time.sleep(0.2)
+                self.progress_at = time.time()         # esperar a IA não é a batalha parada
         if ctx.triage_requested and ctx.triage_vision is None:
             out = self.vision.take("battle", self.encounter_id)
             if out is not None and out.ok:
