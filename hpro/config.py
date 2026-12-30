@@ -105,10 +105,10 @@ class ChatCfg:
 class VisionCfg:
     """IA local (Ollama): só entra na dúvida e quando a automação trava."""
     enabled: bool = False
-    model: str = "qwen2.5vl:7b"        # o bot nunca troca sozinho
+    model: str = "qwen3-vl:8b-instruct"        # o bot nunca troca sozinho
     url: str = "http://127.0.0.1:11434"
-    battle_wait_s: ClassVar[float] = 8.0         # numa dúvida de batalha, espera a IA até N s antes do 1º golpe
-    timeout_s: ClassVar[float] = 60.0
+    battle_wait_s: ClassVar[float] = 60.0        # numa dúvida de batalha, espera a IA até N s antes do 1º golpe
+    timeout_s: ClassVar[float] = 90.0            # com o jogo aberto, carregar e responder já levou 37 s
     keep_alive: ClassVar[str] = "2m"             # sem uso, o modelo sai da placa de vídeo
     num_ctx: ClassVar[int] = 4096                # 2 imagens + texto em 8 GB de VRAM
     min_confidence: ClassVar[float] = 0.5

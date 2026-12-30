@@ -10,7 +10,7 @@ from .schemas import _conf, _enum, _obj, _str
 
 MOVES = {
     "switch": "colocar outro Pokémon: o meu desmaiou, ou a lista Choose Pokemon está aberta",
-    "fight": "abrir os golpes e atacar: é a minha vez (botões vermelhos) e o meu Pokémon está de pé",
+    "fight": "atacar com um golpe que ainda tem PP: é a minha vez e o meu Pokémon está de pé",
     "back": "fechar a mochila ou outra lista que ficou aberta no painel da direita",
     "window": "responder a uma janela do jogo, com botões, que abriu por cima da batalha",
     "run": "fugir: não há como lutar nem trocar",
@@ -36,6 +36,7 @@ Leitura automática (pode ter erros):
 - última mensagem: {message!r}
 - HP do meu Pokémon: {hp}
 - painel da direita: {panel}
+- golpes (PP que resta): {moves}
 - já tentei, sem resultado: {tried}
 
 Escolha action:
@@ -56,10 +57,17 @@ def parse_advice(d) -> Advice:
     return Advice(_enum(d, "action", tuple(MOVES)), _conf(d), _str(d, "reason", 200, required=False))
 
 
-def make_impasse_job(img: np.ndarray, seconds: float, message: str, hp: float | None, panel: str, tried: list[str]):
+def _pp(moves) -> str:
+    """“Fire Fang 10, Last Resort 0 (acabou)”: um golpe sem PP não responde ao clique."""
+    return ", ".join(f"{name} " + ("?" if pp is None else f"{pp}" + " (acabou)" * (pp == 0))
+                     for name, pp in moves) or "não li"
+
+
+def make_impasse_job(img: np.ndarray, seconds: float, message: str, hp: float | None, panel: str, tried: list[str],
+                     moves: list[tuple[str, int | None]] = ()):
     image = img.copy()
     prompt = PROMPT.format(seconds=seconds, message=message, hp="não li" if hp is None else f"{hp:.0%}",
-                           panel=panel or "vazio", tried=", ".join(tried) or "nada",
+                           panel=panel or "vazio", moves=_pp(moves), tried=", ".join(tried) or "nada",
                            options="\n".join(f"- {k}: {v}" for k, v in MOVES.items() if k not in tried))
 
     def run(client: OllamaClient) -> Advice:

@@ -19,7 +19,7 @@ def test_rn080_old_config_still_loads(tmp_path):
                  "algo_que_nao_existe: 1\n", "utf-8")
     c = Config.load(p)
     assert c.zone == "route_2" and c.safety.max_minutes == 90 and c.window.title
-    assert c.vision.enabled is False and c.vision.model == "qwen2.5vl:7b"   # padrões seguros
+    assert c.vision.enabled is False and c.vision.model == "qwen3-vl:8b-instruct"   # padrões seguros
     assert c.safety.attention_resume_min == 30
     c.save(p)
     assert "saiu" not in p.read_text("utf-8") and "existe" not in p.read_text("utf-8") and Config.load(p) == c

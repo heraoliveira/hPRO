@@ -54,7 +54,7 @@ chat:
   gz: true
 vision:
   enabled: false
-  model: qwen2.5vl:7b
+  model: qwen3-vl:8b-instruct
   url: http://127.0.0.1:11434
 notify:
   enabled: false

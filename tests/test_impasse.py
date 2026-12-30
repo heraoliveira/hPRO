@@ -159,3 +159,23 @@ def test_rn141_the_granbull_screen_ends_in_fire_fang(bot, fx, monkeypatch):
     assert [m.pp for m in st.moves] == [10, 0, 15, 0] and st.own_hp > 0.5
     act = bot.battle.brain.decide(st, bot.battle.ctx)
     assert (act.kind, act.index) == ("attack", 0)            # Thunder Fang não afeta o Onix
+
+
+@pytest.mark.ocr
+def test_rn141_the_ai_knows_which_moves_ran_out(bot, fx, monkeypatch):
+    img = fx("batalha_golpes_apagados")
+    hud_scale(img)
+    st = bot.battle.reader.read(img, want_moves=False)
+    assert [pp for _name, pp in bot.battle.impasse._moves(img, st)] == [10, 0, 15, 0]
+    seen = []
+    client = SimpleNamespace(chat=lambda _k, prompt, *_a, **_kw: seen.append(prompt) or
+                             {"action": "fight", "confidence": 0.9, "reason": "há golpes com PP"})
+    make_impasse_job(img, 30, "", st.own_hp, st.panel, [], bot.battle.impasse._moves(img, st))(client)
+    assert "last-resort 0 (acabou)" in seen[0].lower().replace("last resort", "last-resort")
+
+
+def test_the_wait_covers_loading_the_model():
+    """29/12: a 7B levou 25,7 s com a carga, e a resposta chegava depois de o bot desistir dela."""
+    from hpro.config import Config
+    from hpro.play.part import AI_WAIT_S
+    assert 30 < AI_WAIT_S < Config().vision.timeout_s
