@@ -53,7 +53,7 @@ class Impasse(Part):
             self.save_debug(img, "impasse")
         idle = time.time() - self.battle.progress_at
         said = self.ask_ai("impasse", make_impasse_job(img, idle, self.battle.ctx.last_msg, st.own_hp, st.panel,
-                                                       self.tried))
+                                                       self.tried, self._moves(img, st)))
         if self.bot.should_stop():
             return
         if said is not None and said.action == "player" and said.confidence >= 0.7:
@@ -66,6 +66,13 @@ class Impasse(Part):
                                                          and said.reason else ""))
         self._do(action, img, st)
         self._next = time.time() + EVERY_S
+
+    def _moves(self, img, st: BattleState) -> list[tuple[str, int | None]]:
+        """Os golpes à vista e o PP de cada um, para a IA saber o que ainda dá para usar."""
+        if st.panel != "attack":
+            return []
+        seen = st.moves or self.battle.reader.read(img, want_moves=True).moves
+        return [(m.move.name if m.move else m.text, m.pp) for m in seen if m.text]
 
     def _known(self, img, st: BattleState) -> bool:
         """A tela não deixa dúvida: faz o que ela pede, sem IA. False = não é uma tela conhecida."""

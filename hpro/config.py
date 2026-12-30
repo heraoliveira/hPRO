@@ -105,7 +105,7 @@ class ChatCfg:
 class VisionCfg:
     """IA local (Ollama): só entra na dúvida e quando a automação trava."""
     enabled: bool = False
-    model: str = "qwen2.5vl:7b"        # o bot nunca troca sozinho
+    model: str = "qwen3-vl:8b-instruct"        # o bot nunca troca sozinho
     url: str = "http://127.0.0.1:11434"
     battle_wait_s: ClassVar[float] = 8.0         # numa dúvida de batalha, espera a IA até N s antes do 1º golpe
     timeout_s: ClassVar[float] = 60.0

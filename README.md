@@ -153,7 +153,7 @@ telas de diagnóstico em `frames/`. Imagens de encontros e telas de diagnóstico
 ## IA local (Ollama)
 
 1. Instale o Ollama (ollama.com) e baixe o modelo, no terminal:
-   `ollama pull qwen2.5vl:7b`.
+   `ollama pull qwen3-vl:8b-instruct`.
 2. **Ajustes → Usar a IA local → 🧠 Testar a IA**: só dá ✅ se o modelo ler certo uma imagem de teste.
 
 O hPRO abre o Ollama se ele estiver fechado, não espera por ele para começar a caçar, e descarrega o modelo ao parar.

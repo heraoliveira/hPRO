@@ -52,7 +52,7 @@ LEARN_MOVES = {
 
 EVOLVE = {"yes": "Deixar evoluir", "no": "Não deixar", "pause": "Pausar para eu decidir"}
 
-VISION_MODELS = ("qwen2.5vl:7b", "qwen2.5vl:3b")
+VISION_MODELS = ("qwen3-vl:8b-instruct", "qwen2.5vl:7b", "qwen2.5vl:3b")
 
 def label_for(options: dict[str, str], value: str) -> str:
     """Rótulo de um valor; valores desconhecidos (config antigo) aparecem como estão."""

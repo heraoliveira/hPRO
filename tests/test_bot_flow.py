@@ -98,9 +98,9 @@ def ollama(answers, delay=0.0, fail=None, calls=None):
     """Ollama falso: /api/tags lista o modelo; /api/chat devolve `answers[tarefa]`."""
     def _open(req, timeout=None):
         if req.full_url.endswith("/api/tags"):
-            return Resp({"models": [{"name": "qwen2.5vl:7b"}]})
+            return Resp({"models": [{"name": "qwen3-vl:8b-instruct"}]})
         if req.full_url.endswith("/api/ps"):
-            return Resp({"models": [{"name": "qwen2.5vl:7b", "size": 6_000_000_000, "size_vram": 6_000_000_000}]})
+            return Resp({"models": [{"name": "qwen3-vl:8b-instruct", "size": 6e9, "size_vram": 6e9}]})
         if req.full_url.endswith("/api/generate"):          # descarregar o modelo
             return Resp({"done": True})
         body = json.loads(req.data)
@@ -212,7 +212,7 @@ def test_rn073_ollama_down_or_slow_to_open_does_not_hold_the_bot(tmp_path, fx):
     finally:
         bot.vision.stop()
     slow = VisionService(bot.cfg.vision, logs.append, client=bot.vision.client)
-    slow._models_or_start_ollama = lambda: time.sleep(0.5) or ["qwen2.5vl:7b"]
+    slow._models_or_start_ollama = lambda: time.sleep(0.5) or ["qwen3-vl:8b-instruct"]
     t0 = time.time()
     slow.start_async()
     assert time.time() - t0 < 0.2 and not slow.active

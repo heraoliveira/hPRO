@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from ..bot import Bot
 
 
-AI_WAIT_S = 25                    # a 1ª consulta ainda carrega o modelo
+AI_WAIT_S = 50                    # a 1ª consulta ainda carrega o modelo: no PC dela, 26 s ao todo
 
 
 @dataclass

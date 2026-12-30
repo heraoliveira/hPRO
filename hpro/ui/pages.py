@@ -276,5 +276,5 @@ class OptionPages:
                                                "conhece. Sem ela o bot funciona igual, só resolve menos sozinho.")
         self._check(c, "Usar a IA local", "vision.enabled")
         self._row(c, "Modelo", "vision.model", ChoiceField(c, {m: m for m in ch.VISION_MODELS}, 24, editable=True),
-                  "3b = mais leve")
+                  "8b = entende melhor; 3b = mais leve")
         self._buttons(c, ("🧠  Testar a IA", self.app.test_ai))

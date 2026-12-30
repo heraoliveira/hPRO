@@ -128,7 +128,7 @@ def _ns(v: Any) -> float:
 
 # ---------------------------------------------------------------- cliente
 class OllamaClient:
-    def __init__(self, url: str = "http://127.0.0.1:11434", model: str = "qwen2.5vl:7b",
+    def __init__(self, url: str = "http://127.0.0.1:11434", model: str = "qwen3-vl:8b-instruct",
                  timeout: float = 45.0, keep_alive: str | int = "30m", num_ctx: int = 4096,
                  metrics: Metrics | None = None, opener=None):
         self.url = url.rstrip("/")
