@@ -17,7 +17,8 @@ Uma IA local (Ollama, opcional) entra só quando a leitura comum fica em dúvida
 4. **Caça → 📷 Fotografar lugar novo**: dê um nome, ande pela região com o jogo na frente e clique em
    **⏹ Concluir gravação**.
 5. No editor que abre, **pinte de verde** onde ela vai caçar (vermelho = não caçar aqui) e **Salvar e usar**. Em
-   vez de pintar, dá para usar **🚶 Marcar andando**: fica verde por onde você passar.
+   vez de pintar, dá para usar **🚶 Marcar andando**: fica verde por onde você passar. Para **pescar**, escolha o tipo
+   Pescando, deixe a vara no atalho 1 do jogo e marque os pontos de pesca com o lado da água.
 6. **▶ Iniciar**, com a personagem em qualquer ponto da foto. `F8` para parar.
 
 O **Painel** mostra ao vivo o que ela está fazendo, os números da sessão e onde ela está na zona. As opções se
@@ -39,6 +40,7 @@ captura → leitura (OpenCV/OCR) → regras → tecla ou clique → olha de novo
 | Plano | `control/zone.py` | trechos retos mais compridos da zona e o caminho entre eles |
 | Caminhada | `control/walker.py` | segura a tecla e solta pelo que vê |
 | Gravação | `control/recorder.py`, `control/trip_recorder.py` | fotografar, marcar andando e gravar trajetos |
+| Pesca | `play/fishing.py`, `vision/balloon.py` | usar a vara, esperar o balão e trocar de ponto |
 | Trajetos | `control/trip.py`, `play/trips.py` | ir ao Pokécenter e ao Pokémart e voltar |
 | Batalha | `vision/battle.py`, `brain/rules.py` | leitura da janela e decisão (golpe, captura, fuga, troca, itens) |
 | Chat | `chat.py`, `vision/chat_tabs.py` | anúncio de encontro raro, e a aba Local sempre aberta |

@@ -5,7 +5,7 @@ import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
 
-from ..config import MODES
+from ..config import MODES, READY
 from ..pokemon_catalog import pokemon_catalog
 from . import choices as ch
 from .fields import (
@@ -48,6 +48,8 @@ class OptionPages:
 
     def show_mode(self, mode: str) -> None:
         put(self.mode_note, text="" if mode == "walk" else
+            "Deixe a vara de pesca no atalho 1 do jogo. Em Pintar, marque cada ponto de pesca com o lado da água."
+            if mode in READY else
             f"A caça {MODES[mode]} ainda não está pronta para usar. Dá para fotografar e pintar a zona dela.")
 
     def show_trips(self, text: str) -> None:

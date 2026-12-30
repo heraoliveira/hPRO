@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from tkinter import messagebox, simpledialog
 
-from ..config import MODES
+from ..config import MODES, READY
 
 FRAMES = Path("frames")
 
@@ -55,13 +55,13 @@ class MapTools:
     def why_not(self) -> str:
         """O que falta para a zona escolhida servir ('' = nada)."""
         from ..control.photomap import PhotoMap
-        from ..control.zone import Zone
-        if self.app.cfg.hunt_mode != "walk":
-            return f"A caça {MODES[self.app.cfg.hunt_mode]} ainda não está pronta: escolha “Andando” na página Caça."
+        from ..control.zone import zone_for
+        if self.app.cfg.hunt_mode not in READY:
+            return f"A caça {MODES[self.app.cfg.hunt_mode]} ainda não está pronta: escolha outro tipo na página Caça."
         if not self.app.cfg.zone:
             return "Escolha a zona de caça na página Caça, ou fotografe um lugar novo."
         try:
-            Zone(PhotoMap.load(self.app.cfg.zone))
+            zone_for(PhotoMap.load(self.app.cfg.zone))
         except ValueError as e:
             return str(e)
         return ""
@@ -253,8 +253,9 @@ class MapTools:
         n = rec.finish()
         if not self._store(rec.map):
             return
+        todo = "marque os pontos de pesca" if rec.map.mode == "fish" else "pinte de verde onde ela vai caçar"
         self.app.log(f"🚶 {n} tiles marcados de verde em “{rec.map.name}”" if rec.paint
-                     else f"📷 “{rec.map.name}” guardado: agora pinte de verde onde ela vai caçar")
+                     else f"📷 “{rec.map.name}” guardado: agora {todo}")
         self.use(rec.map.slug)
         self.edit(rec.map)
 
@@ -272,9 +273,10 @@ class MapTools:
         area = area or self._chosen()
         if area is None:
             return
-        from .area_editor import AreaEditor
-        AreaEditor(self.app, area, where=lambda: self._where_on(area), on_use=self.use, log=self.app.log,
-                   on_save=lambda: self.app.home.mini.show(self.app.cfg.zone))
+        from .area_editor import AreaEditor, FishEditor
+        editor = FishEditor if area.mode == "fish" else AreaEditor
+        editor(self.app, area, where=lambda: self._where_on(area), on_use=self.use, log=self.app.log,
+               on_save=lambda: self.app.home.mini.show(self.app.cfg.zone))
 
     def _where_on(self, area):
         """Tile em que a personagem está agora nesta zona (None = a tela não encaixou na foto)."""

@@ -136,6 +136,7 @@ class ShopCfg:
 
 
 MODES = {"walk": "andando", "surf": "surfando", "fish": "pescando"}       # tipos de caça
+READY = ("walk", "fish")                 # os que já dão para usar
 
 
 @dataclass

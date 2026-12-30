@@ -8,13 +8,14 @@ from tkinter import messagebox, ttk
 import cv2
 import numpy as np
 
-from ..control.photomap import BLOCK, WALK, Cell, PhotoMap
-from ..control.zone import Zone, ZoneError
+from ..control.photomap import BLOCK, SIDES, WALK, Cell, PhotoMap
+from ..control.zone import DIRS, ZoneError, zone_for
 from .theme import C
 
 TOOLS = (("walk", "🟩  Caçar aqui"), ("block", "🟥  Não caçar aqui"), ("erase", "🧽  Apagar"),
          ("pan", "✋  Mover o mapa"))
 COLORS = {WALK: (80, 220, 60), BLOCK: (60, 60, 235),           # BGR
+          **dict.fromkeys(SIDES, (80, 220, 60)),
           "path": (240, 170, 30), "loose": (200, 60, 230), "lead": (255, 255, 255)}      # só no editor de trajeto
 ZOOMS = (0.15, 0.2, 0.3, 0.4, 0.5, 0.7, 1.0)
 
@@ -51,6 +52,12 @@ def render(m: PhotoMap, cells: dict[Cell, str], view: tuple[float, float], zoom:
             gy = int(px((0, y))[1] - t / 2)
             cv2.line(over, (0, gy), (w, gy), (30, 30, 30), 1)
     img = cv2.addWeighted(over, 0.45, img, 0.55, 0)
+    for c, kind in cells.items():
+        if kind in SIDES and c[0] in xs and c[1] in ys:          # ponto de pesca: a seta aponta para a água
+            (cx, cy), (dx, dy), r = px(c), DIRS[kind], 0.34 * t
+            a, b = (int(cx - dx * r), int(cy - dy * r)), (int(cx + dx * r), int(cy + dy * r))
+            for tone, thick in (((0, 0, 0), max(3, int(t / 7))), ((255, 255, 255), max(1, int(t / 14)))):
+                cv2.arrowedLine(img, a, b, tone, thick, cv2.LINE_AA, tipLength=0.45)
     if me is not None:
         cv2.circle(img, px(me), max(6, int(t / 3)), (21, 204, 250), max(2, int(t / 10)), cv2.LINE_AA)
     if not labels:
@@ -89,7 +96,7 @@ class AreaEditor(tk.Toplevel):
         self.configure(bg=C["panel"])
         self.geometry("1180x760")
         self.minsize(900, 560)
-        self.cells = dict(area.cells)
+        self.cells = area.painted()
         self.undo: list[dict[Cell, str]] = []
         self.tool = tk.StringVar(value="walk")
         self.zoom = 0.4
@@ -99,7 +106,7 @@ class AreaEditor(tk.Toplevel):
         self._drag: tuple | None = None
         self._last: Cell | None = None
         self._pending = False
-        self._saved = dict(area.cells)
+        self._saved = dict(self.cells)
         self._build()
         self.fit()
         self.protocol("WM_DELETE_WINDOW", self.close)
@@ -290,7 +297,7 @@ class AreaEditor(tk.Toplevel):
 
     def save(self) -> bool:
         """Grava. False = gravou, mas ainda falta algo para poder usar (o aviso diz o quê)."""
-        self.map.cells = dict(self.cells)
+        self.map.paint(self.cells)
         try:
             self.map.save_paint()
         except OSError as e:
@@ -299,7 +306,7 @@ class AreaEditor(tk.Toplevel):
         self._saved = dict(self.cells)
         self.on_save()
         try:
-            zone = Zone(self.map)
+            zone = zone_for(self.map)
         except ZoneError as e:
             self.say(f"Salvo, mas ainda não dá para usar: {e}", bad=True)
             return False
@@ -310,8 +317,11 @@ class AreaEditor(tk.Toplevel):
     def save_and_use(self) -> None:
         if self.save():
             self.on_use(self.map.slug)
-            self.log(f"🗺 zona “{self.map.name}” pronta: {sum(v == WALK for v in self.cells.values())} tiles de caça")
+            self.log(f"🗺 zona “{self.map.name}” pronta: {self._size()}")
             self.destroy()
+
+    def _size(self) -> str:
+        return f"{sum(v == WALK for v in self.cells.values())} tiles de caça"
 
     def close(self) -> None:
         if self.cells != self._saved:
@@ -321,3 +331,29 @@ class AreaEditor(tk.Toplevel):
             if ans:
                 self.save()
         self.destroy()
+
+
+class FishEditor(AreaEditor):
+    """Zona de pesca: cada ponto diz para que lado ela joga a vara (RN-182)."""
+    TOOLS = (("left", "⬅  Pescar para a esquerda"), ("up", "⬆  Pescar para cima"),
+             ("right", "➡  Pescar para a direita"), ("down", "⬇  Pescar para baixo"),
+             ("walk", "🟩  Só passar por aqui"), ("block", "🟥  Não passar aqui"), ("erase", "🧽  Apagar"),
+             ("pan", "✋  Mover o mapa"))
+    HEADING = "Pontos de pesca"
+    HELP = ("Marque o tile encostado na água em que ela\nfica parada. A seta aponta para a água.\n\n"
+            "Com mais de um ponto, ela troca de vez em\nquando. Só troca entre pontos ligados: se não\n"
+            "se encostam, pinte o caminho entre eles com\n“Só passar por aqui”.\n\n"
+            "A vara de pesca fica no atalho 1 do jogo.")
+
+    def __init__(self, *a, **k) -> None:
+        super().__init__(*a, **k)
+        self.tool.set("left")
+
+    def kind(self, c: Cell) -> str:
+        side = {"left": "a esquerda", "up": "cima", "right": "a direita", "down": "baixo"}.get(self.cells.get(c, ""))
+        return f"pesca para {side}" if side else {WALK: "só passa", BLOCK: "não passa"}.get(
+            self.cells.get(c, ""), "sem pintura")
+
+    def _size(self) -> str:
+        n = sum(v in SIDES for v in self.cells.values())
+        return f"{n} ponto{'s' if n > 1 else ''} de pesca"

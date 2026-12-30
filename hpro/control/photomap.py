@@ -30,6 +30,7 @@ from ..vision.hud import last_zoom, zoom
 Cell = tuple[int, int]
 AREAS_DIR = Path("calib") / "areas"
 WALK, BLOCK = "walk", "block"
+SIDES = ("left", "up", "right", "down")       # ponto de pesca: para que lado fica a água
 _S = 0.5                       # escala dos pontos marcantes
 _Q = 0.25                      # escala da conferência pixel a pixel
 _PAD = 256
@@ -88,6 +89,7 @@ class PhotoMap:
     origin: tuple[float, float] = (0.0, 0.0)     # centro do tile 0,0 (pixels da foto)
     cells: dict[Cell, str] = field(default_factory=dict)
     mode: str = "walk"                           # para que tipo de caça é (config.MODES)
+    aims: dict[Cell, str] = field(default_factory=dict)      # pontos de pesca: para que lado ela joga a vara
     pts: np.ndarray = field(default_factory=lambda: np.zeros((0, 2), np.float32))
     desc: np.ndarray = field(default_factory=lambda: np.zeros((0, 32), np.uint8))
 
@@ -126,6 +128,8 @@ class PhotoMap:
         data = {"name": self.name, "mode": self.mode, "tile": self.tile, "resolution": list(self.resolution),
                 "origin": [round(v, 2) for v in self.origin],
                 "cells": {f"{x},{y}": v for (x, y), v in sorted(self.cells.items())}}
+        if self.aims:
+            data["aims"] = {f"{x},{y}": v for (x, y), v in sorted(self.aims.items())}
         write_atomic(self.path / "area.json", json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8"))
         return self.path
 
@@ -150,6 +154,7 @@ class PhotoMap:
         m.mode = str(d.get("mode", "walk"))
         m.cells = {tuple(int(t) for t in k.split(",")): v for k, v in d.get("cells", {}).items()
                    if v in (WALK, BLOCK)}
+        m.aims = {tuple(int(t) for t in k.split(",")): v for k, v in d.get("aims", {}).items() if v in SIDES}
         with np.load(base / "pontos.npz") as z:
             m.pts, m.desc, m.known, m.seen = z["pts"], z["desc"], z["known"], z["seen"]
         m._done = cv2.erode(m.known, np.ones((2 * _EDGE + 1,) * 2, np.uint8))
@@ -172,6 +177,15 @@ class PhotoMap:
         x, y = (int(round(v)) for v in self.center(c))
         k = self.seen
         return k is not None and 0 <= y < k.shape[0] and 0 <= x < k.shape[1] and bool(k[y, x])
+
+    def painted(self) -> dict[Cell, str]:
+        """A pintura como o editor mostra: o ponto de pesca aparece pelo lado da água."""
+        return {c: self.aims.get(c, v) if v == WALK else v for c, v in self.cells.items()}
+
+    def paint(self, cells: dict[Cell, str]) -> None:
+        """O contrário de `painted`: ponto de pesca também é verde, porque ela pisa nele."""
+        self.aims = {c: v for c, v in cells.items() if v in SIDES}
+        self.cells = {c: WALK if v in SIDES else v for c, v in cells.items()}
 
     def of(self, kind: str) -> set[Cell]:
         return {c for c, v in self.cells.items() if v == kind}

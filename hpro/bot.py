@@ -15,7 +15,7 @@ import cv2
 from . import cleanup
 from .ai import VisionService
 from .calibration import Calibration
-from .config import MODES, Config
+from .config import MODES, READY, Config
 from .control.frozen import FrozenWatch
 from .control.photomap import WALK, PhotoMap
 from .control.reopen import MISSING, Reopener, in_world
@@ -26,6 +26,7 @@ from .play.battle import Battle
 from .play.contacts import Contacts
 from .play.cure import Cure
 from .play.dialogs import Dialogs
+from .play.fishing import CAST, Fishing
 from .play.ledger import Finds, Ledger
 from .play.ledger import lines as summary
 from .play.part import Stats
@@ -94,6 +95,7 @@ class Bot:
         self.recovery = Recovery(self)
         self.contacts = Contacts(self)
         self.breaks = Rest(self)
+        self.fishing = Fishing(self)
         self.ledger = Ledger(self.frames_dir / "sessoes.csv")
         self.finds = Finds(self.frames_dir / "achados.csv")
         self.walker = Walker(self.win, self.calib, self.trace, quick_battle=self._interrupted,
@@ -523,8 +525,8 @@ class Bot:
 
     def _load_zone(self) -> bool:
         """Abre o mapa pintado; False = não dá para começar (o registro diz por quê)."""
-        if self.cfg.hunt_mode != "walk":
-            self.log(f"❌ a caça {MODES[self.cfg.hunt_mode]} ainda não está pronta: escolha “Andando” na página Caça")
+        if self.cfg.hunt_mode not in READY:
+            self.log(f"❌ a caça {MODES[self.cfg.hunt_mode]} ainda não está pronta: escolha outro tipo na página Caça")
             return False
         if not self.cfg.zone:
             self.log("❌ escolha a zona de caça na página Caça (ou fotografe um lugar novo)")
@@ -537,6 +539,7 @@ class Bot:
             return False
         self.trips.restart(photo)
         self.breaks.restart()
+        self.fishing.restart()
         self.log(f"▶ caçando em “{photo.name}” — {self.cfg.hotkey_stop} para parar")
         return True
 
@@ -651,8 +654,8 @@ class Bot:
             self.stats.state = "caçando"
             if self.contacts.keep_chat_open(img):
                 return
-        r = self.walker.step()
-        if r.moved or r.battle:
+        r = self.fishing.step() if self.fishing.on else self.walker.step()
+        if r.moved or r.battle or r.state == CAST:
             self.recovery.found()
         if r.trouble == "lost" and self.recovery.since and self.trips.rescue():
             self.recovery.found()

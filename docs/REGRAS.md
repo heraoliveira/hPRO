@@ -3,7 +3,7 @@
 Fonte única das regras do bot. Convenções (as mesmas do HDeck):
 
 - Cada regra tem um código **RN-xxx**, que **nunca é reaproveitado**: os que faltam na sequência já foram usados. Aqui
-  só fica o que vale hoje. O próximo código livre é o **RN-182**.
+  só fica o que vale hoje. O próximo código livre é o **RN-183**.
 - Toda regra tem pelo menos um teste cujo nome cita o código (`test_rn021_...`).
   `python tools/conferir_regras.py` confere isso e roda na CI: regra sem teste, teste citando código
   inexistente e código repetido quebram o build.
@@ -593,7 +593,18 @@ personagem está. “Salvar e usar” só escolhe a zona se der para caçar nela
 
 ### RN-179 — Três tipos de caça (D)
 Andando, surfando e pescando (`hunt_mode`). Cada um guarda a sua zona, e a lista de zonas mostra só as do tipo escolhido.
-Hoje só se caça andando; nos outros dois já dá para fotografar e pintar a zona, e Iniciar avisa que ainda não estão prontos.
+Já se caça andando e pescando (RN-182). Surfando dá para fotografar e pintar a zona, e Iniciar avisa que ainda não está pronto.
+
+### RN-182 — Caça pescando (D)
+Ela fica parada num **ponto de pesca**, encostada na água, e usa a vara, que fica no atalho 1 do jogo. Batalha, captura, descanso,
+Pokécenter e Pokémart são os mesmos da caça andando.
+- **Pontos**: em Pintar, cada ponto diz para que lado fica a água (esquerda, cima, direita ou baixo), mostrado por uma seta. Zona
+  sem nenhum ponto não começa. “Só passar por aqui” liga pontos que não se encostam.
+- **Virada**: ao chegar ao ponto, e depois de cada batalha ou pausa, ela vira para a água antes de usar a vara.
+- **Quando usar de novo**: enquanto a vara está na água há um balão com reticências sobre ela. Depois que ele some, espera cerca de
+  1 segundo, para o caso de a batalha estar abrindo, e usa de novo. O ícone de pesca do canto da tela não conta: muda de lugar.
+- **Vários pontos**: a cada 10 a 25 usos da vara troca para outro ponto a que chegue pelo verde.
+- **Não deu**: sem o balão 3 vezes seguidas, tenta outro ponto; com 8, pausa e diz o que conferir.
 
 ### RN-156 — Escolher a zona com pesquisa (D)
 A zona de caça é escolhida num seletor pesquisável, uma por vez, em ordem de nome (Route 2 antes de Route 10), com os

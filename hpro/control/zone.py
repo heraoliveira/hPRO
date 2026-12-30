@@ -140,6 +140,10 @@ class Zone:
     def reset(self) -> None:
         self.goal = self._then = None
 
+    def arrived(self, here: Cell) -> bool:
+        """Está onde devia parar? Andando não há lugar de parar."""
+        return False
+
     def next_legs(self, here: Cell, wall) -> list[Leg] | None:
         """Trechos (tecla, tiles) a partir de `here`. None = não há como chegar a lugar nenhum da zona."""
         if here == self.goal:
@@ -274,3 +278,47 @@ class Zone:
                     n += 1
                     heapq.heappush(heap, (g2, n, (to, k)))
         return cost, prev
+
+
+class FishZone(Zone):
+    """Pontos de pesca (RN-182): ela para em um deles, de frente para a água, e de vez em quando troca de ponto."""
+
+    def __init__(self, photo: PhotoMap):
+        self.photo = photo
+        self.walk, self.block = photo.of(WALK), photo.of(BLOCK)
+        self.aims = {c: k for c, k in photo.aims.items() if c in self.walk}
+        if not self.aims:
+            raise ZoneError("marque pelo menos um ponto de pesca, com o lado em que fica a água")
+        self.rnd = random.Random()
+        self.parts = _parts(self.walk)
+        self.shut: set[tuple[Cell, str]] = set()
+        self.goal: Cell | None = None
+
+    def reset(self) -> None:
+        self.goal = None
+
+    def arrived(self, here: Cell) -> bool:
+        if self.goal is None and here in self.aims:        # já está num ponto: pesca ali mesmo
+            self.goal = here
+        return here == self.goal
+
+    def next_legs(self, here: Cell, wall) -> list[Leg] | None:
+        if self.arrived(here):
+            return []
+        got = self._route(here, {self.goal}, wall) if self.goal else None
+        got = got or self._route(here, set(self.aims) - {here}, wall)
+        self.goal = got[0] if got else None
+        return legs(got[1]) if got else None
+
+    def change(self, here: Cell, wall) -> bool:
+        """Escolhe outro ponto a que ela chega sem sair do verde. False = não há outro."""
+        cost, _ = self._reach(here, wall, 0)
+        others = sorted({c for c, _ in cost if c in self.aims and c != here})
+        if others:
+            self.goal = self.rnd.choice(others)
+        return bool(others)
+
+
+def zone_for(photo: PhotoMap) -> Zone:
+    """A zona do tipo de caça para que foi feita. ZoneError se ainda falta algo."""
+    return FishZone(photo) if photo.mode == "fish" else Zone(photo)

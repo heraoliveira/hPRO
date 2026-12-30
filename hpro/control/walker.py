@@ -27,7 +27,7 @@ import numpy as np
 from ..vision.player import find_sprite, locate_by_step, sprites_from_shots
 from .lessons import Lessons
 from .photomap import WALK, Cell, Fix, PhotoMap
-from .zone import DIRS, OPP, Zone
+from .zone import DIRS, OPP, Zone, zone_for
 
 INTO = 0.15                # já entrou no último tile
 AIM = 0.3                  # soltura prevista: mira um pouco depois da entrada
@@ -98,7 +98,7 @@ class Walker:
         return min(SPEED, 1.25 * known) if known > 1.5 else SPEED
 
     def set_map(self, photo: PhotoMap) -> None:
-        self.zone = Zone(photo)                        # ZoneError se não der para caçar nela
+        self.zone = zone_for(photo)                    # ZoneError se não der para caçar nela
         self.photo, self._last = photo, None
         paint = hashlib.md5(repr(sorted(photo.cells.items())).encode(), usedforsecurity=False).hexdigest()
         self.lessons = Lessons(photo.path / "aprendido.json", paint)
@@ -371,6 +371,8 @@ class Walker:
             why = self.look()
             while not why and not self.should_stop() and self.clock() < t_end:
                 now = self.clock()
+                if not self._on_trip() and self.zone.arrived(self.cell):
+                    break
                 if self.cell in self.zone.walk or self._on_trip():
                     self._out = self._gave_up = 0
                     self.walls = {w: t for w, t in self.walls.items() if now - t < WALL_S}

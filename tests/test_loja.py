@@ -307,10 +307,9 @@ def test_rn179_each_kind_of_hunt_keeps_its_own_zone(tmp_path):
     assert len(list_areas(tmp_path)) == 2
 
 
-@pytest.mark.parametrize("mode", ["surf", "fish"])
-def test_rn179_kinds_not_ready_do_not_start(mode):
+def test_rn179_kinds_not_ready_do_not_start():
     from hpro.bot import Bot
     logs = []
-    fake = SimpleNamespace(cfg=Config(hunt_mode=mode, zone="lago"), log=logs.append)
+    fake = SimpleNamespace(cfg=Config(hunt_mode="surf", zone="lago"), log=logs.append)
     assert Bot._load_zone(fake) is False and "ainda não está pronta" in logs[0]
 

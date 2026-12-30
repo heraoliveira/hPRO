@@ -50,7 +50,7 @@ class MiniMap(tk.Canvas):
         t = m.tile
         zoom = min(w / ((x1 - x0 + 1) * t), h / ((y1 - y0 + 1) * t))
         cx, cy = m.center(((x0 + x1) / 2, (y0 + y1) / 2))
-        img = render(m, m.cells, (cx - w / 2 / zoom, cy - h / 2 / zoom), zoom, (w, h), me, labels=False)
+        img = render(m, m.painted(), (cx - w / 2 / zoom, cy - h / 2 / zoom), zoom, (w, h), me, labels=False)
         self.photo = tk.PhotoImage(master=self, format="PPM",
                                    data=b"P6 %d %d 255\n" % (w, h) + cv2.cvtColor(img, cv2.COLOR_BGR2RGB).tobytes())
         self.itemconfigure(self._img, image=self.photo)
