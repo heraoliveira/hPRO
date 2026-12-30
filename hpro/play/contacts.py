@@ -1,14 +1,12 @@
 """Quem falou com ela, no chat ou numa janela, e o chat sempre aberto na aba Local (RN-171, RN-172).
 
-Identifica e anota em frames/contatos.csv; outras funções se ligam em `on_contact`. Aproveita o texto que o bot já lê
-para outras coisas."""
+Identifica e anota em frames/contatos.csv. Aproveita o texto que o bot já lê para outras coisas."""
 from __future__ import annotations
 
 import csv
 import io
 import time
 from collections import deque
-from collections.abc import Callable
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -27,7 +25,6 @@ class Contacts(Part):
     def __init__(self, bot):
         super().__init__(bot)
         self.path = Path(bot.frames_dir) / "contatos.csv"
-        self.on_contact: Callable[[Contact], None] | None = None
         self.found: deque[Contact] = deque(maxlen=50)
         self._read: deque[str] = deque(maxlen=200)       # linhas do chat já analisadas
         self._known: deque[tuple[str, str, str, float]] | None = None      # (onde+hora, nome, texto, quando)
@@ -61,8 +58,6 @@ class Contacts(Part):
             self._write(c)
         except Exception as e:  # noqa: BLE001 - anotar nunca atrapalha a caça
             self.trace(f"⚠ não consegui anotar o contato: {e!r}")
-        if self.on_contact is not None:
-            self.on_contact(c)
 
     def _repeated(self, c: Contact) -> bool:
         """A mesma mensagem lida outra vez? A hora do chat faz parte; o OCR pode ler uma letra diferente."""

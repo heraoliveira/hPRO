@@ -343,7 +343,6 @@ O hPRO identifica quando alguém fala com ela, no chat ou numa janela, e anota e
 pergunta). É da equipe quem traz a marca do cargo (“[GM]”, “(ADM)”…) ou está na lista pública do jogo
 (`data/equipe.json`). De jogador só conta o que é com ela: mensagem particular, o nome dela, ou alguém por perto. Conversa dos
 outros, anúncio de raro e o que ela escreve não são anotados. O que pode não ser com ela fica marcado como sem certeza.
-Cada contato novo passa por `Contacts.on_contact`, onde outras funções podem se ligar.
 Usa o texto que o bot já leu, sem OCR próprio. O chat é olhado a cada 12 s e só as linhas novas passam pelo
 OCR. Quando é da equipe, a tela fica guardada em `frames/` (`_contato.png`).
 

@@ -85,11 +85,9 @@ def test_rn171_only_writes_down_and_never_twice(bot, monkeypatch):
     again = mod.Contacts(bot)                                           # reabriu o hPRO: o chat ainda mostra as mesmas
     again.chat(["[10:00:02] [GM] Eon: please type the code 4412"])
     assert len(again.rows()) == 2
-    got = []
-    again.on_contact = got.append                                       # por onde o aviso vai entrar
     again.window("Are you there?", True)
     again.window("Are you there?", True)
-    assert [x.asks for x in got] == ["resposta"]
+    assert [x.asks for x in again.found] == ["resposta"]
 
 
 def test_rn171_a_window_the_bot_reads_is_noted(bot, monkeypatch):
