@@ -3,7 +3,7 @@
 O que cada função faz e com que valores.
 
 - Cada item tem um código **RN-xxx**, único; os que faltam na sequência já foram usados. O próximo código livre é o
-  **RN-184**.
+  **RN-185**.
 - Todo item tem pelo menos um teste cujo nome cita o código (`test_rn021_...`). `python tools/conferir_regras.py` confere
   isso e roda na CI: item sem teste, teste citando código inexistente e código repetido quebram o build.
 
@@ -40,6 +40,13 @@ espécie. Vale o melhor golpe do conjunto contra cada espécie, e só troca com 
 Dois ataques do mesmo tipo, em que o mais fraco tira pelo menos 85% do que o outro tira **naquele Pokémon**, valem o mesmo:
 fica o de mais PP, que dura mais até o Pokécenter e gasta menos Ether e Leppa. Só desempata: não passa na frente do atributo
 dele, de um golpe bem mais forte, nem da variedade do conjunto.
+
+### RN-184 — Golpes de locomoção ficam
+Cut, Surf, Headbutt, Rock Smash, Strength, Flash, Dig, Dive, Waterfall, Whirlpool e Rock Climb servem para andar pelo mapa. Ao
+aprender um golpe novo, eles ficam, e o que sai é escolhido entre os outros (RN-012). Se mais de um da equipe tem o mesmo golpe,
+fica com ele o de nível maior; no mesmo nível, o que está mais acima na ordem. Os outros podem trocar o deles. Quando não dá para
+saber o nível ou o lugar dele na equipe, o golpe fica. Se os quatro golpes são de locomoção, o novo é recusado, mesmo o False
+Swipe.
 
 ### RN-157 — False Swipe fixo no conjunto
 Quebra a RN-012: é golpe, mas conta como status. Quando aparece, é sempre aprendido, e nenhum golpe o tira depois. O status
@@ -333,11 +340,14 @@ caçando, também no meio de uma batalha. Desligado: pausa. Aviso de encontro ra
 RN-138.
 
 ### RN-171 — Identificar quem falou com ela
-Analisa o texto do chat e das janelas que o bot já leu e identifica quando alguém fala com ela: onde foi (chat, janela ou aba),
+Analisa o texto do chat, das mensagens privadas e das janelas e identifica quando alguém fala com ela: onde foi (`chat`,
+`privada`, `janela` ou `aba`),
 quem é (**equipe** do jogo, **jogador** ou o próprio **jogo**), o nome, o cargo, o texto e o que pede (código, resposta, ação ou
 pergunta). Equipe: a marca do cargo (“[GM]”, “(ADM)”…) ou o nome na lista pública do jogo (`data/equipe.json`). Jogador:
 mensagem particular, o nome dela no texto, ou alguém por perto; os casos incertos têm `sure` falso. Conversa dos outros, anúncio de
 raro, aviso de rotina do jogo (vara usada, AFK) e o que ela escreve ficam de fora. A mesma mensagem lida outra vez conta uma vez.
+**Mensagem privada**: a janela “MSG - Fulano” é achada pelo desenho do título, junto com a leitura do chat, em qualquer lugar da
+tela. Se está recolhida, o bot abre pela seta para ler, até 2 vezes em 5 minutos. Ela fica aberta.
 Janela que pede um código ou uma resposta é identificada do mesmo jeito: fica aberta como está, e a caça continua quando ela sai.
 O resultado fica na memória, nos 50 mais recentes (`Contacts.found`). O chat é olhado a cada 12 s e só as linhas novas passam
 pelo OCR.

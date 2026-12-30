@@ -44,7 +44,7 @@ captura → leitura (OpenCV/OCR) → regras → tecla ou clique → olha de novo
 | Trajetos | `control/trip.py`, `play/trips.py` | ir ao Pokécenter e ao Pokémart e voltar |
 | Batalha | `vision/battle.py`, `brain/rules.py` | leitura da janela e decisão (golpe, captura, fuga, troca, itens) |
 | Chat | `chat.py`, `vision/chat_tabs.py`, `play/greet.py` | anúncio de encontro raro, a aba All aberta e o “gz” de shiny |
-| Contatos | `contact.py`, `play/contacts.py` | identificar quem fala com você: equipe do jogo ou jogador |
+| Contatos | `contact.py`, `play/contacts.py`, `vision/private.py` | identificar quem fala com você: equipe do jogo ou jogador |
 | IA local | `ai/` | dúvida de batalha, batalha parada, janelas desconhecidas e resgate |
 | Partes da caçada | `play/` | equipe, batalha, mochila, janelas do jogo, encontro raro e destravar |
 | Laço | `bot.py` | caça ↔ batalha, dividir o PC com você, pausa, retomada e reabertura |

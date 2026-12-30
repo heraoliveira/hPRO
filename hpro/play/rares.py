@@ -6,6 +6,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 from ..chat import ChatReader
 from ..gamedata import get_data
+from ..vision import private
 from .part import Part
 
 
@@ -14,6 +15,8 @@ class Rares(Part):
         super().__init__(bot)
         self.reader = ChatReader(self.cfg.safety.chat_check_s)
         self.job: Future | None = None
+        self._private: Future | None = None  # as mensagens privadas, depois do chat e fora de batalha
+        self._img = None
         self._rare_ahead = ("", False, 0.0)  # (anúncio, pode ser antigo, hora), lido antes de a batalha ser vista
         self._unnamed: list[tuple[float, str]] = []         # (hora, o quê) dos anúncios de “A player”
         self._pool: ThreadPoolExecutor | None = None
@@ -69,12 +72,22 @@ class Rares(Part):
                 self.bot.greet.heard(self.reader.lines)
             except Exception as e:  # noqa: BLE001 - OCR falhou: tenta na próxima
                 self.trace(f"⚠ leitura do chat falhou: {e!r}")
+            if self._private is None and self._img is not None and not self.bot.battle.active:
+                self._private = self.pool.submit(private.read, self._img)
+            self._img = None
+        if self._private is not None and self._private.done():
+            seen, self._private = self._private, None
+            try:
+                self.bot.contacts.private(seen.result())
+            except Exception as e:  # noqa: BLE001 - como a do chat
+                self.trace(f"⚠ leitura das mensagens privadas falhou: {e!r}")
         if self.job is None and self.reader.due():
             self.read_chat()
 
     def read_chat(self) -> None:
         img = self.grab()
         if img is not None and self.job is None:
+            self._img = img
             self.job = self.pool.submit(self.reader.check, img, None, self.bot.battle.bottom())
 
     def _announced(self) -> None:

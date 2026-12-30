@@ -655,7 +655,7 @@ class Bot:
             return
         if not self.recovery.since:
             self.stats.state = "caçando"
-            if self.contacts.keep_chat_open(img) or self.greet.step(img):
+            if self.contacts.keep_chat_open(img) or self.contacts.open_private() or self.greet.step(img):
                 return
         r = self.fishing.step() if self.fishing.on else self.walker.step()
         if r.moved or r.battle or r.state == CAST:

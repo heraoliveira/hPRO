@@ -17,6 +17,9 @@ PARALYZE_MOVES = {"thunder-wave", "stun-spore", "glare"}
 # Golpes de dano com poder variável (sem número no PokeAPI): estimamos 60.
 VARIABLE_POWER_DEFAULT = 60
 NO_POWER_ESTIMATE = {"counter", "mirror-coat", "bide", "metal-burst", "comeuppance"}
+# Golpes que também servem para andar pelo mapa: cortar árvore, atravessar água, quebrar pedra, iluminar caverna...
+FIELD_MOVES = {"cut", "surf", "headbutt", "rock-smash", "strength", "flash", "dig", "dive", "waterfall", "whirlpool",
+               "rock-climb"}
 # Golpes que nunca derrubam o alvo (deixam com 1 HP).
 FALSE_SWIPE_MOVES = {"false-swipe", "hold-back"}
 

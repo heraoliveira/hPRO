@@ -7,8 +7,9 @@ import cv2
 import numpy as np
 
 from ..brain import Mate
-from ..gamedata import FALSE_SWIPE_MOVES, PARALYZE_MOVES, SLEEP_MOVES, get_data
+from ..gamedata import FALSE_SWIPE_MOVES, FIELD_MOVES, PARALYZE_MOVES, SLEEP_MOVES, get_data
 from ..vision.battle import MoveSlot
+from ..vision.digits import party_levels
 from ..vision.hud import SLOTS, hud_scale, name_box, party_hp, slot_box
 from ..vision.summary import Summary, read_attack, read_summary
 from .part import Part
@@ -77,6 +78,32 @@ class Team(Part):
         """(Atk., Sp. Atk.) lidos na ficha deste Pokémon. Com dois iguais na equipe, vale o que tem estes golpes."""
         same = [(len(set(moves) & set(self.moves[i])), -i) for i, a in enumerate(self.attack) if a and a[0] == pokemon]
         return self.attack[-max(same)[1]][1] if same else None
+
+    def _slot_of(self, pokemon: str | None, moves: set[str]) -> int | None:
+        """Que lugar da equipe é o deste Pokémon. Com dois iguais, o que tem estes golpes; None = não dá para dizer."""
+        same = [i for i, a in enumerate(self.attack) if a and a[0] == pokemon]
+        if len(same) > 1:
+            score = sorted(((len(moves & set(self.moves[i])), i) for i in same), reverse=True)
+            same = [score[0][1]] if score[0][0] > score[1][0] else []
+        return same[0] if same else None
+
+    def locked(self, pokemon: str | None, moves: list[str], img: np.ndarray | None) -> set[str]:
+        """Dos golpes atuais dele, os de locomoção que ficam (RN-184): todos, menos os que outro da equipe também tem,
+        com nível maior ou, no mesmo nível, mais acima na ordem."""
+        names = {m.name for m in map(get_data().find_move, moves) if m}
+        ways = names & FIELD_MOVES
+        if not ways:
+            return set()
+        me, levels = self._slot_of(pokemon, names), [] if img is None else party_levels(img)
+
+        def rank(i: int) -> tuple[int, int] | None:
+            level = levels[i] if i < len(levels) else None
+            return (level, -i) if level else None
+        mine = None if me is None else rank(me)
+        if mine is None:
+            return ways
+        return {m for m in ways if not any((other := rank(i)) and other > mine
+                                           for i, known in enumerate(self.moves) if i != me and m in known)}
 
     def seen(self, slot: int, moves: list[MoveSlot]) -> None:
         """Os golpes do ativo, lidos na batalha."""

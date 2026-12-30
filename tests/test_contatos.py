@@ -8,7 +8,7 @@ import pytest
 from hpro.chat import ChatReader, chat_crop
 from hpro.contact import from_chat, from_tab, from_window, mentions, split, staff_role
 from hpro.play import contacts as mod
-from hpro.vision import chat_tabs
+from hpro.vision import chat_tabs, private
 from hpro.vision.dialogs import QuestionDialog, read_dialog
 from hpro.vision.hud import chat_box, hud_scale
 
@@ -88,6 +88,69 @@ def test_rn171_a_window_the_bot_reads_is_identified(bot, monkeypatch):
     monkeypatch.setattr("hpro.play.dialogs.read_dialog", lambda _i, heard=None: heard.append(said))
     bot.dialogs.check(np.zeros((819, 1456, 3), np.uint8))
     assert [c.role for c in bot.contacts.found] == ["ADM"]
+
+
+# ---------------------------------------------------------------- mensagem privada
+def with_message(fx, at=(700, 300), shut=False):
+    """A tela do jogo com a janela “MSG - Hakueternal” por cima, no tamanho do HUD dela."""
+    from pathlib import Path
+    img = fx("chat_na_all").copy()
+    w = cv2.imread(str(Path(__file__).parent / "fixtures" / "mensagem_privada.png"))
+    k = hud_scale(img) / 1.844
+    w = cv2.resize(w, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    if shut:
+        w = w[:int(w.shape[0] * 0.18)]
+    img[at[1]:at[1] + w.shape[0], at[0]:at[0] + w.shape[1]] = w
+    return img
+
+
+@pytest.mark.ocr
+def test_rn171_private_messages_are_identified_with_the_others(bot, fx):
+    for _ in range(2):                                                  # a janela continua aberta: não repete
+        bot.contacts.private(private.read(with_message(fx)))
+    found = [(c.where, c.who, c.name, c.channel, c.clock) for c in bot.contacts.found]
+    assert found == [("privada", "jogador", "Hakueternal", "PM", t) for t in ("221728", "221739", "221818", "221831")]
+    assert "dramatic" in bot.contacts.found[1].text and "spot" in bot.contacts.found[2].text      # em duas linhas
+    assert not bot.contacts.open_private() and not bot.win.inputs
+
+
+@pytest.mark.ocr
+def test_rn171_folded_private_message_is_opened_to_be_read(bot, fx):
+    img = with_message(fx, (200, 100), shut=True)
+    for clicks in (1, 2, 2):                                            # não insiste
+        bot.contacts.private(private.read(img))
+        bot.contacts.open_private()
+        assert sum(i[0] == "click" for i in bot.win.inputs) == clicks
+    _, x, y = bot.win.inputs[0]
+    assert abs(x - (200 + 411 * 0.758)) < 5 and abs(y - (100 + 33 * 0.758)) < 5      # a seta, e não o ✕
+
+
+def test_rn171_private_messages_never_hold_the_reading_of_the_chat(bot, monkeypatch):
+    """O anúncio de raro vem do chat: a leitura dele termina sem esperar a das mensagens."""
+    import threading
+    go, got = threading.Event(), []
+    monkeypatch.setattr("hpro.play.rares.private.read", lambda _i: go.wait(5) and ["janela"])
+    monkeypatch.setattr(bot.contacts, "private", got.extend)
+    monkeypatch.setattr(bot, "grab", lambda: np.zeros((819, 1456, 3), np.uint8))
+    r = bot.rares
+    r.read_chat()
+    r.finish_reading(2)
+    r.check()
+    assert r.job is None and r._private is not None and not got
+    go.set()
+    r._private.result(5)
+    r.check()
+    assert got == ["janela"] and r._private is None
+    bot.battle.active = True                                            # na batalha, só o chat
+    r.read_chat()
+    r.finish_reading(2)
+    r.check()
+    assert r._private is None
+
+
+def test_rn171_without_a_private_message_nothing_is_read(fx):
+    for name in ("chat_na_all", "convite_batalha", "mochila_no_mapa", "loja_aberta", "ficha_hud_grande"):
+        assert private.read(fx(name), ocr=lambda *_a: 1 / 0) == []
 
 
 # ---------------------------------------------------------------- abas

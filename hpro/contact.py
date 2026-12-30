@@ -7,7 +7,7 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
-from difflib import get_close_matches
+from difflib import SequenceMatcher, get_close_matches
 from functools import lru_cache
 from pathlib import Path
 
@@ -39,7 +39,7 @@ _ORDER = re.compile(r"\b(stop|move|come|follow|go to|wait|leave|pare|para|venha|
 
 @dataclass
 class Contact:
-    where: str                       # chat | janela | aba
+    where: str                       # chat | janela | aba | privada
     who: str                         # equipe | jogador | jogo
     text: str
     name: str = ""
@@ -128,6 +128,18 @@ def from_chat(line: str, me: str) -> Contact | None:
                    what_it_asks(text), to_her=private or called or not channel,
                    sure=private or bool(role) or same_name(me) in same_name(text),
                    clock=clock)
+
+
+def from_private(line: str, who: str) -> Contact | None:
+    """Uma mensagem da janela “MSG - Fulano”. None = o que ela mesma escreveu."""
+    line = line.translate(_WIDE)
+    ts = _TS.match(line)
+    m = _SAID.match(line[ts.end():]) if ts else None
+    if not m or not m["text"].strip() or SequenceMatcher(None, same_name(m["name"]), same_name(who)).ratio() < 0.75:
+        return None
+    text, role = m["text"].strip(), staff_role(who)
+    return Contact("privada", STAFF if role else PLAYER, text, who, role, "PM", what_it_asks(text),
+                   clock="".join(g or "00" for g in ts.groups()).zfill(6))
 
 
 def _channel(read: str) -> str:

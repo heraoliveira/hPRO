@@ -4,10 +4,12 @@ Avalia os 5 golpes (4 atuais + o novo) e mantém os 4 melhores para caçar **par
 na captura (sono, ou paralisia) e três de ataque. False Swipe fica fora dessa conta: entra sempre, nunca sai e não tira
 o lugar do status (RN-157). A força de um ataque é o dano que ele tira, em média, de todas as
 espécies: conta o atributo que ele usa (Atk. ou Sp. Atk.) e a defesa que ele enfrenta. Entre dois quase iguais, do
-mesmo tipo, fica o de mais PP: dura mais até o Pokécenter e gasta menos Ether (RN-170).
+mesmo tipo, fica o de mais PP: dura mais até o Pokécenter e gasta menos Ether (RN-170). Os de locomoção ficam com quem
+é o mais forte da equipe entre os que os têm (RN-184).
 """
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import combinations
@@ -104,11 +106,12 @@ def alike(a: Move, b: Move, who: Learner) -> bool:
     return low >= ALIKE * high > 0
 
 
-def worth_forgetting(pokemon: str | None, old: str, new: str, attack: tuple[int, int] | None = None) -> bool:
-    """O golpe novo vale mais que o que vai embora? (quando os outros três não estão à vista)"""
+def worth_forgetting(pokemon: str | None, old: str, new: str, attack: tuple[int, int] | None = None,
+                     locked: Collection[str] = ()) -> bool:
+    """O golpe novo vale mais que o que vai embora? (os outros três não estão à vista). `locked`: os que ficam."""
     d = get_data()
     a, b = d.find_move(old), d.find_move(new)
-    if a is None or b is None:
+    if a is None or b is None or a.name in locked:
         return False
     if _spares(a.name) or _spares(b.name):               # False Swipe nunca sai; e entra, menos no lugar do status
         return _spares(b.name) > _spares(a.name) and not d.status_value(a.name, [])
@@ -124,8 +127,9 @@ def worth_forgetting(pokemon: str | None, old: str, new: str, attack: tuple[int,
 
 
 def choose_forget(pokemon: str | None, current: list[str], new: str,
-                  attack: tuple[int, int] | None = None) -> tuple[str | None, str]:
-    """Retorna (golpe a esquecer ou None p/ não aprender, explicação). `attack`: (Atk., Sp. Atk.) da ficha dele."""
+                  attack: tuple[int, int] | None = None, locked: Collection[str] = ()) -> tuple[str | None, str]:
+    """Retorna (golpe a esquecer ou None p/ não aprender, explicação). `attack`: (Atk., Sp. Atk.) da ficha dele.
+    `locked`: golpes atuais que ficam, como os de locomoção que só ele tem (RN-184)."""
     d = get_data()
     cur = [d.find_move(x) for x in current]
     nm = d.find_move(new)
@@ -135,7 +139,11 @@ def choose_forget(pokemon: str | None, current: list[str], new: str,
         return None, "não reconheci todos os golpes — mantendo os atuais"
     who = Learner.of(pokemon, attack)
     pool, n = cur + [nm], len(cur)
-    values = {keep: set_value([pool[i] for i in keep], who) for keep in combinations(range(n + 1), n)}
+    stay = {i for i, c in enumerate(cur) if c.name in locked}
+    if len(stay) == n:
+        return None, f"os golpes atuais são de locomoção e ficam: {', '.join(c.name for c in cur)}"
+    values = {keep: set_value([pool[i] for i in keep], who) for keep in combinations(range(n + 1), n)
+              if stay <= set(keep)}
     now = values[tuple(range(n))]
     keep = max(values, key=lambda k: values[k])
     best = values[keep]
@@ -143,7 +151,7 @@ def choose_forget(pokemon: str | None, current: list[str], new: str,
     if n in keep and _spares(nm.name) > now[0]:
         out = next(i for i in range(n) if i not in keep)
         return cur[out].name, f"{nm.name} entra sempre: sai {cur[out].name}"
-    twins = [c for c in cur if c.pp != nm.pp and alike(c, nm, who)]
+    twins = [c for c in cur if c.name not in locked and c.pp != nm.pp and alike(c, nm, who)]
     drop = cur[next((i for i in range(n) if i not in keep), 0)]
     if n not in keep or drop in twins:                   # entrar por outro lugar, com os dois no conjunto, é melhor
         worse = min(twins, key=lambda c: c.pp, default=nm)
@@ -152,5 +160,6 @@ def choose_forget(pokemon: str | None, current: list[str], new: str,
         if drop in twins and n in keep:
             return None, f"{nm.name} é quase igual a {drop.name}, que tem mais PP ({drop.pp} contra {nm.pp})"
     if n not in keep or best[:-1] == now[:-1] and best[-1] < WORTH * now[-1]:
-        return None, f"{nm.name}{kind} não melhora o conjunto; {who}"
+        kept = f"; {', '.join(cur[i].name for i in sorted(stay))} fica (locomoção)" if stay else ""
+        return None, f"{nm.name}{kind} não melhora o conjunto; {who}{kept}"
     return drop.name, f"troca {drop.name} por {nm.name}{kind}; {who}"

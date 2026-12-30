@@ -122,7 +122,8 @@ class Dialogs(Part):
             return None, "não aprende (opção em Batalha)"
         if len(cur) < 4 and not _keeper(d.new_move):
             return None, "não li os quatro golpes: fica com os atuais"
-        return choose_forget(who, cur, d.new_move, self.bot.team.attack_of(who, cur))
+        team = self.bot.team
+        return choose_forget(who, cur, d.new_move, team.attack_of(who, cur), team.locked(who, cur, self.grab()))
 
     def _sure(self, d: LearnMoveDialog) -> bool:
         """“Are you sure...?”: confirma só o que já foi decidido; sem decisão guardada, faz a conta de novo."""
@@ -130,8 +131,9 @@ class Dialogs(Part):
             return self._pick[1] == (d.forgetting or None)
         if d.forgetting and len(d.forget) < 4:      # os outros três não estão à vista
             who = d.pokemon or self.bot.battle.ctx.own
-            attack = self.bot.team.attack_of(who, [d.forgetting])
-            return self.cfg.learn_moves == "smart" and worth_forgetting(who, d.forgetting, d.new_move, attack)
+            team, old = self.bot.team, [d.forgetting]
+            return self.cfg.learn_moves == "smart" and worth_forgetting(
+                who, d.forgetting, d.new_move, team.attack_of(who, old), team.locked(who, old, self.grab()))
         return self._choose(d)[0] == (d.forgetting or None)
 
     def _leave(self) -> bool:

@@ -103,6 +103,10 @@ class ChatReader:
     def due(self, now: float | None = None) -> bool:
         return (now or time.time()) - self._last >= self.interval_s
 
+    def soon(self) -> None:
+        """Mudou algo que vale ler já."""
+        self._last = min(self._last, time.time() - self.interval_s + 1)
+
     def read(self, img: np.ndarray, below: int = 0) -> list[str]:
         if self._ocr is None:
             from .vision.ocr import read_block

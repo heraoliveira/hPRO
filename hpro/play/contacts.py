@@ -7,8 +7,9 @@ import time
 from collections import deque
 from difflib import SequenceMatcher
 
-from ..contact import Contact, from_chat, from_tab, from_window, same_name, split, squash
+from ..contact import Contact, from_chat, from_private, from_tab, from_window, same_name, split, squash
 from ..vision import chat_tabs
+from ..vision.private import Private
 from .part import Part
 
 LOOK_S = 5.0                      # de quanto em quanto tempo confere as abas (2 ms cada vez)
@@ -24,6 +25,8 @@ class Contacts(Part):
         self._tabs: chat_tabs.Tabs | None = None
         self._base: tuple[int, int] | None = None       # onde está a aba All
         self._look_at, self._tries = 0.0, 0
+        self._shut: Private | None = None                # mensagem privada recolhida, para abrir e ler
+        self._opened: dict[str, list[float]] = {}        # {de quem: quando clicou para abrir}
 
     # ------------------------------------------------------------ identificar
     def chat(self, lines: list[str]) -> None:
@@ -39,6 +42,29 @@ class Contacts(Part):
     def window(self, text: str, buttons: bool, invite: bool = False) -> None:
         """O texto de uma janela que o bot acabou de ler."""
         self._note(from_window(text, self.bot.rares.reader.player_name, buttons, invite))
+
+    def private(self, windows: list[Private]) -> None:
+        """As janelas de mensagem privada que o leitor acabou de ver."""
+        self._shut = next((w for w in windows if not w.open and w.arrow), None)
+        for w in windows:
+            for line in w.lines:
+                self._note(from_private(line, w.name))
+
+    def open_private(self) -> bool:
+        """No mapa: abre a mensagem privada que está recolhida, para poder ler. True = clicou."""
+        w, self._shut = self._shut, None
+        now = time.time()
+        if w is None or w.arrow is None:
+            return False
+        times = [t for t in self._opened.get(w.name, []) if now - t < GIVE_UP_S]
+        if len(times) >= 2:                              # não abriu: espera antes de insistir
+            return False
+        self._opened[w.name] = [*times, now]
+        self.trace("💬 abro uma mensagem privada que estava recolhida")
+        self.bot.walker.release()
+        self.win.click(*w.arrow)
+        self.bot.rares.reader.soon()
+        return True
 
     def _note(self, c: Contact | None) -> None:
         if c is not None and not self._repeated(c):
