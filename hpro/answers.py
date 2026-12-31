@@ -170,10 +170,6 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
         return Verdict(IGNORE, why="pode não ser com ela")
     if c.asks in ("codigo", "resposta") or CHECK.search(t) or _SUM.search(fold(c.text)):
         return Verdict(IGNORE, why="quer saber se você está aí", hers=True)
-    if DEAL.search(t):
-        return Verdict(IGNORE, why="troca, convite ou pedido", hers=True)
-    if PRIVATE.search(t):
-        return Verdict(IGNORE, why="pergunta sobre você", hers=True)
     if c.asks == "acao":
         return Verdict(IGNORE, why="pede que você faça algo", hers=True)
     kind, spoken = _found(t)
@@ -210,8 +206,8 @@ def problem(reply: str, known: str) -> str:
     if len(reply) > MOST:
         return f"passa de {MOST} letras"
     t = bare(reply)
-    if CHECK.search(t) or DEAL.search(t) or PRIVATE.search(t):
-        return "fala de um assunto que é só dela"
+    if CHECK.search(t):
+        return "fala de um assunto que exige resposta direta da pessoa"
     if _PROMISE.search(reply):
         return "promete ou diz que fez algo"
     if extra := set(re.findall(r"\d+", reply)) - set(re.findall(r"\d+", known)):
