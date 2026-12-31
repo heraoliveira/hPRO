@@ -122,10 +122,10 @@ class Greet(Part):
             self._clean()
             return False
         self._tap("enter")
-        Greet._left = False
         after = self._field()
         if after is None or differs(empty, after):            # o campo tem de voltar ao que era, para as setas andarem
-            self._tap("esc")
+            self._clean()
+        Greet._left = False
         return True
 
     def _clean(self) -> None:
