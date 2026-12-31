@@ -12,6 +12,7 @@ from .contact import PLAYER, STAFF, Contact, same_name
 ANSWERED, NEEDS_AI, IGNORE = "ANSWERED", "NEEDS_AI", "IGNORE"
 MOST = 70                         # letras de uma resposta: digitar isso leva uns 10 segundos
 ASKED = 160                       # pergunta mais comprida que isso não é uma pergunta simples
+GM_ADMIN_ROLES = frozenset(("gm", "game master", "administrator", "admin", "adm"))
 
 
 @dataclass(frozen=True)
@@ -160,8 +161,8 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
     """O que fazer com este contato."""
     t = bare(c.text, me)
     lang = language(c.text)
-    if c.who not in (PLAYER, STAFF):                # avisos automáticos do jogo não são conversas
-        return Verdict(IGNORE, why="é um aviso do jogo")
+    if c.who != PLAYER and (c.who != STAFF or c.role.casefold() not in GM_ADMIN_ROLES):
+        return Verdict(IGNORE, why="não é jogador nem GM/ADM identificado")
     if c.where == "janela":
         return Verdict(IGNORE, why="convites e janelas têm regra própria")
     if c.where == "aba":
