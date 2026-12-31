@@ -582,7 +582,7 @@ do robô: só ela é ouvida nos botões dos avisos; o que se escreve no servidor
 outros, e os “/comandos” que ele já tinha não são mudados. A chave vem da variável ou da credencial do Windows, da pasta do
 robô (só leitura) ou do que ela colar; fica no Gerenciador de Credenciais. Se ela pedir, o robô
 cria no servidor dela uma categoria dedicada a raros, capturas, avisos e sessões. O que ela desligou em
-Avisos vai para lá sem tocar o celular, e um raro capturado toca uma vez só. Cada aviso que pede algo dela tem botões, e a
+Avisos vai para lá sem tocar o celular, e um raro capturado toca uma vez só, chamando com @everyone (só na captura; o que apareceu ou fugiu, não). Cada aviso que pede algo dela tem botões, e a
 resposta fica nele. Só
 cria em servidor de que ela é dona, e, sem permissão, abre a página do Discord em que ela autoriza.
 
