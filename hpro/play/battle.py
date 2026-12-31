@@ -39,6 +39,8 @@ from .part import Part
 MENU_KEYS, PANEL_BACK = {"fight": "1", "pokemon": "2", "items": "3", "run": "4"}, "7"
 MESSAGE_S, MY_HIT_S = 3.0, 6.0     # a mensagem não sai da tela: já dá para jogar; depois do golpe dela vem mais texto
 IDLE_S = 3.0                  # botões cinzas e painel vazio: na abertura é animação; depois disso, tenta assim mesmo
+_ABILITY = re.compile(r"['’`]\s*s\s+(.{3,20}?)\s*activated", re.I)      # “Primeape's Vital Spirit activated!”
+_NO_EFFECT = re.compile(r"doesnt?affect|noeffect|notaffect")            # as letras juntas: o OCR às vezes come espaços
 _GO = re.compile(r"\bgo\s+([a-z' .-]+?)!?$", re.I)
 PHOTO = (2, 8, 428, 348)          # título, cena e mensagem, sem o chat nem o resto da tela: vai para o celular dela
 VIEW, VIEW_SIZE = (12, 48, 392, 190), (570, 213)         # o adversário, com o nome, o nível e as marcas dele
@@ -342,9 +344,14 @@ class Battle(Part):
         hit = re.search(r"(?:opposing|wild|foe).+?attacks.+?with\s+([a-z' -]+)", low)
         if " attacks " in low:
             self.ctx.mine = not low.startswith("the opposing")
+            used = re.search(r" with\s+([a-z' -]+)", low) if self.ctx.mine else None
+            move = self.reader.data.find_move(used.group(1)) if used else None
+            self.ctx.status_now = move.name if move and self.reader.data.status_value(move.name, []) else ""
         elif low.startswith("but it failed") and self.ctx.mine and self.ctx.move_now:    # é regra do golpe, não azar
             self._refuse(self.ctx.move_now, REFUSED)
             self.ctx.move_now = None
+        elif self.ctx.status_now:
+            self._status_result(msg)
         if hit and (move := self.reader.data.find_move(hit.group(1))) and move.is_damaging:
             self.ctx.enemy_hits.add(move.type)
         if re.search(r"caught|gotcha|captur|^success\b", low):
@@ -353,6 +360,24 @@ class Battle(Part):
             self.ctx.result = "derrotado"
         elif re.search(r"got away|fled|escaped|fugiu", low):
             self.ctx.result = "fugiu"
+
+    def _status_result(self, msg: str) -> None:
+        """O golpe de status não pegou: foi azar, ou não funciona neste adversário? (RN-186)
+
+        “The attack missed” é azar: vale tentar de novo. Uma habilidade que o barra, ou “It doesn't affect…”, não: o
+        resultado seria sempre o mesmo. 31/12: três Sleep Powder num Primeape com Vital Spirit."""
+        c, move = self.ctx, self.ctx.status_now
+        ability = _ABILITY.search(msg)
+        stops = self.reader.data.stopped_by(ability.group(1)) if ability else set()
+        if move not in stops:                        # outra habilidade, como Cute Charm, não diz nada
+            stops = {move} if _NO_EFFECT.search(re.sub(r"[^a-z]", "", msg.lower())) else set()
+        if not stops - c.blocked:
+            return
+        c.blocked |= stops
+        name = move.replace("-", " ").title()
+        why = f" ({ability.group(1).strip()})" if ability else ""
+        self.log(f"🛡 {name} não funciona neste {(c.enemy or 'adversário').replace('-', ' ').title()}{why}: "
+                 "não insisto nele nesta batalha")
 
     def _reread(self, want_moves: bool) -> BattleState | None:
         """Lê a tela de novo no meio do turno, mantendo o que já se sabe deste encontro."""

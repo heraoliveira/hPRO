@@ -14,6 +14,19 @@ DATA_DIR = Path(__file__).parent / "data"
 SLEEP_MOVES = {"spore", "sleep-powder", "hypnosis", "sing", "lovely-kiss", "grass-whistle",
                "dark-void", "yawn"}
 PARALYZE_MOVES = {"thunder-wave", "stun-spore", "glare"}
+# Habilidades que barram golpes de status, e quais: o jogo diz “Primeape's Vital Spirit activated!” quando uma age.
+_POWDER = {"sleep-powder", "spore", "stun-spore"}
+_ANY_STATUS = SLEEP_MOVES | PARALYZE_MOVES
+STATUS_PROOF = {
+    **dict.fromkeys(("vital-spirit", "insomnia", "sweet-veil"), SLEEP_MOVES),
+    "limber": PARALYZE_MOVES,
+    "overcoat": _POWDER,
+    "sap-sipper": _POWDER | {"grass-whistle"},
+    "soundproof": {"sing", "grass-whistle"},
+    **dict.fromkeys(("lightning-rod", "volt-absorb", "motor-drive"), {"thunder-wave"}),
+    **dict.fromkeys(("comatose", "purifying-salt", "shields-down", "leaf-guard", "flower-veil", "good-as-gold",
+                     "magic-bounce"), _ANY_STATUS),
+}
 # Golpes de dano com poder variável (sem número no PokeAPI): estimamos 60.
 VARIABLE_POWER_DEFAULT = 60
 NO_POWER_ESTIMATE = {"counter", "mirror-coat", "bide", "metal-burst", "comeuppance"}
@@ -92,6 +105,11 @@ class GameData:
 
     def find_pokemon(self, text: str, cutoff: float = 0.7) -> str | None:
         return self._fuzzy(text, self._mons_compact, cutoff)
+
+    def stopped_by(self, ability: str) -> set[str]:
+        """Os golpes de status que esta habilidade barra; vazio = nenhum, ou não se conhece."""
+        hit = difflib.get_close_matches(_compact(slug(ability)), [_compact(k) for k in STATUS_PROOF], n=1, cutoff=0.8)
+        return next((set(v) for k, v in STATUS_PROOF.items() if hit and _compact(k) == hit[0]), set())
 
     def status_value(self, move: str, target_types: list[str]) -> float:
         """Quanto este golpe de status ajuda a capturar (0 = nada). Sono multiplica a chance por 2 a 2,5; paralisia, por

@@ -291,3 +291,58 @@ def test_rn134_knows_which_of_two_equal_ones(bot):
     t.moves[1], t.moves[4] = {"spark": 3}, {"thunderbolt": 3, "feint": 1}
     assert t.attack_of("pikachu", ["thunderbolt"]) == (20, 30) and t.attack_of("pikachu", ["spark"]) == (30, 20)
     assert t.attack_of("natu", []) is None
+
+
+# ---------------------------------------------------------------- status que não funciona
+def told(tmp_path, *messages):
+    """O que a batalha aprende com estas mensagens do jogo."""
+    bot, logs, _ = make_bot(tmp_path, enabled=False)
+    bot.battle.start()
+    bot.battle.ctx.enemy = "primeape"
+    for m in messages:
+        bot.battle._on_message(m)
+    bot.vision.stop()
+    return bot.battle.ctx, logs
+
+
+POWDER = "Butterfree attacks Primeape with Sleep Powder."
+FLY = {"own": ("butterfree", 42), "enemy": ("primeape", 25)}
+
+
+def test_rn186_an_ability_that_stops_sleep_ends_the_sleep_moves(tmp_path):
+    """31/12, 12:30: três Sleep Powder num Primeape com Vital Spirit, sem jogar a bola."""
+    ctx, logs = told(tmp_path, POWDER, "Primeape's Vital Spirit activated!", "It doesn't affect the Primeape...")
+    assert {"sleep-powder", "hypnosis"} <= ctx.blocked and not ctx.blocked & {"thunder-wave", "stun-spore"}
+    assert sum("não funciona" in m for m in logs) == 1
+    assert catch([("Sleep Powder", 10)], ctx=ctx, **FLY).kind == "ball"
+    both = catch([("Sleep Powder", 10), ("Stun Spore", 20)], ctx=ctx, **FLY)
+    assert both.kind == "attack" and both.index == 1                        # a paralisia ainda ajuda
+    ctx.team, ctx.helpers = [0.9, 0.9, 0.9], {1: ["hypnosis"], 2: ["thunder-wave"]}
+    swap = catch([("Sleep Powder", 10)], ctx=ctx, **FLY)
+    assert swap.kind == "switch" and swap.index == 2 and "paralisia" in swap.reason
+
+
+def test_rn186_a_miss_is_only_bad_luck(tmp_path):
+    ctx, _ = told(tmp_path, POWDER, "The attack missed.")
+    assert not ctx.blocked and catch([("Sleep Powder", 10)], ctx=ctx, **FLY).kind == "attack"
+
+
+@pytest.mark.parametrize("said, blocked", [
+    ((POWDER, "It doesn'taffect the Primeape.."), {"sleep-powder"}),                         # sem dizer por quê
+    ((POWDER, "Primeape'sVitalSpirit activated!"), None), ((POWDER, "Primeape's Vltal Spirit activated!"), None),
+    ((POWDER, "Primeape's Cute Charm activated!"), set()),
+    (("Butterfree attacks Primeape with Bug Buzz.", "It doesn't affect the Primeape..."), set()),
+    ((POWDER, "The opposing Primeape attacks Butterfree with Pursuit.", "It doesn't affect the Butterfree..."), set())])
+def test_rn186_only_what_the_game_says_about_my_status_move(tmp_path, said, blocked):
+    ctx, _ = told(tmp_path, *said)
+    assert ctx.blocked == blocked if blocked is not None else "hypnosis" in ctx.blocked
+
+
+def test_rn186_the_next_battle_starts_clean(tmp_path):
+    """Nem todo Primeape tem Vital Spirit."""
+    bot, _, _ = make_bot(tmp_path, enabled=False)
+    bot.battle.start()
+    bot.battle.ctx.blocked = {"sleep-powder"}
+    bot.battle.start()
+    bot.vision.stop()
+    assert not bot.battle.ctx.blocked
