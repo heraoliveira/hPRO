@@ -39,7 +39,7 @@ from .part import Part
 MENU_KEYS, PANEL_BACK = {"fight": "1", "pokemon": "2", "items": "3", "run": "4"}, "7"
 MESSAGE_S, MY_HIT_S = 3.0, 6.0     # a mensagem não sai da tela: já dá para jogar; depois do golpe dela vem mais texto
 IDLE_S = 3.0                  # botões cinzas e painel vazio: na abertura é animação; depois disso, tenta assim mesmo
-_ABILITY = re.compile(r"['’`]\s*s\s+(.{3,20}?)\s*activated", re.I)      # “Primeape's Vital Spirit activated!”
+_ABILITY = re.compile(r"['’`]\s*s\s*(.{3,20}?)\s*activated", re.I)      # “Primeape's Vital Spirit activated!”
 _NO_EFFECT = re.compile(r"doesnt?affect|noeffect|notaffect")            # as letras juntas: o OCR às vezes come espaços
 _GO = re.compile(r"\bgo\s+([a-z' .-]+?)!?$", re.I)
 PHOTO = (2, 8, 428, 348)          # título, cena e mensagem, sem o chat nem o resto da tela: vai para o celular dela
