@@ -153,11 +153,12 @@ telas de diagnóstico em `frames/`. Imagens de encontros e telas de diagnóstico
 
 ### Responder no chat
 
-Em **Avisos → Responder a quem fala comigo** (desligado por padrão), o hPRO responde no chat All a quem escreve o seu nome
-inteiro: o que está caçando, onde, há quanto tempo, quantos já pegou. O que ele não sabe vai para a IA local, se ela estiver
-ligada, e a caça continua enquanto ela pensa. Mensagem da equipe do jogo, “você é um bot?”, troca, convite e
-pergunta pessoal nunca são respondidos: aparecem no registro para você. Mensagem privada também, porque o bot só sabe
-escrever na aba All.
+Em **Avisos → Responder a quem fala comigo** (desligado por padrão), o hPRO responde no chat All a mensagens
+direcionadas a você por jogadores e a perguntas diretas de membros da equipe identificados como GM/ADM. Primeiro usa
+as regras e os dados da sessão; o que não souber vai para a IA local, se ela estiver ligada, e a caça continua enquanto
+ela pensa. Verificações de presença, perguntas sobre automação, códigos, trocas, convites e perguntas pessoais nunca
+são respondidos automaticamente: ficam para você. Mensagens gerais da equipe também são ignoradas. Mensagens privadas
+ainda não recebem resposta, porque o bot só sabe escrever na aba All.
 
 ## IA local (Ollama)
 
