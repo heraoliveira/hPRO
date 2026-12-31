@@ -25,6 +25,7 @@ class Private:
     lines: list[str] = field(default_factory=list)
     open: bool = True                        # False = recolhida: só o título
     arrow: tuple[int, int] | None = None     # onde clicar para abrir
+    field: tuple[int, int] | None = None     # o meio do “Click here to chat.”: onde clicar para escrever
 
 
 @lru_cache(maxsize=1)
@@ -77,9 +78,23 @@ def read(img: np.ndarray, ocr=None) -> list[Private]:
             cx, cy = x + 48 + close[0][0] + 14, max(0, y - 16) + close[0][1] + 15
             arrow = round(cx / k - ARROW * s), round(cy / k)
         body = img[round(top + 15 * s):round(top + TALL * s), max(0, round(left - 7 * s)):round(left + (WIDE - 22) * s)]
-        lines, seen = _lines(ocr(body, big), s) if body.size else ([], False)
-        out.append(Private(m[1], lines, seen, arrow))
+        rows = ocr(body, big) if body.size else []
+        lines, seen = _lines(rows, s)
+        spot = next((at for text, at in rows if _here(text)), None)
+        out.append(Private(m[1], lines, seen, arrow, spot and (
+            max(0, round(left - 7 * s)) + spot[0], round(top + 15 * s) + spot[1])))
     return out
+
+
+def _here(text: str) -> bool:
+    return "clickhere" in text.replace(" ", "").lower()
+
+
+def entry(img: np.ndarray, at: tuple[int, int]) -> np.ndarray:
+    """O campo de escrever de uma janela, em volta do “Click here to chat.”"""
+    s = hud_scale(img) or last_scale(img.shape)
+    (x, y), h, w = at, *img.shape[:2]
+    return img[max(0, int(y - 5 * s)):min(h, int(y + 5 * s)), max(0, int(x - 40 * s)):min(w, int(x + 40 * s))].copy()
 
 
 def _lines(rows: list, s: float) -> tuple[list[str], bool]:
@@ -88,7 +103,7 @@ def _lines(rows: list, s: float) -> tuple[list[str], bool]:
     out: list[str] = []
     seen = False
     for text, _ in rows:
-        if "clickhere" in text.replace(" ", "").lower():       # o campo de escrever: daqui para baixo não é dela
+        if _here(text):                                        # o campo de escrever: daqui para baixo não é dela
             return out, True
         if _CLOCK.match(text):
             out.append(text)

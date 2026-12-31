@@ -11,6 +11,7 @@ import numpy as np
 from ..chat import shiny_of_others
 from ..control.win import Elsewhere
 from ..vision.hud import hud_scale
+from ..vision.private import entry
 from .part import Part
 
 TEXT = "gz"
@@ -94,10 +95,12 @@ class Greet(Part):
         """O “A player…” saiu na hora em que ela encontrou um raro? O bot confere os sinais uns segundos depois."""
         return bool(self._nameless) and -65 <= self.bot.battle.rare_at - self._nameless <= 65
 
-    def write(self, img: np.ndarray, text: str = TEXT) -> bool:
-        """Escreve na aba All e envia. False = não foi: o campo não respondeu, ou mandaram parar no meio."""
+    def write(self, img: np.ndarray, text: str = TEXT, at: tuple[int, int] | None = None) -> bool:
+        """Escreve na aba All, ou na janela de mensagem cujo campo está em `at`, e envia.
+
+        False = não foi: o campo não respondeu, ou mandaram parar no meio."""
         try:
-            return self._type(img, text)
+            return self._type(img, text, at)
         except Elsewhere:                                     # Parar, ou ela trocou de janela
             if self._left:
                 try:
@@ -106,23 +109,27 @@ class Greet(Part):
                     pass
             raise
 
-    def _type(self, img: np.ndarray, text: str) -> bool:
-        empty = field(img)
+    def _type(self, img: np.ndarray, text: str, at: tuple[int, int] | None = None) -> bool:
+        empty = entry(img, at) if at else field(img)
         if empty is None:
             return False
         Greet._left = True                                    # até o fim: um erro no meio deixa o texto lá
-        self._tap("enter")
+        if at:
+            self.win.click(*at)
+            time.sleep(random.uniform(0.2, 0.35))
+        else:
+            self._tap("enter")
         for key in text:
             if self.bot.should_stop():
                 self._clean()
                 return False
             self._tap("space" if key == " " else key, quick=len(text) > 5)
-        written = self._field()
+        written = self._field(at)
         if written is None or not differs(empty, written):    # o que foi escrito não apareceu: não envia
             self._clean()
             return False
         self._tap("enter")
-        after = self._field()
+        after = self._field(at)
         if after is None or differs(empty, after):            # o campo tem de voltar ao que era, para as setas andarem
             self._clean()
         Greet._left = False
@@ -137,10 +144,10 @@ class Greet(Part):
         self.win.hold(key, 0.04 if quick else 0.06)
         time.sleep(random.uniform(0.04, 0.08) if quick else random.uniform(0.12, 0.25))
 
-    def _field(self) -> np.ndarray | None:
+    def _field(self, at: tuple[int, int] | None = None) -> np.ndarray | None:
         time.sleep(0.4)
         img = self.grab()
-        return None if img is None else field(img)
+        return None if img is None else entry(img, at) if at else field(img)
 
 
 def when(clock: str, now: float) -> float:

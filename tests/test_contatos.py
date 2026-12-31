@@ -8,6 +8,7 @@ import pytest
 from hpro.chat import ChatReader, chat_crop
 from hpro.contact import from_chat, from_tab, from_window, mentions, split, staff_role
 from hpro.play import contacts as mod
+from hpro.play.greet import differs
 from hpro.vision import chat_tabs, private
 from hpro.vision.dialogs import QuestionDialog, read_dialog
 from hpro.vision.hud import chat_box, hud_scale
@@ -112,6 +113,16 @@ def test_rn171_private_messages_are_identified_with_the_others(bot, fx):
     assert found == [("privada", "jogador", "Hakueternal", "PM", t) for t in ("221728", "221739", "221818", "221831")]
     assert "dramatic" in bot.contacts.found[1].text and "spot" in bot.contacts.found[2].text      # em duas linhas
     assert not bot.contacts.open_private() and not bot.win.inputs
+
+
+@pytest.mark.ocr
+def test_rn185_the_field_of_the_private_window_is_found(fx):
+    img = with_message(fx)
+    (w,), k = private.read(img), hud_scale(img) / 1.844
+    assert abs(w.field[0] - (700 + 86 * k)) < 12 and abs(w.field[1] - (300 + 272 * k)) < 6
+    empty = private.entry(img, w.field)
+    typed = np.full_like(empty, np.median(empty, axis=(0, 1)).astype(np.uint8))        # sem o “Click here to chat.”
+    assert differs(empty, typed) and not differs(empty, empty)
 
 
 @pytest.mark.ocr

@@ -7,16 +7,19 @@ from __future__ import annotations
 import time
 from collections import deque
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 import numpy as np
 
 from ..ai.answer import KIND, make_answer_job
 from ..answers import ANSWERED, IGNORE, Facts, Verdict, judge, same_person, to
-from ..contact import Contact
+from ..contact import Contact, from_her, same_name, squash
+from ..vision import private
 from .greet import when
 from .part import Part
 
 FRESH_S = 120                     # da mensagem até a resposta: depois disso a conversa passou
+LOOK_S = 3.0                      # de quanto em quanto tempo procura a janela da mensagem para responder nela
 FAILS = 3                         # vezes seguidas em que o campo do chat não respondeu: desiste nesta caça
 
 
@@ -34,9 +37,10 @@ class Answers(Part):
         self._now: Talk | None = None                    # a conversa em andamento: uma por vez
         self._past: deque[Talk] = deque(maxlen=20)       # as últimas, para o contexto e os limites
         self._fails = 0
+        self._look_at = 0.0                              # quando procurar de novo a janela da mensagem
 
     def restart(self) -> None:
-        self._now, self._fails = None, 0
+        self._now, self._fails, self._look_at = None, 0, 0.0
 
     def step(self, img: np.ndarray) -> bool:
         """No mapa, sem batalha: cuida do próximo contato. True = mexeu no jogo."""
@@ -50,10 +54,42 @@ class Answers(Part):
         if time.time() - _said_at(talk.contact) > FRESH_S:
             self._leave("a resposta demorou e a conversa passou")
             return False
-        if not talk.text and not self._thought(talk) or not self.bot.contacts.on_base(img):
+        if not talk.text and not self._thought(talk):
             return False
-        self._send(talk, img)
+        at = None
+        if talk.contact.where == "privada":
+            at = self._window(talk, img)
+            if at is None:
+                return False
+        elif not self.bot.contacts.on_base(img):
+            return False
+        self._send(talk, img, at)
         return True
+
+    def _window(self, talk: Talk, img: np.ndarray) -> tuple[int, int] | None:
+        """Onde escrever na janela desta pessoa. None = não está à vista agora, ou ela mesma já está respondendo."""
+        now = time.time()
+        if now < self._look_at:
+            return None
+        self._look_at = now + LOOK_S
+        c = talk.contact
+        w = next((w for w in private.read(img) if w.open and w.field and same_name(w.name) == same_name(c.name)), None)
+        if w is None:
+            return None
+        if self._she_wrote(w.lines, c):
+            self._leave("você mesma já respondeu")
+            return None
+        return w.field
+
+    def _she_wrote(self, lines: list[str], c: Contact) -> bool:
+        """Ela escreveu na janela depois desta mensagem? O que o bot respondeu ali não conta."""
+        mine = [squash(t.text) for t in self._past if t.text and same_person(t.contact, c)]
+        for line in lines:
+            said = from_her(line, self.bot.rares.reader.player_name)
+            if said and said[0] >= c.clock and not any(
+                    SequenceMatcher(None, squash(said[1]), t).ratio() > 0.8 for t in mine):
+                return True
+        return False
 
     # ------------------------------------------------------------ escolher
     def _next(self) -> Talk | None:
@@ -125,13 +161,19 @@ class Answers(Part):
         return bool(talk.text)
 
     # ------------------------------------------------------------ fim
-    def _send(self, talk: Talk, img: np.ndarray) -> None:
+    def _send(self, talk: Talk, img: np.ndarray, at: tuple[int, int] | None = None) -> None:
         self._now, c = None, talk.contact
         c.outcome = "não enviada"                        # se algo interromper no meio, não tenta de novo
         self.bot.walker.reset()
-        if self.bot.greet.write(img, to(c.name, talk.text)):
+        if at:
+            now = self.grab()                            # já parado: o fundo da janela é transparente
+            sent = now is not None and self.bot.greet.write(now, talk.text, at)
+        else:
+            sent = self.bot.greet.write(img, to(c.name, talk.text))
+        if sent:
             self._fails, c.outcome = 0, "respondida"
-            self.log(f"💬 {c.name}: “{c.text}” → respondi “{talk.text}”" + (" (IA)" if talk.ask else ""))
+            where, who = " (privada)" if at else "", " (IA)" if talk.ask else ""
+            self.log(f"💬 {c.name}{where}: “{c.text}” → respondi “{talk.text}”{who}")
         else:
             self._fails += 1
             self.log(f"⚠ não consegui responder a {c.name} no chat: “{c.text}”")
@@ -152,10 +194,10 @@ class Answers(Part):
 
 
 def _reaches(c: Contact) -> bool:
-    """Há como responder onde a pessoa escreveu? Só no chat All: o bot escreve na aba All e em nenhum outro lugar.
+    """Há como responder onde a pessoa escreveu? Na janela da mensagem privada; na All, só a quem disse o nome dela.
 
-    Mensagem privada não é respondida ali: seria pública."""
-    return c.where == "chat" and c.channel == "All"
+    Mensagem privada nunca é respondida na All: seria pública."""
+    return c.where == "privada" or c.where == "chat" and c.channel == "All" and c.to_her
 
 
 def _said_at(c: Contact) -> float:

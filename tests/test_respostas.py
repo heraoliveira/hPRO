@@ -11,11 +11,12 @@ from hpro.ai.client import OllamaClient, VisionTimeout, VisionUnavailable
 from hpro.ai.schemas import InvalidResult
 from hpro.answers import ANSWERED, IGNORE, MOST, NEEDS_AI, Facts, judge, problem, to, typed
 from hpro.config import Config
-from hpro.contact import from_chat, from_private, from_tab, from_window
+from hpro.contact import from_chat, from_tab, from_window
 from hpro.control.win import Elsewhere
 from hpro.control.winapi import KEYS
 from hpro.play import answers as mod
 from hpro.play import greet
+from hpro.vision.private import Private
 
 from .test_bot_flow import Resp, make_bot
 
@@ -302,10 +303,72 @@ def test_rn185_late_and_old_messages_are_dropped(chat):
                                   said("Heraoliveira is dratini good?", channel="(PM) ")])
 def test_rn185_no_way_out_means_no_answer(chat, line):
     chat.contacts.chat([line])
-    chat.contacts._note(from_private(said("where are you?", channel=""), "Bob"))
     assert not any(chat.answers.step(IMG) for _ in range(3)) and not chat.sent and not chat.asked
     assert all("ainda não sei responder" in c.outcome for c in chat.contacts.found)
     assert any("fica para você" in x for x in chat.logs)
+
+
+@pytest.fixture
+def pm(chat, monkeypatch):
+    """A janela “MSG - Bob” aberta: `pm.window` é o que se vê nela agora."""
+    chat.window = [Private("Bob", [said("what are you hunting?", channel="")], True, (90, 10), (40, 60))]
+    monkeypatch.setattr(mod.private, "read", lambda _i: chat.window)
+    monkeypatch.setattr(greet, "entry", lambda _i, _at: np.full((9, 60, 3), 200 if chat.text else 40, np.uint8))
+    monkeypatch.setattr(chat.contacts, "on_base", lambda _i: False)                    # não depende da aba All
+    chat.contacts.private(chat.window)
+    return chat
+
+
+def test_rn185_a_private_message_is_answered_in_its_own_window(pm):
+    assert pm.answers.step(IMG) and pm.sent == ["dratini"]                             # sem o nome na frente
+    assert ("click", 40, 60) in pm.win.inputs and pm.contacts.found[0].outcome == "respondida"
+    pm.contacts.private(pm.window)                                                     # a janela continua aberta
+    assert not pm.answers.step(IMG) and len(pm.sent) == 1
+
+
+def test_rn185_a_private_question_goes_to_the_ai(pm):
+    pm.contacts.found.clear()
+    pm.window[0].lines = [said("is dratini good?", channel="")]
+    pm.contacts.private(pm.window)
+    assert not pm.answers.step(IMG) and pm.asked == [1]
+    pm.reply = outcome("yes, it is")
+    assert pm.answers.step(IMG) and pm.sent == ["yes, it is"]
+
+
+@pytest.mark.parametrize("text", ["are you a bot?", "are you there?", "type the code 44"])
+def test_rn185_a_private_check_on_her_is_left_to_her(pm, text):
+    pm.contacts.found.clear()
+    pm.window[0].lines = [said(text, channel="", who="Bob")]
+    pm.contacts.private(pm.window)
+    assert not pm.answers.step(IMG) and not pm.sent and not pm.asked and any("fica para você" in x for x in pm.logs)
+
+
+def test_rn185_never_writes_in_someone_elses_window(pm):
+    seen, pm.window = pm.window, [Private("Ana", [], True, (90, 10), (40, 60)), Private("Bob", [], False, (90, 90))]
+    assert not pm.answers.step(IMG) and not pm.sent and not pm.win.inputs              # a do Bob está recolhida
+    pm.window = seen
+    assert not pm.answers.step(IMG)                                                    # não procura a cada volta
+    pm.now[0] += mod.LOOK_S + 1
+    assert pm.answers.step(IMG) and pm.sent == ["dratini"]
+
+
+def test_rn185_when_she_is_already_talking_the_bot_stays_out(pm):
+    pm.window[0].lines.append(said("abra", channel="", who=ME, clock="22:19:55"))
+    assert not pm.answers.step(IMG) and not pm.sent and "já respondeu" in pm.contacts.found[0].outcome
+
+
+def test_rn185_its_own_answer_is_not_taken_for_hers(pm):
+    assert pm.answers.step(IMG)
+    pm.window[0].lines += [said("dratini", channel="", who=ME, clock="22:20:01"),
+                           said("where are you?", channel="", clock="22:20:00")]
+    pm.contacts.private(pm.window)
+    pm.now[0] += 10
+    assert pm.answers.step(IMG) and pm.sent == ["dratini", "route 22"]
+
+
+def test_rn185_a_private_field_that_does_not_answer_sends_nothing(pm):
+    pm.works = False
+    assert pm.answers.step(IMG) and not pm.sent and pm.contacts.found[0].outcome == "não enviada"
 
 
 def test_rn185_waits_for_the_all_tab(chat, monkeypatch):
