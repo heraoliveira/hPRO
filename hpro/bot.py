@@ -22,6 +22,7 @@ from .control.reopen import MISSING, Reopener, in_world
 from .control.walker import Walker
 from .control.win import CaptureLost, Elsewhere, make_window
 from .control.winapi import idle_seconds, keep_awake, key_pressed
+from .play.answers import Answers
 from .play.battle import Battle
 from .play.contacts import Contacts
 from .play.cure import Cure
@@ -96,6 +97,7 @@ class Bot:
         self.recovery = Recovery(self)
         self.contacts = Contacts(self)
         self.greet = Greet(self)
+        self.answers = Answers(self)
         self.breaks = Rest(self)
         self.fishing = Fishing(self)
         self.ledger = Ledger(self.frames_dir / "sessoes.csv")
@@ -543,6 +545,7 @@ class Bot:
         self.breaks.restart()
         self.fishing.restart()
         self.greet.restart()
+        self.answers.restart()
         self.log(f"▶ caçando em “{photo.name}” — {self.cfg.hotkey_stop} para parar")
         return True
 
@@ -655,7 +658,8 @@ class Bot:
             return
         if not self.recovery.since:
             self.stats.state = "caçando"
-            if self.contacts.keep_chat_open(img) or self.contacts.open_private() or self.greet.step(img):
+            if self.contacts.keep_chat_open(img) or self.contacts.open_private() or self.greet.step(img) \
+                    or self.answers.step(img):
                 return
         r = self.fishing.step() if self.fishing.on else self.walker.step()
         if r.moved or r.battle or r.state == CAST:

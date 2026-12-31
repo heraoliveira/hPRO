@@ -1,3 +1,3 @@
 """hPRO - automatizador de caça de Pokémon (leitura de tela)."""
 
-__version__ = "1.38.0"
+__version__ = "1.39.0"

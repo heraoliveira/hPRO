@@ -2,7 +2,7 @@
 
 - Uma consulta por vez (a GPU é uma só); a fila tem no máximo um pedido por tipo:
   um pedido novo do mesmo tipo substitui o antigo (não acumula imagens velhas).
-- Prioridade: pergunta > impasse > resgate > batalha.
+- Prioridade: pergunta > impasse > resgate > batalha > resposta no chat.
 - Cada pedido leva um `token` (id do encontro, tentativa de resgate...). Quem lê o resultado
   informa o token atual; resultado de outro token é descartado (resposta atrasada).
 """
@@ -17,7 +17,7 @@ from typing import Any
 from .client import ModelMissing, OllamaClient, VisionError, VisionUnavailable
 from .schemas import InvalidResult
 
-PRIORITY = {"question": 0, "impasse": 1, "rescue": 2, "battle": 3}
+PRIORITY = {"question": 0, "impasse": 1, "rescue": 2, "battle": 3, "answer": 4}
 
 
 @dataclass

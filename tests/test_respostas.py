@@ -1,0 +1,332 @@
+"""RN-185: responder a quem fala com ela, primeiro com as regras e depois com a IA local. Sem jogo e sem Ollama."""
+import json
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from hpro.ai.answer import make_answer_job
+from hpro.ai.client import OllamaClient, VisionTimeout, VisionUnavailable
+from hpro.ai.schemas import InvalidResult
+from hpro.answers import ANSWERED, IGNORE, MOST, NEEDS_AI, Facts, judge, problem, to, typed
+from hpro.config import Config
+from hpro.contact import from_chat, from_private, from_tab, from_window
+from hpro.control.win import Elsewhere
+from hpro.control.winapi import KEYS
+from hpro.play import answers as mod
+from hpro.play import greet
+
+from .test_bot_flow import Resp, make_bot
+
+ME = "Heraoliveira"
+IMG = np.zeros((4, 4, 3), np.uint8)
+FACTS = Facts(zone="route 22", targets=("dratini", "abra"), encounters=40, caught=3, minutes=95)
+
+
+def said(text, who="Bob", channel="(All) ", clock="22:19:50"):
+    return f"[{clock}] {channel}{who}: {text}"
+
+
+def verdict(text, facts=FACTS, **k):
+    return judge(from_chat(said(text, **k), ME), ME, facts)
+
+
+# ---------------------------------------------------------------- 1ª camada
+@pytest.mark.parametrize("text, answer", [
+    ("Heraoliveira what are you hunting?", "dratini, abra"),
+    ("heraoliveirawhatareyoulookingfor?", "dratini, abra"),                   # o OCR comeu os espaços
+    ("Heraoliveira ta caçando o que?", "dratini, abra"),
+    ("Heraoliveira o que você está procurando", "dratini, abra"),
+    ("where are you Heraoliveira?", "route 22"), ("Heraoliveira onde vc ta?", "route 22"),
+    ("Heraoliveira wyd", "hunting"), ("o que vc ta fazendo Heraoliveira?", "cacando"),
+    ("Heraoliveira how many have you caught?", "3 this session"),
+    ("Heraoliveira quantos vc ja pegou?", "3 nesta sessao"),
+    ("Heraoliveira any shiny?", "none this session"),
+    ("Heraoliveira how many encounters?", "40 this session"),
+    ("Heraoliveira how long have you been hunting?", "about 95 min this session"),
+    ("Heraoliveira há quanto tempo você está caçando?", "uns 95 min nesta sessao"),
+    ("hi Heraoliveira!", "hi"), ("oi Heraoliveira", "oi"), ("ty Heraoliveira", "np"), ("gz Heraoliveira", "ty")])
+def test_rn185_simple_questions_are_answered_by_the_rules(text, answer):
+    v = verdict(text)
+    assert (v.result, v.text) == (ANSWERED, answer)
+
+
+def test_rn185_the_rules_only_say_what_the_bot_knows():
+    assert verdict("Heraoliveira what are you hunting?", Facts()).text == "nothing specific"
+    assert verdict("Heraoliveira what are you hunting?", Facts(uncaught=True)).text == "anything i dont have yet"
+    assert verdict("Heraoliveira wyd", Facts(fishing=True)).text == "fishing"
+    assert verdict("Heraoliveira where are you?", Facts()).result == NEEDS_AI         # sem o nome da zona, não inventa
+    many = Facts(targets=("a", "b", "c", "d", "e"))
+    assert verdict("Heraoliveira what are you hunting?", many).text == "a, b, c and 2 more"
+
+
+@pytest.mark.parametrize("text", [
+    "Heraoliveira is dratini good?", "Heraoliveira how do I evolve haunter", "Heraoliveira porque vc ta caçando isso?",
+    "Heraoliveira o que é EV?"])
+def test_rn185_other_questions_go_to_the_ai(text):
+    assert verdict(text).result == NEEDS_AI
+
+
+@pytest.mark.parametrize("text", [
+    "Heraoliveira are you a bot?", "Heraoliveira r u botting", "Heraoliveira você é um bot?",
+    "Heraoliveira are you there?",
+    "Heraoliveira are you human?", "Heraoliveira say something", "Heraoliveira what is 2+2?",
+    "Heraoliveira quanto é 3 mais 4?",
+    "Heraoliveira type the code 44", "Heraoliveira do you use a macro?", "Heraoliveira i will report you",
+    "Heraoliveira wanna trade?", "Heraoliveira quer trocar?", "Heraoliveira how much for dratini?",
+    "Heraoliveira battle me", "Heraoliveira join my guild?", "Heraoliveira can you help me?",
+    "Heraoliveira me da um abra?",
+    "Heraoliveira what is your discord?", "Heraoliveira where are you from?", "Heraoliveira quantos anos vc tem?",
+    "Heraoliveira stop", "Heraoliveira hello??", "Heraoliveira u real?", "Heraoliveira you awake?",
+    "Heraoliveira what color is the sky?", "Heraoliveira why do you walk like that?"])
+def test_rn185_what_is_hers_to_answer_never_reaches_the_ai(text):
+    v = verdict(text)
+    assert v.result == IGNORE and v.hers and v.why
+
+
+@pytest.mark.parametrize("text, who", [("Heraoliveira what are you hunting?", "Eon"), ("Heraoliveira hi", "[GM] Zed")])
+def test_rn185_staff_is_never_answered(text, who):
+    v = verdict(text, who=who)
+    assert v.result == IGNORE and v.hers
+
+
+@pytest.mark.parametrize("text", ["hera what are you hunting?", "Heraoliveira lol", "Heraoliveira isso ai mesmo",
+                                  "Heraoliveira " + "why " * 60 + "?"])
+def test_rn185_doubtful_or_pointless_messages_are_left_alone(text):
+    v = verdict(text)
+    assert v.result == IGNORE and not v.hers
+
+
+def test_rn185_windows_and_tabs_are_not_conversations():
+    for c in (from_window("Bob (Bob77) wants to trade with you", ME, True, True), from_tab("Bob77"),
+              from_window("Are you there?", ME, True), from_chat("[10:00:03] System: You have been warned", ME)):
+        assert judge(c, ME, FACTS).result == IGNORE
+
+
+# ---------------------------------------------------------------- o que pode ser escrito
+def test_rn185_only_keys_that_exist_are_typed():
+    assert typed("Não sei, você sabe?") == "nao sei, voce sabe"
+    assert typed("/trade Bob") == typed("a\nb") == typed("👍") == ""
+    assert to("Bob77", "hi") == "bob77, hi" and to("a_b", "hi") == "hi"
+    assert {"space" if c == " " else c for c in "abcdefghijklmnopqrstuvwxyz0123456789 ,."} <= set(KEYS)
+    assert KEYS["g"] == (0x47, 0x22, False) and KEYS["z"] == (0x5A, 0x2C, False) and KEYS["p"] == (0x50, 0x19, False)
+    assert len({k[:2] for k in KEYS.values()}) == len(KEYS)
+
+
+@pytest.mark.parametrize("reply", [
+    "", "x" * (MOST + 1), "im not a bot", "im human", "i ll wait for you", "vou te ajudar", "sure, lets trade",
+    "it is level 45", "try catching pikachu", "add me on discord", "just caught one"])
+def test_rn185_bad_replies_of_the_ai_are_refused(reply):
+    assert problem(reply, "dratini, 40 encounters")
+
+
+def test_rn185_a_reply_with_known_facts_is_fine():
+    assert not problem("dratini is nice, 40 encounters so far", "- looking for: dratini\n- 40 encounters")
+
+
+def client(content, calls=None):
+    def _open(req, timeout=None):
+        if calls is not None:
+            calls.append((json.loads(req.data), timeout))
+        return Resp({"message": {"content": content if isinstance(content, str) else json.dumps(content)}})
+    return OllamaClient(opener=_open)
+
+
+def test_rn185_the_ai_gets_the_context_and_no_images():
+    calls = []
+    c = from_chat(said("Heraoliveira is dratini good?"), ME)
+    run = make_answer_job(c, FACTS, [("hi Heraoliveira", "hi")])
+    assert run(client({"decision": "reply", "reply": "Yes, it is great!"}, calls)) == "yes, it is great"
+    (body, timeout), = calls
+    prompt = body["messages"][1]["content"]
+    assert all(s in prompt for s in ("Bob", "is dratini good?", "CHANNEL: All", "KIND: pergunta", "route 22",
+                                     "YOU ANSWERED: hi"))
+    assert "images" not in body["messages"][1] and timeout == 45 and body["keep_alive"] == "30m"      # o do cliente
+    assert run(client({"decision": "unknown", "reply": ""})) == "not sure, sorry"
+    assert run(client({"decision": "player", "reply": "yes"})) == ""
+    for bad in ({"decision": "reply", "reply": "i am a real human"}, {"decision": "attack", "reply": "x"},
+                {"reply": "x"}):
+        with pytest.raises(InvalidResult):
+            run(client(bad))
+
+
+# ---------------------------------------------------------------- na caça
+@pytest.fixture
+def chat(tmp_path, monkeypatch):
+    """Um campo de chat de mentira, e a IA respondida à mão."""
+    b, logs, _ = make_bot(tmp_path, enabled=False)
+    b.rares.reader.player_name = ME
+    b.logs, b.now = logs, [time.mktime((2026, 12, 30, 22, 20, 0, 0, 0, -1))]
+    b.sent, b.text, b.works, b.asked, b.reply = [], "", True, [], None
+    b.cfg.chat.replies, b.cfg.catch.targets, b.cfg.zone = True, ["dratini"], "Route_22"
+
+    def hold(key, _s):
+        if key == "enter" and b.text:
+            b.sent.append(b.text)
+        b.text = "" if key in ("enter", "esc") else b.text + {"space": " "}.get(key, key) if b.works else ""
+
+    monkeypatch.setattr(b.win, "hold", hold, raising=False)
+    for m in (mod, greet):
+        monkeypatch.setattr(m.time, "time", lambda: b.now[0])
+    monkeypatch.setattr(greet.time, "sleep", lambda s: None)
+    monkeypatch.setattr(greet, "field", lambda _i: np.full((11, 97, 3), 200 if b.text else 40, np.uint8))
+    monkeypatch.setattr(b, "grab", lambda: IMG)
+    monkeypatch.setattr(b.contacts, "on_base", lambda _i: True)
+    monkeypatch.setattr(b.vision, "submit", lambda kind, token, run: b.asked.append(token) or True)
+    monkeypatch.setattr(b.vision, "busy", lambda kind, token: b.reply is None)
+
+    def take(_kind, _token):
+        out, b.reply = b.reply, b.reply and None
+        return out
+    monkeypatch.setattr(b.vision, "take", take)
+    yield b
+    b.vision.stop()
+
+
+def outcome(value="", ok=True, error=""):
+    from hpro.ai import Outcome
+    return Outcome("answer", 1, ok, value, error)
+
+
+def test_rn185_answers_once_and_without_the_ai(chat):
+    line = said("Heraoliveira what are you hunting?")
+    chat.contacts.chat([line])
+    assert chat.answers.step(IMG) and chat.sent == ["bob, dratini"]
+    chat.contacts.chat([line, said("Heraoliveirawhat are you huntlng?")])                # a mesma, lida de outro jeito
+    assert not any(chat.answers.step(IMG) for _ in range(5)) and len(chat.sent) == 1 and not chat.asked
+    assert [c.outcome for c in chat.contacts.found] == ["respondida"] and any("respondi" in x for x in chat.logs)
+
+
+def test_rn185_off_by_default(chat):
+    assert not Config().chat.replies
+    chat.cfg.chat.replies = False
+    chat.contacts.chat([said("Heraoliveira what are you hunting?")])
+    assert not chat.answers.step(IMG) and not chat.sent and chat.contacts.found[0].outcome == ""
+
+
+def test_rn185_the_ai_thinks_while_the_hunt_goes_on(chat):
+    chat.contacts.chat([said("Heraoliveira is dratini good?")])
+    assert not any(chat.answers.step(IMG) for _ in range(5)) and chat.asked == [1] and not chat.sent       # não segura
+    chat.reply = outcome("yes, it is")
+    assert chat.answers.step(IMG) and chat.sent == ["bob, yes, it is"]
+    assert not chat.answers.step(IMG) and chat.asked == [1]
+
+
+@pytest.mark.parametrize("out", [outcome(ok=False, error="sem resposta em 45s"), outcome(ok=False, error="inválida: x"),
+                                 outcome("")])
+def test_rn185_ai_failure_is_silence_and_is_not_repeated(chat, out):
+    chat.contacts.chat([said("Heraoliveira is dratini good?")])
+    chat.answers.step(IMG)
+    chat.reply = out
+    assert not any(chat.answers.step(IMG) for _ in range(5)) and chat.asked == [1] and not chat.sent
+
+
+def test_rn185_without_the_ai_unknown_questions_stay_unanswered(chat, monkeypatch):
+    chat.cfg.chat.replies_ai = False
+    chat.contacts.chat([said("Heraoliveira is dratini good?")])
+    assert not chat.answers.step(IMG) and not chat.asked
+    chat.cfg.chat.replies_ai = True
+    monkeypatch.setattr(chat.vision, "submit", lambda *_a: False)                      # fora do ar
+    chat.contacts.chat([said("Heraoliveira is abra good?", clock="22:19:55")])
+    assert not chat.answers.step(IMG) and not chat.sent and all(c.outcome for c in chat.contacts.found)
+
+
+def test_rn185_late_and_old_messages_are_dropped(chat):
+    chat.contacts.chat([said("Heraoliveira what are you hunting?", clock="22:10:00")])
+    assert not chat.answers.step(IMG) and chat.contacts.found[0].outcome == "antiga"
+    chat.contacts.chat([said("Heraoliveira is dratini good?")])
+    chat.answers.step(IMG)
+    chat.now[0] += 130
+    chat.reply = outcome("yes")
+    assert not chat.answers.step(IMG) and not chat.sent
+
+
+@pytest.mark.parametrize("line", [said("Heraoliveira what are you hunting?", channel="(PM) "),
+                                  said("Heraoliveira what are you hunting?", channel="(Trade) "),
+                                  said("Heraoliveira is dratini good?", channel="(PM) ")])
+def test_rn185_no_way_out_means_no_answer(chat, line):
+    chat.contacts.chat([line])
+    chat.contacts._note(from_private(said("where are you?", channel=""), "Bob"))
+    assert not any(chat.answers.step(IMG) for _ in range(3)) and not chat.sent and not chat.asked
+    assert all("ainda não sei responder" in c.outcome for c in chat.contacts.found)
+    assert any("fica para você" in x for x in chat.logs)
+
+
+def test_rn185_waits_for_the_all_tab(chat, monkeypatch):
+    monkeypatch.setattr(chat.contacts, "on_base", lambda _i: False)
+    chat.contacts.chat([said("Heraoliveira what are you hunting?")])
+    assert not chat.answers.step(IMG) and not chat.sent
+    monkeypatch.setattr(chat.contacts, "on_base", lambda _i: True)
+    assert chat.answers.step(IMG) and len(chat.sent) == 1
+
+
+def test_rn185_a_field_that_does_not_answer_is_not_insisted_on(chat):
+    chat.works = False
+    for k in range(5):
+        chat.contacts.chat([said("Heraoliveira what are you hunting?", who=f"Bob{k}")])
+        chat.answers.step(IMG)
+    outs = [c.outcome for c in chat.contacts.found]
+    assert not chat.sent and outs.count("não enviada") == mod.FAILS
+
+
+def test_rn185_stopped_while_typing_sends_nothing(chat, monkeypatch):
+    chat.contacts.chat([said("Heraoliveira what are you hunting?")])
+    monkeypatch.setattr(chat, "should_stop", lambda: len(chat.text) > 4)
+    assert chat.answers.step(IMG) and not chat.sent and chat.text == ""
+
+
+def test_rn185_leftover_text_is_erased_and_never_sent(chat, monkeypatch):
+    chat.contacts.chat([said("Heraoliveira what are you hunting?")])
+    hold = chat.win.hold
+
+    def away(key, s):
+        if len(chat.text) > 4:
+            raise Elsewhere
+        hold(key, s)
+    monkeypatch.setattr(chat.win, "hold", away)
+    with pytest.raises(Elsewhere):
+        chat.answers.step(IMG)
+    monkeypatch.setattr(chat.win, "hold", hold)
+    assert chat.text and chat.greet.step(IMG) and chat.text == ""
+    assert not chat.answers.step(IMG) and not chat.sent
+
+
+def test_rn185_limits_for_each_person_and_for_all(chat):
+    asks = ("what are you hunting?", "what are you hunting?", "where are you?", "how many encounters?", "any shiny?")
+    for k, text in enumerate(asks):
+        chat.contacts.chat([said("Heraoliveira " + text, clock=f"22:19:5{k}")])
+        chat.answers.step(IMG)
+    assert chat.sent == ["bob, dratini", "bob, route 22", "bob, 0 this session"]         # sem repetir, e só três
+    for k in range(20):
+        chat.contacts.chat([said("Heraoliveira what are you hunting?", who="Ana" + chr(97 + k))])
+        chat.answers.step(IMG)
+    assert len(chat.sent) == chat.cfg.chat.per_hour
+
+
+@pytest.mark.parametrize("fail", [None, VisionUnavailable("fora"), VisionTimeout("lenta")])
+def test_rn185_with_the_real_queue_the_loop_never_waits(tmp_path, monkeypatch, fail):
+    b, _, _ = make_bot(tmp_path)
+    go, wrote = threading.Event(), []
+
+    def talk(*_a, **_k):
+        go.wait(5)
+        if fail:
+            raise fail
+        return {"decision": "reply", "reply": "yes"}
+    try:
+        b.rares.reader.player_name, b.cfg.chat.replies = ME, True
+        monkeypatch.setattr(b.vision.client, "chat", talk)
+        monkeypatch.setattr(b.contacts, "on_base", lambda _i: True)
+        monkeypatch.setattr(b.greet, "write", lambda _i, text: wrote.append(text) or True)
+        b.contacts.chat([said("Heraoliveira is dratini good?", clock=time.strftime("%H:%M:%S"))])
+        t0 = time.time()
+        assert not b.answers.step(IMG) and not b.answers.step(IMG) and time.time() - t0 < 0.5
+        go.set()
+        end = time.time() + 3
+        while b.contacts.found[0].outcome == "respondendo" and time.time() < end:
+            b.answers.step(IMG)
+            time.sleep(0.01)
+        assert wrote == ([] if fail else ["bob, yes"]) and b.contacts.found[0].outcome != "respondendo"
+    finally:
+        b.vision.stop()

@@ -3,7 +3,7 @@
 O que cada função faz e com que valores.
 
 - Cada item tem um código **RN-xxx**, único; os que faltam na sequência já foram usados. O próximo código livre é o
-  **RN-185**.
+  **RN-186**.
 - Todo item tem pelo menos um teste cujo nome cita o código (`test_rn021_...`). `python tools/conferir_regras.py` confere
   isso e roda na CI: item sem teste, teste citando código inexistente e código repetido quebram o build.
 
@@ -367,6 +367,26 @@ batalha comprida, por exemplo), não manda. Antes de
 enviar confere se o texto apareceu no campo, e depois, se o campo voltou ao normal. Depois de 3 vezes sem resposta do campo,
 desiste até a próxima caça.
 
+### RN-185 — Responder a quem fala com ela
+Com `chat.replies` (desligado por padrão), cada contato (RN-171) é tratado uma vez, no mapa e fora de batalha, e o que se fez
+fica em `Contact.outcome`. As regras (`answers.py`) decidem:
+- **ANSWERED**: cumprimento, obrigado, parabéns e tchau; o que está caçando, o que está fazendo, onde (o nome da zona), há quanto
+  tempo, quantos encontros, capturas e raros nesta sessão. Em inglês ou português.
+- **NEEDS_AI**: outra pergunta curta, feita a ela. Com `chat.replies_ai` e a IA local ligada, vai para a fila da IA, por último
+  (RN-075), sem segurar a caça.
+- **IGNORE**: o resto. **Nunca são respondidos, nem pela IA**: equipe do jogo, avisos do jogo, código, quem quer saber se há alguém
+  ali ou se é um bot, conta para resolver, troca, convite, pedido, pergunta pessoal e mensagem que pode não ser com ela. Os que
+  dependem dela aparecem no registro.
+
+Só o chat All tem saída. Mensagem privada, outros canais e quem fala por perto ficam no registro: respondê-los na All seria público
+ou no lugar errado. Janelas seguem a RN-130.
+A resposta da IA só vai se couber em 70 letras, numa linha, sem número nem Pokémon que não estava nos dados ou na mensagem, sem
+promessa e sem os assuntos acima. Não sabe: diz que não sabe. IA fora do ar, lenta (45 s) ou resposta ruim: fica sem resposta, e
+aquela mensagem não é perguntada de novo.
+Vale até 2 minutos depois da mensagem; 3 por pessoa em 10 minutos, sem repetir a mesma resposta, e 12 por hora. O campo do
+chat é conferido antes de enviar, como no “gz” (RN-183); parada no meio, o texto é apagado sem enviar. Depois de 3 vezes sem
+resposta do campo, desiste até a próxima caça.
+
 ### RN-131 — Tela de batalha que não entende
 Sem botões, golpes nem mensagem que reconheça, o bot espera: quase sempre é animação. Com 3 segundos fecha a mochila
 esquecida aberta, com 6 procura uma janela do jogo por cima (RN-130) e com 20 a IA decide (RN-141).
@@ -697,7 +717,7 @@ Ollama fechado ou lento → o bot segue só com as regras, sem travar. Abrir o O
 Ao parar o bot ou fechar o HUD, o modelo é descarregado.
 
 ### RN-075 — Prioridade da fila
-Pergunta > impasse > resgate > batalha.
+Pergunta > impasse > resgate > batalha > resposta no chat (RN-185).
 
 ### RN-076 — Resgate pela IA: rótulo fechado, saída segura
 Travada (RN-114), a IA escolhe **um** rótulo de uma lista fechada e o bot aplica a saída fixa dele: menu do jogo

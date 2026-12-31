@@ -212,7 +212,7 @@ class OllamaClient:
 
     def chat(self, task: str, prompt: str, images: list[np.ndarray] | None = None,
              schema: dict | None = None, system: str = "", max_side: int = 1280,
-             num_predict: int = 512) -> dict:
+             num_predict: int = 512, timeout: float = 0.0) -> dict:
         """Uma consulta. Devolve o JSON (dict) de message.content; nunca o texto livre."""
         enc = [encode_image(i, max_side) for i in images] if images else []
         if images is not None and not enc:
@@ -230,7 +230,7 @@ class OllamaClient:
                 "options": {"temperature": 0, "num_ctx": self.num_ctx, "num_predict": num_predict}}
         t0 = time.time()
         try:
-            out = self._request("/api/chat", body, self.timeout)
+            out = self._request("/api/chat", body, timeout or self.timeout)
             msg = out.get("message")
             content = msg.get("content") if isinstance(msg, dict) else None
             if not isinstance(content, str) or not content.strip():

@@ -142,5 +142,8 @@ class VisionService:
             self.report_memory()
         return out
 
+    def cancel(self, kind: str) -> None:
+        self.worker.cancel(kind)
+
     def busy(self, kind: str, token) -> bool:
         return self.worker.busy(kind, token)

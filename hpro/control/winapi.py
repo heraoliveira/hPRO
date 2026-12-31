@@ -42,9 +42,11 @@ MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_VIRTUALDESK = 0x8000, 0x4000
 KEYS = {
     "left": (0x25, 0x4B, True), "up": (0x26, 0x48, True), "right": (0x27, 0x4D, True),
     "down": (0x28, 0x50, True), "enter": (0x0D, 0x1C, False), "esc": (0x1B, 0x01, False),
-    "space": (0x20, 0x39, False), "a": (0x41, 0x1E, False), "w": (0x57, 0x11, False),
-    "g": (0x47, 0x22, False), "z": (0x5A, 0x2C, False),
-    "s": (0x53, 0x1F, False), "d": (0x44, 0x20, False), "backspace": (0x08, 0x0E, False),
+    "space": (0x20, 0x39, False), "backspace": (0x08, 0x0E, False),
+    ",": (0xBC, 0x33, False), ".": (0xBE, 0x34, False),          # as mesmas no teclado americano e no ABNT2
+    **{c: (ord(c) - 32, row + i, False)
+       for row, letters in ((0x10, "qwertyuiop"), (0x1E, "asdfghjkl"), (0x2C, "zxcvbnm"))
+       for i, c in enumerate(letters)},
     **{str(d): (0x30 + d, 0x0B if d == 0 else d + 1, False) for d in range(10)},
 }
 VK_F = {f"F{i}": 0x6F + i for i in range(1, 13)}

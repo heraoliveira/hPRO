@@ -50,6 +50,7 @@ class Contact:
     sure: bool = True                # False = pode não ser com ela (alguém por perto, uma aba desconhecida)
     clock: str = ""                  # a hora que o chat mostra, “102833”
     at: float = field(default_factory=time.time, compare=False)
+    outcome: str = field(default="", compare=False)      # o que se fez com ele (RN-185); "" = ainda nada
 
 
 def squash(text: str) -> str:

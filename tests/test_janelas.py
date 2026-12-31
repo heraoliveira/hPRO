@@ -345,3 +345,12 @@ def test_rn129_unchanged_chat_is_not_read_again():
 
 def test_rn129_model_leaves_the_gpu_when_idle():
     assert Config().vision.keep_alive == "2m"
+
+
+def test_rn185_an_invite_is_never_answered_in_the_chat(fx):
+    from hpro.answers import IGNORE, Facts, judge
+    from hpro.vision.dialogs import read_dialog
+    d = read_dialog(fx("convite_batalha"), [])
+    from hpro.contact import from_window
+    c = from_window(d.text, "Heraoliveira", True, d.invite)
+    assert c.who == "jogador" and judge(c, "Heraoliveira", Facts()).result == IGNORE
