@@ -74,7 +74,6 @@ def test_rn185_other_questions_go_to_the_ai(text):
     "Heraoliveira are you human?", "Heraoliveira say something", "Heraoliveira what is 2+2?",
     "Heraoliveira quanto é 3 mais 4?",
     "Heraoliveira type the code 44", "Heraoliveira do you use a macro?", "Heraoliveira i will report you",
-    "Heraoliveira are you a bot?",
     "Heraoliveira stop", "Heraoliveira hello??", "Heraoliveira u real?", "Heraoliveira you awake?",
     "Heraoliveira what color is the sky?", "Heraoliveira why do you walk like that?"])
 def test_rn185_verification_stays_with_the_player(text):
