@@ -156,12 +156,18 @@ class Discord(Messenger):
 
     def send(self, text: str, to: str = "", quiet: bool = False, buttons: bool = False) -> None:
         """Manda agora, no privado ou num canal do servidor. DiscordError se não der."""
-        self._call("POST", self._post_url(to), _card(text, to, quiet) if to else _plain(text, buttons))
+        self._rang(self._call("POST", self._post_url(to), _card(text, to, quiet) if to else _plain(text, buttons)),
+                   _calls_all(text, to, quiet))
 
     def send_photo(self, jpg: bytes, caption: str, to: str = "", quiet: bool = False,
                    buttons: bool = False) -> None:
         card = _card(caption, to, quiet, True) if to else _plain(caption, buttons)
-        self._call("POST", self._post_url(to), card, photo=jpg, limit=60)
+        self._rang(self._call("POST", self._post_url(to), card, photo=jpg, limit=60), _calls_all(caption, to, quiet))
+
+    def _rang(self, sent: dict, wanted: bool) -> None:
+        """O Discord aceita a mensagem mesmo quando o robô não pode chamar todo mundo: aí o @everyone não toca."""
+        if wanted and sent.get("mention_everyone") is False:
+            self.trace("⚠ Discord: o @everyone não tocou: no servidor, dê ao robô a permissão “Mencionar @everyone”")
 
     def pin(self, where: str, text: str, photo: bytes | None = None, quiet: bool = False) -> None:
         """Deixa no canal do servidor, se ela criou os canais. `text` em HTML, como nos painéis."""
@@ -386,13 +392,21 @@ def _plain(text: str, buttons: bool = False) -> dict:
     return {"content": text[:1900], "allowed_mentions": {"parse": []}, "components": _rows(ANSWERS) if buttons else []}
 
 
+def _calls_all(text: str, to: str, quiet: bool) -> bool:
+    """Só o raro capturado chama com @everyone: não o que apareceu, nem com os avisos de raro desligados."""
+    return to == "raros" and not quiet and text.startswith("🎉")
+
+
 def _card(text: str, to: str, quiet: bool, photo: bool = False) -> dict:
     """Uma mensagem de canal. A primeira linha vai como texto: é o que o celular mostra na notificação."""
     first, _, rest = markdown(cut(text)).partition("\n")
     card = {"description": rest.strip()[:4096], "color": _color(text)}
     if photo:
         card["image"] = {"url": "attachment://batalha.jpg"}
-    return {**_plain(first), "embeds": [card] if rest.strip() or photo else [], "flags": SILENT * quiet,
+    plain = _plain(first)
+    if _calls_all(text, to, quiet):
+        plain = {**plain, "content": f"@everyone {plain['content']}", "allowed_mentions": {"parse": ["everyone"]}}
+    return {**plain, "embeds": [card] if rest.strip() or photo else [], "flags": SILENT * quiet,
             "components": _rows(ANSWERS) if to == "avisos" else []}
 
 

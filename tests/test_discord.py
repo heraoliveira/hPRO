@@ -461,6 +461,37 @@ def test_rn168_what_goes_to_the_channels(dc, tmp_path):
         bot.vision.stop()
 
 
+def test_rn168_only_a_caught_rare_calls_everyone(dc):
+    link(dc)
+    dc.web.can = discord.ADMIN
+    dc.make_channels()
+
+    def sent(text, **how):
+        dc.send(text, **how)
+        return dc.web.calls[-1][2]
+    caught = sent("🎉 Zubat: capturado", to="raros")
+    assert caught["content"] == "@everyone 🎉 Zubat: capturado"
+    assert caught["allowed_mentions"] == {"parse": ["everyone"]}
+    for text, how in (("✨ Apareceu um SHINY: Zubat", {"to": "raros"}), ("⚔ Zubat: fugiu", {"to": "raros"}),
+                      ("🎉 Zubat: capturado", {"to": "raros", "quiet": True}),
+                      ("🎉 Zubat: capturado", {"to": "capturas"}),
+                      ("🎉 Zubat: capturado", {}), ("@everyone oi", {"to": "raros"})):
+        other = sent(text, **how)
+        assert other["allowed_mentions"] == {"parse": []} and not other["content"].startswith("@everyone 🎉"), text
+    dc.send_photo(b"JPG", "🎉 Zubat: capturado", to="raros")
+    assert b"@everyone" in dc.web.calls[-1][2] and b"JPG" in dc.web.calls[-1][2]
+
+
+def test_rn168_says_when_everyone_was_not_called(dc):
+    said = []
+    dc.trace = said.append
+    dc._rang({"mention_everyone": True}, True)
+    dc._rang({"mention_everyone": False}, False)
+    assert not said
+    dc._rang({"mention_everyone": False}, True)
+    assert "@everyone" in said[0]
+
+
 # ---------------------------------------------------------------- a linha aberta, de verdade
 class Wire:
     """Um WebSocket do lado do Discord, na própria máquina."""
