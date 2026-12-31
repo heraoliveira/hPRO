@@ -163,6 +163,8 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
         return Verdict(IGNORE, why="uma aba não tem mensagem para responder")
     if not (c.to_her and c.sure):
         return Verdict(IGNORE, why="pode não ser com ela")
+    if c.who == STAFF:
+        return Verdict(IGNORE, why="é da equipe do jogo: só você responde", hers=True)
     if c.asks in ("codigo", "resposta") or CHECK.search(t) or _SUM.search(fold(c.text)):
         return Verdict(IGNORE, why="quer saber se você está aí", hers=True)
     if c.asks == "acao":

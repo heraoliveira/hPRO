@@ -97,13 +97,13 @@ def test_rn185_direct_action_requests_reach_ai_as_conversation(text):
     assert verdict(text).result == NEEDS_AI
 
 
-@pytest.mark.parametrize("text, who, result", [
-    ("Heraoliveira what are you hunting?", "Eon", ANSWERED),
-    ("Heraoliveira is dratini good?", "[GM] Zed", NEEDS_AI),
-    ("Heraoliveira o que é EV?", "[ADM] Alcedo", NEEDS_AI)])
-def test_rn185_direct_staff_questions_use_rules_or_ai(text, who, result):
+@pytest.mark.parametrize("text, who", [
+    ("Heraoliveira what are you hunting?", "Eon"),
+    ("Heraoliveira is dratini good?", "[GM] Zed"),
+    ("Heraoliveira o que é EV?", "[ADM] Alcedo")])
+def test_rn187_staff_questions_are_left_to_the_player(text, who):
     v = verdict(text, who=who)
-    assert v.result == result
+    assert v.result == IGNORE and v.hers
 
 
 @pytest.mark.parametrize("text", [
@@ -119,9 +119,9 @@ def test_rn185_staff_broadcast_is_not_answered():
     assert v.result == IGNORE
 
 @pytest.mark.parametrize("who", ["Choicebanned", "Larfleeze", "Eaty", "Epithet"])
-def test_rn185_all_identified_staff_roles_are_answered(who):
+def test_rn187_every_staff_role_is_left_to_the_player(who):
     v = verdict("Heraoliveira what are you hunting?", who=who)
-    assert v.result == ANSWERED and v.text == "dratini, abra"
+    assert v.result == IGNORE and v.hers
 
 
 @pytest.mark.parametrize("text", ["hera what are you hunting?", "Heraoliveira lol", "Heraoliveira isso ai mesmo",
@@ -254,11 +254,10 @@ def test_rn185_off_by_default(chat):
     assert not chat.answers.step(IMG) and not chat.sent and chat.contacts.found[0].outcome == ""
 
 
-def test_rn185_ai_answers_a_direct_gm_question(chat):
+def test_rn187_a_gm_in_the_open_chat_is_only_reported(chat):
     chat.contacts.chat([said("Heraoliveira is dratini good?", who="Eon")])
-    assert not chat.answers.step(IMG) and chat.asked == [1] and not chat.sent
-    chat.reply = outcome("yes, it is")
-    assert chat.answers.step(IMG) and chat.sent == ["eon, yes, it is"]
+    assert not chat.answers.step(IMG) and not chat.asked and not chat.sent and not chat.paused
+    assert any("fica para você" in x for x in chat.logs)
 
 
 def test_rn185_the_ai_thinks_while_the_hunt_goes_on(chat):
@@ -485,3 +484,31 @@ def test_rn185_with_the_real_queue_the_loop_never_waits(tmp_path, monkeypatch, f
         assert wrote == ([] if fail else ["bob, yes"]) and b.contacts.found[0].outcome != "respondendo"
     finally:
         b.vision.stop()
+
+
+@pytest.mark.parametrize("who", ["Eon", "Choicebanned", "Larfleeze", "Eaty", "Epithet"])
+def test_rn187_a_private_message_of_the_staff_pauses_and_calls_her(pm, monkeypatch, who):
+    told = []
+    monkeypatch.setattr(pm, "tell", lambda kind, text, picture=None: told.append((kind, text)))
+    pm.contacts.found.clear()
+    pm.contacts.private([Private(who, [said("what are you hunting?", channel="", who=who)], True, (90, 10), (40, 60))])
+    assert pm.answers.step(IMG) and pm.paused and who in pm.alert
+    assert not pm.sent and not pm.asked and not pm.win.inputs
+    assert [k for k, _ in told] == ["needs"]
+    assert not pm.answers.step(IMG) and len(told) == 1                                 # chama uma vez só
+
+
+def test_rn187_an_old_message_of_the_staff_does_not_pause(pm):
+    pm.contacts.found.clear()
+    line = said("hello", channel="", who="Eon", clock="22:05:00")
+    pm.contacts.private([Private("Eon", [line], True, (90, 10), (40, 60))])
+    assert not pm.answers.step(IMG) and not pm.paused and pm.contacts.found[0].outcome
+
+
+def test_rn187_a_private_check_by_a_player_is_told_to_her(pm, monkeypatch):
+    told = []
+    monkeypatch.setattr(pm, "tell", lambda kind, text, picture=None: told.append(text))
+    pm.contacts.found.clear()
+    pm.contacts.private([Private("Bob", [said("are you a bot?", channel="")], True, (90, 10), (40, 60))])
+    assert not pm.answers.step(IMG) and not pm.sent and not pm.paused
+    assert len(told) == 1 and "are you a bot?" in told[0]

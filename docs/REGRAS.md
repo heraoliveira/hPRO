@@ -3,7 +3,7 @@
 O que cada função faz e com que valores.
 
 - Cada item tem um código **RN-xxx**, único; os que faltam na sequência já foram usados. O próximo código livre é o
-  **RN-187**.
+  **RN-188**.
 - Todo item tem pelo menos um teste cujo nome cita o código (`test_rn021_...`). `python tools/conferir_regras.py` confere
   isso e roda na CI: item sem teste, teste citando código inexistente e código repetido quebram o build.
 
@@ -390,6 +390,12 @@ IA fora do ar, lenta (45 s) ou resposta inválida: a mensagem fica sem resposta 
 Vale até 2 minutos depois da mensagem; 3 por pessoa em 10 minutos, sem repetir a mesma resposta, e 12 por hora. O campo do
 chat é conferido antes do envio, como no “gz” (RN-183); se o envio falhar, o texto é apagado. Depois de 3 falhas de confirmação,
 desiste até a próxima caça.
+
+### RN-187 — O que só a jogadora responde
+Com `chat.replies` ligado, mensagem privada de qualquer cargo da equipe do jogo nunca é respondida pelo hPRO: a caça pausa,
+chama a jogadora e só volta quando ela retomar. Vale para mensagens de até 10 minutos. Da equipe no chat aberto, fica no
+registro. Quando um jogador pergunta no privado se há alguém ali, ou pede um código, a caça segue, nada é escrito e ela recebe
+um aviso no celular, se os avisos estiverem ligados.
 
 ### RN-131 — Tela de batalha que não entende
 Sem botões, golpes nem mensagem que reconheça, o bot espera: quase sempre é animação. Com 3 segundos fecha a mochila

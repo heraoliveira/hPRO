@@ -13,13 +13,14 @@ import numpy as np
 
 from ..ai.answer import KIND, make_answer_job
 from ..answers import ANSWERED, IGNORE, Facts, Verdict, judge, same_person, to
-from ..contact import Contact, from_her, same_name, squash
+from ..contact import STAFF, Contact, from_her, same_name, squash
 from ..vision import private
 from .greet import when
 from .part import Part
 
 FRESH_S = 120                     # da mensagem até a resposta: depois disso a conversa passou
 LOOK_S = 3.0                      # de quanto em quanto tempo procura a janela da mensagem para responder nela
+STAFF_S = 600                     # mensagem da equipe mais velha que isso não pausa mais a caça
 FAILS = 3                         # vezes seguidas em que o campo do chat não respondeu: desiste nesta caça
 
 
@@ -44,6 +45,8 @@ class Answers(Part):
 
     def step(self, img: np.ndarray) -> bool:
         """No mapa, sem batalha: cuida do próximo contato. True = mexeu no jogo."""
+        if self.cfg.chat.replies and self._staff():
+            return True
         if not self.cfg.chat.replies or self._fails >= FAILS:
             if self._now:
                 self._leave("as respostas foram desligadas" if not self.cfg.chat.replies else "o chat não responde")
@@ -90,6 +93,18 @@ class Answers(Part):
                     SequenceMatcher(None, squash(said[1]), t).ratio() > 0.8 for t in mine):
                 return True
         return False
+
+    def _staff(self) -> bool:
+        """Mensagem privada da equipe do jogo: pausa e chama a jogadora (RN-187). True = pausou."""
+        new = [c for c in self.bot.contacts.found if c.who == STAFF and c.where == "privada" and not c.outcome]
+        for c in new:
+            c.outcome = "da equipe: fica para você"
+        new = [c for c in new if time.time() - _said_at(c) <= STAFF_S]
+        if not new:
+            return False
+        c = new[-1]
+        self.attention_pause(f"mensagem privada de {c.name} ({c.role or 'equipe'})", text=c.text[:120], resume=False)
+        return True
 
     # ------------------------------------------------------------ escolher
     def _next(self) -> Talk | None:
@@ -189,6 +204,8 @@ class Answers(Part):
         said = f"{c.name or c.role or 'o jogo'}: “{c.text[:120]}”"
         if hers:
             self.log(f"💬 fica para você ({why}) — {said}")
+            if c.where == "privada":
+                self.bot.tell("needs", f"💬 Mensagem privada que só você responde. {said}")
         else:
             self.trace(f"💬 sem resposta ({why}) — {said}")
 
