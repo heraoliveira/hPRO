@@ -296,7 +296,7 @@ não conta como turno nem como falta de bola. Janela minimizada não tem imagem:
 ### RN-136 — Entradas íntegras
 Mouse e teclado saem por um lugar só (`control/win.py` e `control/background.py`). Tudo o que é apertado é solto, mesmo
 com erro no meio; ao parar, ao fechar o HUD ou num erro, o que o bot segurava é solto. Depois de Parar, nada mais é
-apertado. Um ponto fora da janela do jogo como ela é agora não é clicado, e no modo real nada é apertado se ela trocou
+apertado, a não ser o Esc que apaga uma mensagem pela metade no chat (RN-185). Um ponto fora da janela do jogo como ela é agora não é clicado, e no modo real nada é apertado se ela trocou
 de janela no meio. Numa pausa no balcão, o trajeto continua da ação em que parou.
 
 ### RN-137 — Batalha pelo teclado
@@ -341,16 +341,11 @@ no Ok, mesmo aberto por cima de outra janela.
 caçando, também no meio de uma batalha. Desligado: pausa. Aviso de encontro raro: RN-024. Outra pergunta com Yes e No:
 RN-138.
 
-### RN-171 — Identificar quem falou com ela
-Analisa o texto do chat, das mensagens privadas e das janelas e identifica quando alguém fala com ela: onde foi (`chat`,
-`privada`, `janela` ou `aba`),
-quem é (**equipe** do jogo, **jogador** ou o próprio **jogo**), o nome, o cargo, o texto e o que pede (código, resposta, ação ou
-pergunta). Equipe: a marca do cargo (“[GM]”, “(ADM)”…) ou o nome na lista pública do jogo (`data/equipe.json`). Jogador:
-mensagem particular, o nome dela no texto, ou alguém por perto; os casos incertos têm `sure` falso. Conversa dos outros, anúncio de
-raro, aviso de rotina do jogo (vara usada, AFK) e o que ela escreve ficam de fora. A mesma mensagem lida outra vez conta uma vez.
-**Mensagem privada**: a janela “MSG - Fulano” é achada pelo desenho do título, junto com a leitura do chat, em qualquer lugar da
-tela. Se está recolhida, o bot abre pela seta para ler, até 2 vezes em 5 minutos. Ela fica aberta.
-Janela que pede um código ou uma resposta é identificada do mesmo jeito: fica aberta como está, e a caça continua quando ela sai.
+### RN-171 — Identificar mensagens dirigidas à jogadora
+Analisa as linhas novas do chat aberto e identifica mensagens dirigidas à jogadora. Registra o nome, o texto e o tipo de
+conteúdo (cumprimento, pergunta, informação ou pedido). Conversas de terceiros, anúncios de raros, avisos de rotina do jogo
+e mensagens escritas pela própria jogadora ficam de fora. A mesma mensagem lida outra vez conta uma vez.
+Janelas do jogo que exigem atenção ficam abertas para a jogadora; a caça continua quando ela conclui a interação.
 O resultado fica na memória, nos 50 mais recentes (`Contacts.found`). O chat é olhado a cada 12 s e só as linhas novas passam
 pelo OCR.
 
@@ -368,24 +363,22 @@ enviar confere se o texto apareceu no campo, e depois, se o campo voltou ao norm
 desiste até a próxima caça.
 
 ### RN-185 — Responder a quem fala com ela
-Com `chat.replies` (desligado por padrão), cada contato (RN-171) é tratado uma vez, no mapa e fora de batalha, e o que se fez
+Com `chat.replies` (desligado por padrão), cada contato (RN-171) é tratado uma vez, no mapa e fora de batalha, e o resultado
 fica em `Contact.outcome`. As regras (`answers.py`) decidem:
-- **ANSWERED**: cumprimento, obrigado, parabéns e tchau; o que está caçando, o que está fazendo, onde (o nome da zona), há quanto
-  tempo, quantos encontros, capturas e raros nesta sessão. Em inglês ou português.
-- **NEEDS_AI**: outra pergunta curta, feita a ela. Com `chat.replies_ai` e a IA local ligada, vai para a fila da IA, por último
-  (RN-075), sem segurar a caça.
-- **IGNORE**: o resto. **Nunca são respondidos, nem pela IA**: equipe do jogo, avisos do jogo, código, quem quer saber se há alguém
-  ali ou se é um bot, conta para resolver, troca, convite, pedido, pergunta pessoal e mensagem que pode não ser com ela. Os que
-  dependem dela aparecem no registro.
+- **ANSWERED**: cumprimento, agradecimento, parabéns e despedida; informações sobre a caça, a zona atual, o tempo de sessão,
+  encontros, capturas e raros. Em inglês ou português.
+- **NEEDS_AI**: outra pergunta curta e dirigida à jogadora. Com `chat.replies_ai` e a IA local ligada, entra por último na fila
+  da IA (RN-075), sem segurar a caça.
+- **IGNORE**: mensagens de rotina do jogo, conversas de terceiros, convites, trocas, pedidos pessoais e mensagens ambíguas.
+  Contatos que precisam de atenção ficam disponíveis no registro.
 
-Só o chat All tem saída. Mensagem privada, outros canais e quem fala por perto ficam no registro: respondê-los na All seria público
-ou no lugar errado. Janelas seguem a RN-130.
-A resposta da IA só vai se couber em 70 letras, numa linha, sem número nem Pokémon que não estava nos dados ou na mensagem, sem
-promessa e sem os assuntos acima. Não sabe: diz que não sabe. IA fora do ar, lenta (45 s) ou resposta ruim: fica sem resposta, e
-aquela mensagem não é perguntada de novo.
+A saída disponível nesta versão é o chat All. Janelas do jogo seguem a RN-130. Situações que dependem de uma ação da
+jogadora ficam aguardando intervenção e são registradas.
+A resposta da IA deve caber em 70 caracteres, em uma linha, sem inventar dados nem promessas. Se não souber, informa que não sabe.
+IA fora do ar, lenta (45 s) ou resposta inválida: a mensagem fica sem resposta e não é processada novamente.
 Vale até 2 minutos depois da mensagem; 3 por pessoa em 10 minutos, sem repetir a mesma resposta, e 12 por hora. O campo do
-chat é conferido antes de enviar, como no “gz” (RN-183); parada no meio, o texto é apagado sem enviar. Depois de 3 vezes sem
-resposta do campo, desiste até a próxima caça.
+chat é conferido antes do envio, como no “gz” (RN-183); se o envio falhar, o texto é apagado. Depois de 3 falhas de confirmação,
+desiste até a próxima caça.
 
 ### RN-131 — Tela de batalha que não entende
 Sem botões, golpes nem mensagem que reconheça, o bot espera: quase sempre é animação. Com 3 segundos fecha a mochila
@@ -575,16 +568,15 @@ aparece e no fim: só o título, a cena e a mensagem da batalha, sem o chat. Se 
 
 ### RN-168 — A mesma conversa no Discord
 O hPRO entra no Discord como o robô dela, sem outro programa aberto, e faz tudo o que faz no Telegram: avisos,
-fotos, painéis, ordens e conversa (RN-145, RN-158, RN-159). No privado há **um menu só, sempre embaixo**: ele se atualiza no
+fotos, painéis, ordens e conversa (RN-145, RN-158, RN-159). Há **um menu só, sempre embaixo**: ele se atualiza no
 lugar, e desce quando a conversa anda. Os avisos
 de raro e os menus que as versões antigas deixaram ali são apagados uma vez. Com os canais do servidor criados, os avisos vão só para eles. Os dois podem ficar ligados juntos. O Discord diz quem é a dona
-do robô: só ela é ouvida, no privado e nos
-botões dos avisos; o que se escreve no servidor nem chega. O robô aparece desconectado para os
+do robô: só ela é ouvida nos botões dos avisos; o que se escreve no servidor nem chega. O robô aparece desconectado para os
 outros, e os “/comandos” que ele já tinha não são mudados. A chave vem da variável ou da credencial do Windows, da pasta do
 robô (só leitura) ou do que ela colar; fica no Gerenciador de Credenciais. Se ela pedir, o robô
-cria no servidor dela uma categoria privada com raros, capturas, avisos e sessões. O que ela desligou em
+cria no servidor dela uma categoria dedicada a raros, capturas, avisos e sessões. O que ela desligou em
 Avisos vai para lá sem tocar o celular, e um raro capturado toca uma vez só. Cada aviso que pede algo dela tem botões, e a
-resposta fica nele. Se o canal sumiu, o aviso vai para o privado. Só
+resposta fica nele. Só
 cria em servidor de que ela é dona, e, sem permissão, abre a página do Discord em que ela autoriza.
 
 ### RN-158 — Comandos pelo celular
@@ -593,8 +585,7 @@ assunto tem um painel, que se atualiza na mesma mensagem: **Caça** (como está)
 curar, reabrir o jogo), **Achados** (raros e capturas), **Captura** (alvos e bolas), **Limites** (hora, batalhas, minutos),
 **Avisos** (o que chega sem pedir), **Sistema** (versão, atualizar, registro) e **Ajuda**. Uma opção mora num painel só, e
 todo painel volta ao menu. Continuar começa, se estava parado, e abre o jogo se ele fechou. Limite que faria parar na hora é
-recusado com o motivo. Vale só mensagem dela, na conversa particular com que o hPRO foi
-ligado; qualquer outra é jogada fora sem resposta. Cada ordem vale uma vez, e a que chegou com o hPRO fechado ou sem
+recusado com o motivo. Vale só mensagem dela, na conversa vinculada ao hPRO; qualquer outra é jogada fora sem resposta. Cada ordem vale uma vez, e a que chegou com o hPRO fechado ou sem
 internet não é cumprida: ele diz isso e pede de novo. Pausa pedida por ela não volta sozinha. Nada abre janela de aviso no
 PC. As ordens ficam no registro. Uma vez por versão, o robô se apresenta com os botões. O hPRO precisa estar aberto no PC.
 

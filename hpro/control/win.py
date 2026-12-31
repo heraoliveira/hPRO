@@ -258,6 +258,16 @@ class GameWindow:
         finally:
             self.key_up(key)
 
+    def escape(self) -> None:
+        """Esc para largar o que o bot deixou escrito: a única tecla que ainda sai depois de Parar (RN-136).
+
+        Não toma a frente: se ela está em outra janela, Elsewhere."""
+        halted, self.halted = self.halted, lambda: False
+        try:
+            self.hold("esc", 0.06)
+        finally:
+            self.halted = halted
+
     # ------------------------------------------------------------ mouse
     def scroll(self, cx: int, cy: int, notches: int) -> None:
         """Roda a rodinha do mouse sobre um ponto da área cliente (negativo = para baixo)."""
