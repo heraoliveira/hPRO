@@ -14,7 +14,7 @@ import numpy as np
 
 from ..ai.answer import KIND, make_answer_job
 from ..answers import ANSWERED, IGNORE, Facts, Verdict, judge, same_person
-from ..contact import STAFF, Contact, from_her, same_name, squash
+from ..contact import STAFF, Contact, from_her, squash
 from ..vision import private
 from .greet import when
 from .part import Part
@@ -218,8 +218,8 @@ class Answers(Part):
 
 def _hers(windows: list[private.Private], name: str) -> private.Private | None:
     """A janela aberta desta pessoa. None = não está à vista, ou há mais de uma que pode ser a dela."""
-    def key(n: str) -> tuple[str, str]:
-        return same_name(n), re.sub(r"[^2-9]", "", n)            # 0 e 1 o OCR confunde com letras; 2 a 9 contam
+    def key(n: str) -> str:                                      # só junta o que o OCR troca: l, I e 1; O e 0
+        return re.sub(r"[1i]", "l", n.lower()).replace("o", "0")
     like = [w for w in windows if w.open and w.field and key(w.name) == key(name)]
     exact = [w for w in like if w.name == name]
     if len(exact) == 1:

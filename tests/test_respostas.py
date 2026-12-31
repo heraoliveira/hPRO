@@ -540,6 +540,19 @@ def test_rn185_numbers_in_the_name_tell_two_people_apart(dm):
     assert dm.answers.step(IMG) and dm.sent == ["dratini"] and ("click", 140, 160) in dm.win.inputs
 
 
+@pytest.mark.parametrize("him, other", [("Bob2", "B2ob"), ("Bob_2", "Bob2"), ("Bob77", "Bob88")])
+def test_rn185_the_window_of_a_similar_name_is_not_his(dm, him, other):
+    hears(dm, "what are you hunting?", who=him)
+    dm.window = [Private(other, [], True, (90, 10), (40, 60))]
+    assert not dm.answers.step(IMG) and not dm.sent and not dm.win.inputs
+
+
+def test_rn185_letters_the_ocr_swaps_are_still_the_same_person(dm):
+    hears(dm, "what are you hunting?", who="Bobl0")
+    dm.window[0].name = "BobIO"
+    assert dm.answers.step(IMG) and dm.sent == ["dratini"]
+
+
 def test_rn185_in_doubt_between_two_windows_it_does_not_write(dm):
     hears(dm, "what are you hunting?", who="Bobl")
     dm.window = [Private("Bob1", [], True, None, (40, 60)), Private("BobI", [], True, None, (140, 160))]
