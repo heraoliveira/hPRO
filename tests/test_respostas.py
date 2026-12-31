@@ -85,10 +85,30 @@ def test_rn185_what_is_hers_to_answer_never_reaches_the_ai(text):
     assert v.result == IGNORE and v.hers and v.why
 
 
-@pytest.mark.parametrize("text, who", [("Heraoliveira what are you hunting?", "Eon"), ("Heraoliveira hi", "[GM] Zed")])
-def test_rn185_staff_is_never_answered(text, who):
+@pytest.mark.parametrize("text, who, result", [
+    ("Heraoliveira what are you hunting?", "Eon", ANSWERED),
+    ("Heraoliveira is dratini good?", "[GM] Zed", NEEDS_AI),
+    ("Heraoliveira o que é EV?", "[ADM] Alcedo", NEEDS_AI)])
+def test_rn185_direct_staff_questions_use_rules_or_ai(text, who, result):
     v = verdict(text, who=who)
+    assert v.result == result
+
+
+@pytest.mark.parametrize("text", [
+    "Heraoliveira are you there?", "Heraoliveira are you a bot?",
+    "Heraoliveira type the code 4412", "Heraoliveira prove you are human"])
+def test_rn185_staff_verification_is_left_to_the_player(text):
+    v = verdict(text, who="[GM] Zed")
     assert v.result == IGNORE and v.hers
+
+
+def test_rn185_staff_broadcast_is_not_answered():
+    v = verdict("hello everyone", who="Eon")
+    assert v.result == IGNORE
+
+def test_rn185_other_staff_roles_are_not_answered():
+    v = verdict("Heraoliveira what are you hunting?", who="Choicebanned")
+    assert v.result == IGNORE
 
 
 @pytest.mark.parametrize("text", ["hera what are you hunting?", "Heraoliveira lol", "Heraoliveira isso ai mesmo",
@@ -133,6 +153,15 @@ def client(content, calls=None):
     return OllamaClient(opener=_open)
 
 
+def test_rn185_the_ai_receives_the_staff_role():
+    calls = []
+    c = from_chat(said("Heraoliveira is dratini good?", who="Eon"), ME)
+    run = make_answer_job(c, FACTS)
+    assert run(client({"decision": "reply", "reply": "yes, it is"}, calls)) == "yes, it is"
+    prompt = calls[0][0]["messages"][1]["content"]
+    assert "SENDER: game staff (Game Master)" in prompt
+
+
 def test_rn185_the_ai_gets_the_context_and_no_images():
     calls = []
     c = from_chat(said("Heraoliveira is dratini good?"), ME)
@@ -140,8 +169,8 @@ def test_rn185_the_ai_gets_the_context_and_no_images():
     assert run(client({"decision": "reply", "reply": "Yes, it is great!"}, calls)) == "yes, it is great"
     (body, timeout), = calls
     prompt = body["messages"][1]["content"]
-    assert all(s in prompt for s in ("Bob", "is dratini good?", "CHANNEL: All", "KIND: pergunta", "route 22",
-                                     "YOU ANSWERED: hi"))
+    assert all(s in prompt for s in ("Bob", "SENDER: player", "is dratini good?", "CHANNEL: All",
+                                     "KIND: pergunta", "route 22", "YOU ANSWERED: hi"))
     assert "images" not in body["messages"][1] and timeout == 45 and body["keep_alive"] == "30m"      # o do cliente
     assert run(client({"decision": "unknown", "reply": ""})) == "not sure, sorry"
     assert run(client({"decision": "player", "reply": "yes"})) == ""
@@ -203,6 +232,13 @@ def test_rn185_off_by_default(chat):
     chat.cfg.chat.replies = False
     chat.contacts.chat([said("Heraoliveira what are you hunting?")])
     assert not chat.answers.step(IMG) and not chat.sent and chat.contacts.found[0].outcome == ""
+
+
+def test_rn185_ai_answers_a_direct_gm_question(chat):
+    chat.contacts.chat([said("Heraoliveira is dratini good?", who="Eon")])
+    assert not chat.answers.step(IMG) and chat.asked == [1] and not chat.sent
+    chat.reply = outcome("yes, it is")
+    assert chat.answers.step(IMG) and chat.sent == ["eon, yes, it is"]
 
 
 def test_rn185_the_ai_thinks_while_the_hunt_goes_on(chat):
