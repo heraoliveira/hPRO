@@ -90,7 +90,8 @@ def test_rn185_ordinary_requests_and_personal_questions_reach_ai(text):
     assert verdict(text).result == NEEDS_AI
 
 
-@pytest.mark.parametrize("text", ["Heraoliveira stop", "Heraoliveira move", "Heraoliveira come here", "Heraoliveira wait"])
+@pytest.mark.parametrize("text", [
+    "Heraoliveira stop", "Heraoliveira move", "Heraoliveira come here", "Heraoliveira wait"])
 def test_rn185_direct_action_requests_reach_ai_as_conversation(text):
     assert verdict(text).result == NEEDS_AI
 
@@ -188,7 +189,8 @@ def test_rn185_the_ai_gets_the_context_and_no_images():
     assert all(s in prompt for s in ("Bob", "SENDER: player", "is dratini good?", "CHANNEL: All",
                                      "KIND: pergunta", "route 22", "YOU ANSWERED: hi"))
     assert "images" not in body["messages"][1] and timeout == 45 and body["keep_alive"] == "30m"      # o do cliente
-    assert "For ordinary conversation and direct requests" in prompt and "trades, invites, favours, commands and personal topics" in prompt
+    assert all(s in " ".join(prompt.split()) for s in ("For ordinary conversation and direct requests",
+                                                       "trades, invites, favours, commands and personal topics"))
     assert run(client({"decision": "unknown", "reply": ""})) == "not sure, sorry"
     assert run(client({"decision": "player", "reply": "yes"})) == ""
     for bad in ({"decision": "reply", "reply": "i am a real human"}, {"decision": "attack", "reply": "x"},
