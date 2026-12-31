@@ -34,8 +34,9 @@ KIND: {kind}
 
 decision = "reply" if the facts above, or very common knowledge about Pokemon, are enough to answer.
 decision = "unknown" if you do not know. Never guess.
-decision = "player" if only the person can answer: trades, invites, favours, personal questions, or anything that
-checks whether someone is really there or whether this is a bot.
+decision = "player" only if the message requires the account owner to personally confirm whether someone is really
+there or whether this is a bot. For ordinary conversation, including trades, invites, favours and personal topics,
+write a brief conversational reply without promising or claiming to perform an action.
 reply = the answer in {lang}, at most 60 characters, plain lowercase words, no emoji. Do not invent Pokemon, items,
 levels, places or numbers. Do not promise anything, do not say you did something, and never claim to be human."""
 
