@@ -568,16 +568,15 @@ aparece e no fim: só o título, a cena e a mensagem da batalha, sem o chat. Se 
 
 ### RN-168 — A mesma conversa no Discord
 O hPRO entra no Discord como o robô dela, sem outro programa aberto, e faz tudo o que faz no Telegram: avisos,
-fotos, painéis, ordens e conversa (RN-145, RN-158, RN-159). No privado há **um menu só, sempre embaixo**: ele se atualiza no
+fotos, painéis, ordens e conversa (RN-145, RN-158, RN-159). Há **um menu só, sempre embaixo**: ele se atualiza no
 lugar, e desce quando a conversa anda. Os avisos
 de raro e os menus que as versões antigas deixaram ali são apagados uma vez. Com os canais do servidor criados, os avisos vão só para eles. Os dois podem ficar ligados juntos. O Discord diz quem é a dona
-do robô: só ela é ouvida, no privado e nos
-botões dos avisos; o que se escreve no servidor nem chega. O robô aparece desconectado para os
+do robô: só ela é ouvida nos botões dos avisos; o que se escreve no servidor nem chega. O robô aparece desconectado para os
 outros, e os “/comandos” que ele já tinha não são mudados. A chave vem da variável ou da credencial do Windows, da pasta do
 robô (só leitura) ou do que ela colar; fica no Gerenciador de Credenciais. Se ela pedir, o robô
-cria no servidor dela uma categoria privada com raros, capturas, avisos e sessões. O que ela desligou em
+cria no servidor dela uma categoria dedicada a raros, capturas, avisos e sessões. O que ela desligou em
 Avisos vai para lá sem tocar o celular, e um raro capturado toca uma vez só. Cada aviso que pede algo dela tem botões, e a
-resposta fica nele. Se o canal sumiu, o aviso vai para o privado. Só
+resposta fica nele. Só
 cria em servidor de que ela é dona, e, sem permissão, abre a página do Discord em que ela autoriza.
 
 ### RN-158 — Comandos pelo celular
@@ -586,8 +585,7 @@ assunto tem um painel, que se atualiza na mesma mensagem: **Caça** (como está)
 curar, reabrir o jogo), **Achados** (raros e capturas), **Captura** (alvos e bolas), **Limites** (hora, batalhas, minutos),
 **Avisos** (o que chega sem pedir), **Sistema** (versão, atualizar, registro) e **Ajuda**. Uma opção mora num painel só, e
 todo painel volta ao menu. Continuar começa, se estava parado, e abre o jogo se ele fechou. Limite que faria parar na hora é
-recusado com o motivo. Vale só mensagem dela, na conversa particular com que o hPRO foi
-ligado; qualquer outra é jogada fora sem resposta. Cada ordem vale uma vez, e a que chegou com o hPRO fechado ou sem
+recusado com o motivo. Vale só mensagem dela, na conversa vinculada ao hPRO; qualquer outra é jogada fora sem resposta. Cada ordem vale uma vez, e a que chegou com o hPRO fechado ou sem
 internet não é cumprida: ele diz isso e pede de novo. Pausa pedida por ela não volta sozinha. Nada abre janela de aviso no
 PC. As ordens ficam no registro. Uma vez por versão, o robô se apresenta com os botões. O hPRO precisa estar aberto no PC.
 
