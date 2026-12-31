@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 from ..chat import shiny_of_others
+from ..control.win import Elsewhere
 from ..vision.hud import hud_scale
 from .part import Part
 
@@ -33,6 +34,8 @@ def differs(a: np.ndarray, b: np.ndarray) -> bool:
 
 
 class Greet(Part):
+    _left = False            # há um texto pela metade no campo. É da classe: cada caça começa com um Bot novo
+
     def __init__(self, bot):
         super().__init__(bot)
         self._seen: deque[str] = deque(maxlen=60)        # a hora dos anúncios já vistos
@@ -40,7 +43,6 @@ class Greet(Part):
         self._until = 0.0                # depois disso não faz mais sentido
         self._nameless = 0.0             # a hora do anúncio, se foi “A player…”: pode ser o dela (0 = tinha nome)
         self._fails = 0
-        self._left = False               # foi interrompida escrevendo: há um texto pela metade no campo
 
     def restart(self) -> None:
         self._at, self._fails = 0.0, 0
@@ -94,10 +96,21 @@ class Greet(Part):
 
     def write(self, img: np.ndarray, text: str = TEXT) -> bool:
         """Escreve na aba All e envia. False = não foi: o campo não respondeu, ou mandaram parar no meio."""
+        try:
+            return self._type(img, text)
+        except Elsewhere:                                     # Parar, ou ela trocou de janela
+            if self._left:
+                try:
+                    self._clean()
+                except Elsewhere:                             # nem o Esc sai agora: fica para a próxima volta
+                    pass
+            raise
+
+    def _type(self, img: np.ndarray, text: str) -> bool:
         empty = field(img)
         if empty is None:
             return False
-        self._left = True                                     # até o fim: um erro no meio deixa o texto lá
+        Greet._left = True                                    # até o fim: um erro no meio deixa o texto lá
         self._tap("enter")
         for key in text:
             if self.bot.should_stop():
@@ -109,16 +122,16 @@ class Greet(Part):
             self._clean()
             return False
         self._tap("enter")
-        self._left = False
         after = self._field()
         if after is None or differs(empty, after):            # o campo tem de voltar ao que era, para as setas andarem
-            self._tap("esc")
+            self._clean()
+        Greet._left = False
         return True
 
     def _clean(self) -> None:
         """Larga o que estava escrito, sem enviar."""
-        self._tap("esc")
-        self._left = False
+        self.win.escape()
+        Greet._left = False
 
     def _tap(self, key: str, quick: bool = False) -> None:
         self.win.hold(key, 0.04 if quick else 0.06)

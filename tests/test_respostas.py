@@ -292,6 +292,42 @@ def test_rn185_leftover_text_is_erased_and_never_sent(chat, monkeypatch):
     assert not chat.answers.step(IMG) and not chat.sent
 
 
+@pytest.mark.parametrize("at", range(1, 14))
+def test_rn185_stop_at_any_moment_leaves_nothing_in_the_field(chat, monkeypatch, at):
+    """Parar trava as teclas (RN-136): só o Esc que apaga o texto ainda passa, e nada é enviado."""
+    from hpro.control.win import GameWindow
+    win, keys = GameWindow("x"), []
+    fake = chat.win.hold
+
+    def key(name, up):
+        if not up:
+            keys.append(name)
+            fake(name, 0)
+            if len(keys) == at:
+                chat._stop.set()
+    monkeypatch.setattr(win, "_key", key)
+    monkeypatch.setattr(win, "in_front", lambda: True)
+    monkeypatch.setattr(win, "focus", lambda force=False: None)
+    monkeypatch.setattr(win, "usable", lambda: True, raising=False)
+    win.halted = chat._stop.is_set
+    monkeypatch.setattr(chat, "win", win)
+    chat.contacts.chat([said("Heraoliveira what are you hunting?")])         # “bob, dratini”: Enter e 12 teclas
+    try:
+        chat.answers.step(IMG)
+    except Elsewhere:
+        pass
+    assert chat.text == "" and not chat.sent and keys[-1] == "esc" and not chat.greet._left
+
+
+def test_rn185_leftover_is_remembered_by_the_next_hunt(chat, tmp_path):
+    greet.Greet._left = True
+    try:
+        assert greet.Greet(chat)._left                                      # cada caça começa com um Bot novo
+        assert chat.greet.step(IMG) and not greet.Greet._left
+    finally:
+        greet.Greet._left = False
+
+
 def test_rn185_limits_for_each_person_and_for_all(chat):
     asks = ("what are you hunting?", "what are you hunting?", "where are you?", "how many encounters?", "any shiny?")
     for k, text in enumerate(asks):

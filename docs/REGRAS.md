@@ -296,7 +296,7 @@ não conta como turno nem como falta de bola. Janela minimizada não tem imagem:
 ### RN-136 — Entradas íntegras
 Mouse e teclado saem por um lugar só (`control/win.py` e `control/background.py`). Tudo o que é apertado é solto, mesmo
 com erro no meio; ao parar, ao fechar o HUD ou num erro, o que o bot segurava é solto. Depois de Parar, nada mais é
-apertado. Um ponto fora da janela do jogo como ela é agora não é clicado, e no modo real nada é apertado se ela trocou
+apertado, a não ser o Esc que apaga uma mensagem pela metade no chat (RN-185). Um ponto fora da janela do jogo como ela é agora não é clicado, e no modo real nada é apertado se ela trocou
 de janela no meio. Numa pausa no balcão, o trajeto continua da ação em que parou.
 
 ### RN-137 — Batalha pelo teclado
