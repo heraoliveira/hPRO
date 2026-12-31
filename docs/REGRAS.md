@@ -356,6 +356,9 @@ Janelas do jogo que exigem atenção ficam abertas para a jogadora; a caça cont
 O resultado fica na memória, nos 50 mais recentes (`Contacts.found`). O chat é olhado a cada 12 s e só as linhas novas passam
 pelo OCR.
 
+Janela privada recolhida é aberta para ser lida, uma por vez e no máximo 2 cliques por pessoa em 5 minutos; se uma não
+abre, passa para a próxima.
+
 ### RN-172 — Chat aberto na All
 Caçando no mapa, a cada 5 s o hPRO confere pela cor, sem OCR, se o chat está aberto e na aba All, e clica se não estiver.
 Os nomes das abas são lidos quando elas mudam: uma que não é canal conta como contato (RN-171). Depois de 3 cliques sem

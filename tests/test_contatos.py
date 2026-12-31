@@ -232,3 +232,11 @@ def test_rn129_nothing_below_what_was_already_read(fx, monkeypatch):
     monkeypatch.setattr("hpro.chat.same_picture", lambda _a, _b: False)
     monkeypatch.setattr("hpro.chat._new_part", lambda _o, new, _s: new.shape[0])
     assert r.read(img.copy()) == before
+
+
+def test_rn171_a_window_that_does_not_open_does_not_hide_the_others(bot):
+    shut = [private.Private("Ana", [], False, (10, 11)), private.Private("Bia", [], False, (20, 21))]
+    for _ in range(6):                                                  # nenhuma abre: 2 cliques em cada, e para
+        bot.contacts.private(shut)
+        bot.contacts.open_private()
+    assert [i for i in bot.win.inputs if i[0] == "click"] == [("click", 10, 11)] * 2 + [("click", 20, 21)] * 2
