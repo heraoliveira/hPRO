@@ -60,6 +60,10 @@ CHECK = re.compile(r"bot(?!h|tom|tle)|macro|script|cheat|hack|autohunt|autofarm|
                    r"what(colou?r|day|time|year)|que(cor|dia|horas)|(walk|mov)(e|ing)?like|paying?attention|prestandoatencao")
 _SUM = re.compile(r"\d\s*[-+x*/]\s*\d|\b(plus|minus|times|mais|menos|vezes)\s+\d")       # “2+2?” é uma verificação
 # assuntos pessoais e solicitações comuns seguem para a IA como conversa, sem executar ações no jogo.
+# um pedido nem sempre vem com “?”: “battle me”, “troca comigo”
+_REQUEST = re.compile(r"(battle|duel|fight|trade|help|join|add|give|sell|lend|invite)(me|my|with)|"
+                      r"(batalha|troca|duela|joga)(comigo|contra)|(me)?(ajuda|adiciona|empresta|convida)(me|eu)?$")
+
 # ---------------------------------------------------------------- o que as regras sabem responder
 _U = r"(are|r)?(you|u|ya)?(are)?"
 _V = r"(voce|vc|ce|tu)?(esta|ta|tas)?"
@@ -170,7 +174,7 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
         text = typed(say(kind, spoken, facts))
         if text and len(text) <= MOST:
             return Verdict(ANSWERED, text, lang=spoken)
-    if _asks(c, me) and len(t) >= 4 and len(c.text) <= ASKED:
+    if (_asks(c, me) or _REQUEST.search(t)) and len(t) >= 4 and len(c.text) <= ASKED:
         return Verdict(NEEDS_AI, lang=lang)
     return Verdict(IGNORE, why="não pede resposta")
 
