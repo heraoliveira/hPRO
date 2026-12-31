@@ -374,10 +374,11 @@ Com `chat.replies` (desligado por padrão), cada contato (RN-171) é tratado uma
 fica em `Contact.outcome`. As regras (`answers.py`) decidem:
 - **ANSWERED**: cumprimento, agradecimento, parabéns e despedida; informações sobre a caça, a zona atual, o tempo de sessão,
   encontros, capturas e raros. Em inglês ou português.
-- **NEEDS_AI**: outra pergunta curta e dirigida à jogadora. Com `chat.replies_ai` e a IA local ligada, entra por último na fila
-  da IA (RN-075), sem segurar a caça.
-- **IGNORE**: mensagens de rotina do jogo, conversas de terceiros, convites, trocas, pedidos pessoais e mensagens ambíguas.
-  Contatos que precisam de atenção ficam disponíveis no registro.
+- **NEEDS_AI**: perguntas curtas e solicitações conversacionais dirigidas à jogadora, incluindo troca, convite, ajuda e assuntos
+  pessoais. A IA pode responder em linguagem natural, sem afirmar que executou uma ação ou assumir compromissos. Com
+  `chat.replies_ai` e a IA local ligada, entra por último na fila da IA (RN-075), sem segurar a caça.
+- **IGNORE**: mensagens de rotina do jogo, conversas de terceiros, mensagens ambíguas e situações que exigem confirmação
+  pessoal da jogadora. Contatos que precisam de atenção ficam disponíveis no registro.
 
 A saída disponível nesta versão é o chat All. Janelas do jogo seguem a RN-130. Situações que dependem de uma ação da
 jogadora ficam aguardando intervenção e são registradas.
