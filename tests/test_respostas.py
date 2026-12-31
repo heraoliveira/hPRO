@@ -188,7 +188,7 @@ def test_rn185_the_ai_gets_the_context_and_no_images():
     assert all(s in prompt for s in ("Bob", "SENDER: player", "is dratini good?", "CHANNEL: All",
                                      "KIND: pergunta", "route 22", "YOU ANSWERED: hi"))
     assert "images" not in body["messages"][1] and timeout == 45 and body["keep_alive"] == "30m"      # o do cliente
-    assert "For ordinary conversation" in prompt and "trades, invites, favours and personal topics" in prompt
+    assert "For ordinary conversation and direct requests" in prompt and "trades, invites, favours, commands and personal topics" in prompt
     assert run(client({"decision": "unknown", "reply": ""})) == "not sure, sorry"
     assert run(client({"decision": "player", "reply": "yes"})) == ""
     for bad in ({"decision": "reply", "reply": "i am a real human"}, {"decision": "attack", "reply": "x"},
