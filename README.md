@@ -180,5 +180,5 @@ ruff check .
 python tools/conferir_regras.py
 ```
 
-Os testes do HUD precisam de tela; no Linux rode com `xvfb-run -a python -m pytest -q`. Os testes usam capturas
+Os testes rodam só no Windows, e os do HUD precisam de tela. Usam capturas
 reais em `tests/fixtures` e um jogo simulado (`tests/sim_world.py`); o Ollama é simulado.
