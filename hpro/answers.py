@@ -7,7 +7,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from .contact import PLAYER, Contact, same_name
+from .contact import PLAYER, STAFF, Contact, same_name
 
 ANSWERED, NEEDS_AI, IGNORE = "ANSWERED", "NEEDS_AI", "IGNORE"
 MOST = 70                         # letras de uma resposta: digitar isso leva uns 10 segundos
@@ -160,9 +160,8 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
     """O que fazer com este contato."""
     t = bare(c.text, me)
     lang = language(c.text)
-    if c.who != PLAYER:                              # equipe do jogo ou o próprio jogo: nunca é o bot que responde
-        return Verdict(IGNORE, why="é da equipe do jogo" if c.role else "é um aviso do jogo",
-                       hers=bool(c.role) and c.to_her)
+    if c.who not in (PLAYER, STAFF):                # avisos automáticos do jogo não são conversas
+        return Verdict(IGNORE, why="é um aviso do jogo")
     if c.where == "janela":
         return Verdict(IGNORE, why="convites e janelas têm regra própria")
     if c.where == "aba":
