@@ -368,24 +368,23 @@ enviar confere se o texto apareceu no campo, e depois, se o campo voltou ao norm
 desiste até a próxima caça.
 
 ### RN-185 — Responder a quem fala com ela
-Com `chat.replies` (desligado por padrão), cada contato (RN-171) é tratado uma vez, no mapa e fora de batalha, e o que se fez
+Com `chat.replies` (desligado por padrão), cada contato (RN-171) é tratado uma vez, no mapa e fora de batalha, e o resultado
 fica em `Contact.outcome`. As regras (`answers.py`) decidem:
-- **ANSWERED**: cumprimento, obrigado, parabéns e tchau; o que está caçando, o que está fazendo, onde (o nome da zona), há quanto
-  tempo, quantos encontros, capturas e raros nesta sessão. Em inglês ou português.
-- **NEEDS_AI**: outra pergunta curta, feita a ela. Com `chat.replies_ai` e a IA local ligada, vai para a fila da IA, por último
-  (RN-075), sem segurar a caça.
-- **IGNORE**: o resto. **Nunca são respondidos, nem pela IA**: equipe do jogo, avisos do jogo, código, quem quer saber se há alguém
-  ali ou se é um bot, conta para resolver, troca, convite, pedido, pergunta pessoal e mensagem que pode não ser com ela. Os que
-  dependem dela aparecem no registro.
+- **ANSWERED**: cumprimento, agradecimento, parabéns e despedida; informações sobre a caça, a zona atual, o tempo de sessão,
+  encontros, capturas e raros. Em inglês ou português.
+- **NEEDS_AI**: outra pergunta curta e dirigida à jogadora. Com `chat.replies_ai` e a IA local ligada, entra por último na fila
+  da IA (RN-075), sem segurar a caça.
+- **IGNORE**: mensagens de rotina do jogo, conversas de terceiros, convites, trocas, pedidos pessoais e mensagens ambíguas.
+  Contatos que precisam de atenção ficam disponíveis no registro.
 
-Só o chat All tem saída. Mensagem privada, outros canais e quem fala por perto ficam no registro: respondê-los na All seria público
-ou no lugar errado. Janelas seguem a RN-130.
-A resposta da IA só vai se couber em 70 letras, numa linha, sem número nem Pokémon que não estava nos dados ou na mensagem, sem
-promessa e sem os assuntos acima. Não sabe: diz que não sabe. IA fora do ar, lenta (45 s) ou resposta ruim: fica sem resposta, e
-aquela mensagem não é perguntada de novo.
+A saída disponível nesta versão é o chat All. Mensagens privadas e outros canais são registrados, mas não recebem resposta
+automática por esse transporte. Janelas do jogo seguem a RN-130. Situações que dependem de uma ação da jogadora ficam aguardando
+intervenção e são registradas.
+A resposta da IA deve caber em 70 caracteres, em uma linha, sem inventar dados nem promessas. Se não souber, informa que não sabe.
+IA fora do ar, lenta (45 s) ou resposta inválida: a mensagem fica sem resposta e não é processada novamente.
 Vale até 2 minutos depois da mensagem; 3 por pessoa em 10 minutos, sem repetir a mesma resposta, e 12 por hora. O campo do
-chat é conferido antes de enviar, como no “gz” (RN-183); parada no meio, o texto é apagado sem enviar. Depois de 3 vezes sem
-resposta do campo, desiste até a próxima caça.
+chat é conferido antes do envio, como no “gz” (RN-183); se o envio falhar, o texto é apagado. Depois de 3 falhas de confirmação,
+desiste até a próxima caça.
 
 ### RN-131 — Tela de batalha que não entende
 Sem botões, golpes nem mensagem que reconheça, o bot espera: quase sempre é animação. Com 3 segundos fecha a mochila
