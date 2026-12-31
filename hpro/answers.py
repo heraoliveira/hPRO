@@ -59,16 +59,7 @@ CHECK = re.compile(r"bot(?!h|tom|tle)|macro|script|cheat|hack|autohunt|autofarm|
                    r"banned|gamemaster|moderator|staff|atyourkeyboard|autoclick|jail|awake|acordad[oa]|(you|u|vc|voce)(e|eh)?(real|alive|ok)$|"
                    r"what(colou?r|day|time|year)|que(cor|dia|horas)|(walk|mov)(e|ing)?like|paying?attention|prestandoatencao")
 _SUM = re.compile(r"\d\s*[-+x*/]\s*\d|\b(plus|minus|times|mais|menos|vezes)\s+\d")       # “2+2?” é uma verificação
-# trocas, convites, favores e compromissos: mexem com itens, Pokémon ou tempo dela
-DEAL = re.compile(r"trade|troca|sell|vend[eo]|vender|buy|compra|price|preco|quanto(custa|vale)|howmuch|offer|oferta|"
-                  r"auction|leilao|wt[sb]|swap|pvp|duel|batalha(comigo|contra)|battle(me|with)|fight|guild|party|join|"
-                  r"invite|convid|convite|friendrequest|befriend|bemyfriend|add(me|you)|adiciona|amizade|give|lend|borrow|"
-                  r"empresta|medaum|doa(r|cao)|money|dinheiro|help|ajud|follow|meet|comehere|vemaqui")
-# dados dela
-PRIVATE = re.compile(r"discord|whatsapp|whatszap|zapzap|instagram|facebook|telegram|phone|telefone|password|senha|"
-                     r"mail|account|suaconta|howold|suaidade|quantosanos|realname|nomereal|seunome|yourname|"
-                     r"youfrom|deondevoce|(do)?youlive|voce?mora|gender|http|www|dotcom")
-
+# assuntos pessoais e solicitações comuns seguem para a IA como conversa, sem executar ações no jogo.
 # ---------------------------------------------------------------- o que as regras sabem responder
 _U = r"(are|r)?(you|u|ya)?(are)?"
 _V = r"(voce|vc|ce|tu)?(esta|ta|tas)?"
