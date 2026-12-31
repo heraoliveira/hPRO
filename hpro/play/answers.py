@@ -83,7 +83,7 @@ class Answers(Part):
 
     def _she_wrote(self, lines: list[str], c: Contact) -> bool:
         """Ela escreveu na janela depois desta mensagem? O que o bot respondeu ali não conta."""
-        mine = [squash(t.text) for t in self._past if t.text and same_person(t.contact, c)]
+        mine = [squash(t.text) for t in self._past if t.contact.outcome == "respondida" and same_person(t.contact, c)]
         for line in lines:
             said = from_her(line, self.bot.rares.reader.player_name)
             if said and said[0] >= c.clock and not any(
