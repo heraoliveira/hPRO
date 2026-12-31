@@ -384,7 +384,7 @@ fica em `Contact.outcome`. As regras (`answers.py`) decidem:
   pessoal da jogadora. Contatos que precisam de atenção ficam disponíveis no registro.
 
 **Onde responde**: mensagem privada, na janela “MSG - Fulano” da própria pessoa: clica no “Click here to chat.”, escreve, confere
-e envia, sem o nome na frente. Os números do nome contam (Bob77 não é Bob88) e, na dúvida entre duas janelas, não escreve. Se a janela não está à vista, procura a cada 3 s até o prazo; se a jogadora já escreveu nela
+e envia, sem o nome na frente. Os números do nome contam (Bob77 não é Bob88) e, na dúvida entre duas janelas, não escreve. Se a janela não está à vista, procura a cada 3 s até o prazo, e enquanto isso atende quem mais escreveu; se a jogadora já escreveu nela
 depois da mensagem, não responde. Nos canais (All, Local e os outros) nunca responde, nem a quem diz o nome dela; o “gz”
 (RN-183) é outra opção. Janelas do jogo seguem a RN-130. Situações que dependem de uma ação da
 jogadora ficam aguardando intervenção e são registradas.

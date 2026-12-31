@@ -37,22 +37,23 @@ class Answers(Part):
     def __init__(self, bot):
         super().__init__(bot)
         self._now: Talk | None = None                    # a conversa em andamento: uma por vez
+        self._parked: list[Talk] = []                    # respostas prontas, com a janela fora da vista
         self._past: deque[Talk] = deque(maxlen=20)       # as últimas, para o contexto e os limites
         self._fails = 0
         self._look_at = 0.0                              # quando procurar de novo a janela da mensagem
 
     def restart(self) -> None:
-        self._now, self._fails, self._look_at = None, 0, 0.0
+        self._now, self._parked, self._fails, self._look_at = None, [], 0, 0.0
 
     def step(self, img: np.ndarray) -> bool:
         """No mapa, sem batalha: cuida do próximo contato. True = mexeu no jogo."""
         if self.cfg.chat.replies and self._staff():
             return True
         if not self.cfg.chat.replies or self._fails >= FAILS:
-            if self._now:
+            while self._now or self._unpark():
                 self._leave("as respostas foram desligadas" if not self.cfg.chat.replies else "o chat não responde")
             return False
-        talk = self._now or self._next()
+        talk = self._now or self._next() or self._unpark()
         if talk is None:
             return False
         if time.time() - _said_at(talk.contact) > FRESH_S:
@@ -75,11 +76,23 @@ class Answers(Part):
         c = talk.contact
         w = _hers(private.read(img), c.name)
         if w is None:
+            self._park(talk)
             return None
         if self._she_wrote(w.lines, c):
             self._leave("você mesma já respondeu")
             return None
         return w.field
+
+    def _park(self, talk: Talk) -> None:
+        """A janela não está à vista. Se há mais alguém esperando, esta resposta dá a vez."""
+        if self._parked or any(c.where == "privada" and not c.outcome for c in self.bot.contacts.found):
+            self._parked.append(talk)
+            self._now = None
+
+    def _unpark(self) -> Talk | None:
+        """A resposta guardada há mais tempo volta a ser a da vez."""
+        self._now = self._parked.pop(0) if self._parked else None
+        return self._now
 
     def _she_wrote(self, lines: list[str], c: Contact) -> bool:
         """Ela escreveu na janela depois desta mensagem? O que o bot respondeu ali não conta."""

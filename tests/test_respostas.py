@@ -544,3 +544,28 @@ def test_rn185_in_doubt_between_two_windows_it_does_not_write(dm):
     hears(dm, "what are you hunting?", who="Bobl")
     dm.window = [Private("Bob1", [], True, None, (40, 60)), Private("BobI", [], True, None, (140, 160))]
     assert not dm.answers.step(IMG) and not dm.sent and not dm.win.inputs
+
+
+def test_rn185_a_hidden_window_does_not_hold_the_others(dm):
+    hears(dm, "what are you hunting?")
+    dm.window[0].open = False                                                          # a do Bob foi recolhida
+    hears(dm, "where are you?", who="Ana")
+    assert not dm.answers.step(IMG) and not dm.sent
+    dm.now[0] += mod.LOOK_S + 1
+    assert dm.answers.step(IMG) and dm.sent == ["route 22"]                            # a Ana não esperou
+    dm.window[0].open = True
+    dm.now[0] += mod.LOOK_S + 1
+    assert dm.answers.step(IMG) and dm.sent == ["route 22", "dratini"]
+    assert [c.outcome for c in dm.contacts.found] == ["respondida"] * 2
+
+
+def test_rn185_a_parked_answer_also_expires(dm):
+    hears(dm, "what are you hunting?")
+    dm.window[0].open = False
+    hears(dm, "where are you?", who="Ana")
+    dm.answers.step(IMG)
+    dm.now[0] += mod.LOOK_S + 1
+    assert dm.answers.step(IMG) and len(dm.sent) == 1
+    dm.window[0].open = True
+    dm.now[0] += mod.FRESH_S
+    assert not dm.answers.step(IMG) and len(dm.sent) == 1 and "demorou" in dm.contacts.found[0].outcome
