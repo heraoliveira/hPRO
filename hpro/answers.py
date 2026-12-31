@@ -171,7 +171,7 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
     if c.asks in ("codigo", "resposta") or CHECK.search(t) or _SUM.search(fold(c.text)):
         return Verdict(IGNORE, why="quer saber se você está aí", hers=True)
     if c.asks == "acao":
-        return Verdict(IGNORE, why="pede que você faça algo", hers=True)
+        return Verdict(NEEDS_AI, lang=lang)  # conversa sobre o pedido; não executa a ação no jogo
     kind, spoken = _found(t)
     if kind == "hi" and "?" in c.text:               # “hello??” é alguém conferindo se há resposta
         return Verdict(IGNORE, why="quer saber se você está aí", hers=True)
