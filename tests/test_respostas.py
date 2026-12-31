@@ -74,7 +74,7 @@ def test_rn185_other_questions_go_to_the_ai(text):
     "Heraoliveira are you human?", "Heraoliveira say something", "Heraoliveira what is 2+2?",
     "Heraoliveira quanto é 3 mais 4?",
     "Heraoliveira type the code 44", "Heraoliveira do you use a macro?", "Heraoliveira i will report you",
-    "Heraoliveira stop", "Heraoliveira hello??", "Heraoliveira u real?", "Heraoliveira you awake?",
+    "Heraoliveira hello??", "Heraoliveira u real?", "Heraoliveira you awake?",
     "Heraoliveira what color is the sky?", "Heraoliveira why do you walk like that?"])
 def test_rn185_verification_stays_with_the_player(text):
     v = verdict(text)
@@ -87,6 +87,11 @@ def test_rn185_verification_stays_with_the_player(text):
     "Heraoliveira me da um abra?", "Heraoliveira what is your discord?",
     "Heraoliveira where are you from?", "Heraoliveira quantos anos vc tem?"])
 def test_rn185_ordinary_requests_and_personal_questions_reach_ai(text):
+    assert verdict(text).result == NEEDS_AI
+
+
+@pytest.mark.parametrize("text", ["Heraoliveira stop", "Heraoliveira move", "Heraoliveira come here", "Heraoliveira wait"])
+def test_rn185_direct_action_requests_reach_ai_as_conversation(text):
     assert verdict(text).result == NEEDS_AI
 
 
