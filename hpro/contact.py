@@ -143,6 +143,16 @@ def from_private(line: str, who: str) -> Contact | None:
                    clock="".join(g or "00" for g in ts.groups()).zfill(6))
 
 
+def from_her(line: str, me: str) -> tuple[str, str] | None:
+    """(hora, texto) do que ela mesma escreveu na janela “MSG - Fulano”; None = não é dela."""
+    line = line.translate(_WIDE)
+    ts = _TS.match(line)
+    m = _SAID.match(line[ts.end():]) if ts else None
+    if not m or not me or SequenceMatcher(None, same_name(m["name"]), same_name(me)).ratio() < 0.75:
+        return None
+    return "".join(g or "00" for g in ts.groups()).zfill(6), m["text"].strip()
+
+
 def _channel(read: str) -> str:
     near = get_close_matches(read.strip().replace("1", "l").capitalize(), (*CHANNELS, "Pm"), 1, 0.6)
     return near[0] if near else read.strip()
