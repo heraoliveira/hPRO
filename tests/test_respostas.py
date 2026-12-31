@@ -569,3 +569,40 @@ def test_rn185_a_parked_answer_also_expires(dm):
     dm.window[0].open = True
     dm.now[0] += mod.FRESH_S
     assert not dm.answers.step(IMG) and len(dm.sent) == 1 and "demorou" in dm.contacts.found[0].outcome
+
+
+def test_rn185_private_messages_in_portuguese(dm):
+    hears(dm, "o que vc ta caçando?")
+    assert dm.answers.step(IMG) and dm.sent == ["dratini"]
+    dm.now[0] += 4
+    hears(dm, "porque vc ta caçando isso?", clock="22:20:02")
+    assert not dm.answers.step(IMG) and dm.asked == [1]
+    dm.reply = outcome("gosto dele")
+    assert dm.answers.step(IMG) and dm.sent == ["dratini", "gosto dele"]
+
+
+def test_rn185_a_folded_window_is_opened_read_and_answered(dm):
+    dm.contacts.private([Private("Bob", [], False, (90, 10))])
+    assert dm.contacts.open_private() and ("click", 90, 10) in dm.win.inputs and not dm.sent
+    hears(dm, "what are you hunting?")                                                 # abriu: agora dá para ler
+    assert dm.answers.step(IMG) and dm.sent == ["dratini"]
+
+
+def test_rn185_three_windows_each_answer_goes_to_its_own(dm):
+    for k, (who, text) in enumerate((("Ana", "what are you hunting?"), ("Bia", "where are you?"), ("Caio", "hi"))):
+        hears(dm, text, who=who)
+        dm.window[k].field = (100 * (k + 1), 50)
+    for _ in range(3):
+        assert dm.answers.step(IMG)
+        dm.now[0] += 4
+    clicks = [i[1] for i in dm.win.inputs if i[0] == "click"]
+    assert list(zip(clicks, dm.sent, strict=True)) == [(100, "dratini"), (200, "route 22"), (300, "hi")]
+
+
+def test_rn185_messages_in_a_row_are_answered_in_order(dm):
+    hears(dm, "hi", clock="22:19:50")
+    hears(dm, "where are you?", clock="22:19:52")
+    for _ in range(2):
+        assert dm.answers.step(IMG)
+        dm.now[0] += 4
+    assert dm.sent == ["hi", "route 22"] and not dm.answers.step(IMG)
