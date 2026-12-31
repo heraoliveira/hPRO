@@ -74,15 +74,26 @@ def test_rn185_other_questions_go_to_the_ai(text):
     "Heraoliveira are you human?", "Heraoliveira say something", "Heraoliveira what is 2+2?",
     "Heraoliveira quanto é 3 mais 4?",
     "Heraoliveira type the code 44", "Heraoliveira do you use a macro?", "Heraoliveira i will report you",
-    "Heraoliveira wanna trade?", "Heraoliveira quer trocar?", "Heraoliveira how much for dratini?",
-    "Heraoliveira battle me", "Heraoliveira join my guild?", "Heraoliveira can you help me?",
-    "Heraoliveira me da um abra?",
-    "Heraoliveira what is your discord?", "Heraoliveira where are you from?", "Heraoliveira quantos anos vc tem?",
-    "Heraoliveira stop", "Heraoliveira hello??", "Heraoliveira u real?", "Heraoliveira you awake?",
+    "Heraoliveira hello??", "Heraoliveira u real?", "Heraoliveira you awake?",
     "Heraoliveira what color is the sky?", "Heraoliveira why do you walk like that?"])
-def test_rn185_what_is_hers_to_answer_never_reaches_the_ai(text):
+def test_rn185_verification_stays_with_the_player(text):
     v = verdict(text)
     assert v.result == IGNORE and v.hers and v.why
+
+
+@pytest.mark.parametrize("text", [
+    "Heraoliveira wanna trade?", "Heraoliveira quer trocar?", "Heraoliveira how much for dratini?",
+    "Heraoliveira battle me", "Heraoliveira join my guild?", "Heraoliveira can you help me?",
+    "Heraoliveira me da um abra?", "Heraoliveira what is your discord?",
+    "Heraoliveira where are you from?", "Heraoliveira quantos anos vc tem?"])
+def test_rn185_ordinary_requests_and_personal_questions_reach_ai(text):
+    assert verdict(text).result == NEEDS_AI
+
+
+@pytest.mark.parametrize("text", [
+    "Heraoliveira stop", "Heraoliveira move", "Heraoliveira come here", "Heraoliveira wait"])
+def test_rn185_direct_action_requests_reach_ai_as_conversation(text):
+    assert verdict(text).result == NEEDS_AI
 
 
 @pytest.mark.parametrize("text, who, result", [
@@ -106,9 +117,10 @@ def test_rn185_staff_broadcast_is_not_answered():
     v = verdict("hello everyone", who="Eon")
     assert v.result == IGNORE
 
-def test_rn185_other_staff_roles_are_not_answered():
-    v = verdict("Heraoliveira what are you hunting?", who="Choicebanned")
-    assert v.result == IGNORE
+@pytest.mark.parametrize("who", ["Choicebanned", "Larfleeze", "Eaty", "Epithet"])
+def test_rn185_all_identified_staff_roles_are_answered(who):
+    v = verdict("Heraoliveira what are you hunting?", who=who)
+    assert v.result == ANSWERED and v.text == "dratini, abra"
 
 
 @pytest.mark.parametrize("text", ["hera what are you hunting?", "Heraoliveira lol", "Heraoliveira isso ai mesmo",
@@ -135,10 +147,15 @@ def test_rn185_only_keys_that_exist_are_typed():
 
 
 @pytest.mark.parametrize("reply", [
-    "", "x" * (MOST + 1), "im not a bot", "im human", "i ll wait for you", "vou te ajudar", "sure, lets trade",
-    "it is level 45", "try catching pikachu", "add me on discord", "just caught one"])
+    "", "x" * (MOST + 1), "im not a bot", "im human", "i ll wait for you", "vou te ajudar",
+    "it is level 45", "try catching pikachu", "just caught one"])
 def test_rn185_bad_replies_of_the_ai_are_refused(reply):
     assert problem(reply, "dratini, 40 encounters")
+
+
+def test_rn185_ai_can_answer_ordinary_trade_and_personal_topics():
+    assert not problem("sure lets trade", "dratini")
+    assert not problem("you can add me on discord", "dratini")
 
 
 def test_rn185_a_reply_with_known_facts_is_fine():
@@ -172,6 +189,8 @@ def test_rn185_the_ai_gets_the_context_and_no_images():
     assert all(s in prompt for s in ("Bob", "SENDER: player", "is dratini good?", "CHANNEL: All",
                                      "KIND: pergunta", "route 22", "YOU ANSWERED: hi"))
     assert "images" not in body["messages"][1] and timeout == 45 and body["keep_alive"] == "30m"      # o do cliente
+    assert all(s in " ".join(prompt.split()) for s in ("For ordinary conversation and direct requests",
+                                                       "trades, invites, favours, commands and personal topics"))
     assert run(client({"decision": "unknown", "reply": ""})) == "not sure, sorry"
     assert run(client({"decision": "player", "reply": "yes"})) == ""
     for bad in ({"decision": "reply", "reply": "i am a real human"}, {"decision": "attack", "reply": "x"},

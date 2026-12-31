@@ -12,7 +12,6 @@ from .contact import PLAYER, STAFF, Contact, same_name
 ANSWERED, NEEDS_AI, IGNORE = "ANSWERED", "NEEDS_AI", "IGNORE"
 MOST = 70                         # letras de uma resposta: digitar isso leva uns 10 segundos
 ASKED = 160                       # pergunta mais comprida que isso não é uma pergunta simples
-GM_ADMIN_ROLES = frozenset(("gm", "game master", "administrator", "admin", "adm"))
 
 
 @dataclass(frozen=True)
@@ -60,15 +59,10 @@ CHECK = re.compile(r"bot(?!h|tom|tle)|macro|script|cheat|hack|autohunt|autofarm|
                    r"banned|gamemaster|moderator|staff|atyourkeyboard|autoclick|jail|awake|acordad[oa]|(you|u|vc|voce)(e|eh)?(real|alive|ok)$|"
                    r"what(colou?r|day|time|year)|que(cor|dia|horas)|(walk|mov)(e|ing)?like|paying?attention|prestandoatencao")
 _SUM = re.compile(r"\d\s*[-+x*/]\s*\d|\b(plus|minus|times|mais|menos|vezes)\s+\d")       # “2+2?” é uma verificação
-# trocas, convites, favores e compromissos: mexem com itens, Pokémon ou tempo dela
-DEAL = re.compile(r"trade|troca|sell|vend[eo]|vender|buy|compra|price|preco|quanto(custa|vale)|howmuch|offer|oferta|"
-                  r"auction|leilao|wt[sb]|swap|pvp|duel|batalha(comigo|contra)|battle(me|with)|fight|guild|party|join|"
-                  r"invite|convid|convite|friendrequest|befriend|bemyfriend|add(me|you)|adiciona|amizade|give|lend|borrow|"
-                  r"empresta|medaum|doa(r|cao)|money|dinheiro|help|ajud|follow|meet|comehere|vemaqui")
-# dados dela
-PRIVATE = re.compile(r"discord|whatsapp|whatszap|zapzap|instagram|facebook|telegram|phone|telefone|password|senha|"
-                     r"mail|account|suaconta|howold|suaidade|quantosanos|realname|nomereal|seunome|yourname|"
-                     r"youfrom|deondevoce|(do)?youlive|voce?mora|gender|http|www|dotcom")
+# assuntos pessoais e solicitações comuns seguem para a IA como conversa, sem executar ações no jogo.
+# um pedido nem sempre vem com “?”: “battle me”, “troca comigo”
+_REQUEST = re.compile(r"(battle|duel|fight|trade|help|join|add|give|sell|lend|invite)(me|my|with)|"
+                      r"(batalha|troca|duela|joga)(comigo|contra)|(me)?(ajuda|adiciona|empresta|convida)(me|eu)?$")
 
 # ---------------------------------------------------------------- o que as regras sabem responder
 _U = r"(are|r)?(you|u|ya)?(are)?"
@@ -161,8 +155,8 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
     """O que fazer com este contato."""
     t = bare(c.text, me)
     lang = language(c.text)
-    if c.who != PLAYER and (c.who != STAFF or c.role.casefold() not in GM_ADMIN_ROLES):
-        return Verdict(IGNORE, why="não é jogador nem GM/ADM identificado")
+    if c.who not in (PLAYER, STAFF):
+        return Verdict(IGNORE, why="não é jogador nem membro da equipe identificado")
     if c.where == "janela":
         return Verdict(IGNORE, why="convites e janelas têm regra própria")
     if c.where == "aba":
@@ -171,12 +165,8 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
         return Verdict(IGNORE, why="pode não ser com ela")
     if c.asks in ("codigo", "resposta") or CHECK.search(t) or _SUM.search(fold(c.text)):
         return Verdict(IGNORE, why="quer saber se você está aí", hers=True)
-    if DEAL.search(t):
-        return Verdict(IGNORE, why="troca, convite ou pedido", hers=True)
-    if PRIVATE.search(t):
-        return Verdict(IGNORE, why="pergunta sobre você", hers=True)
     if c.asks == "acao":
-        return Verdict(IGNORE, why="pede que você faça algo", hers=True)
+        return Verdict(NEEDS_AI, lang=lang)  # conversa sobre o pedido; não executa a ação no jogo
     kind, spoken = _found(t)
     if kind == "hi" and "?" in c.text:               # “hello??” é alguém conferindo se há resposta
         return Verdict(IGNORE, why="quer saber se você está aí", hers=True)
@@ -184,7 +174,7 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
         text = typed(say(kind, spoken, facts))
         if text and len(text) <= MOST:
             return Verdict(ANSWERED, text, lang=spoken)
-    if _asks(c, me) and len(t) >= 4 and len(c.text) <= ASKED:
+    if (_asks(c, me) or _REQUEST.search(t)) and len(t) >= 4 and len(c.text) <= ASKED:
         return Verdict(NEEDS_AI, lang=lang)
     return Verdict(IGNORE, why="não pede resposta")
 
@@ -211,8 +201,8 @@ def problem(reply: str, known: str) -> str:
     if len(reply) > MOST:
         return f"passa de {MOST} letras"
     t = bare(reply)
-    if CHECK.search(t) or DEAL.search(t) or PRIVATE.search(t):
-        return "fala de um assunto que é só dela"
+    if CHECK.search(t):
+        return "fala de um assunto que exige resposta direta da pessoa"
     if _PROMISE.search(reply):
         return "promete ou diz que fez algo"
     if extra := set(re.findall(r"\d+", reply)) - set(re.findall(r"\d+", known)):
