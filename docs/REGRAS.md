@@ -341,16 +341,11 @@ no Ok, mesmo aberto por cima de outra janela.
 caçando, também no meio de uma batalha. Desligado: pausa. Aviso de encontro raro: RN-024. Outra pergunta com Yes e No:
 RN-138.
 
-### RN-171 — Identificar quem falou com ela
-Analisa o texto do chat, das mensagens privadas e das janelas e identifica quando alguém fala com ela: onde foi (`chat`,
-`privada`, `janela` ou `aba`),
-quem é (**equipe** do jogo, **jogador** ou o próprio **jogo**), o nome, o cargo, o texto e o que pede (código, resposta, ação ou
-pergunta). Equipe: a marca do cargo (“[GM]”, “(ADM)”…) ou o nome na lista pública do jogo (`data/equipe.json`). Jogador:
-mensagem particular, o nome dela no texto, ou alguém por perto; os casos incertos têm `sure` falso. Conversa dos outros, anúncio de
-raro, aviso de rotina do jogo (vara usada, AFK) e o que ela escreve ficam de fora. A mesma mensagem lida outra vez conta uma vez.
-**Mensagem privada**: a janela “MSG - Fulano” é achada pelo desenho do título, junto com a leitura do chat, em qualquer lugar da
-tela. Se está recolhida, o bot abre pela seta para ler, até 2 vezes em 5 minutos. Ela fica aberta.
-Janelas que exigem atenção ficam abertas para a jogadora; a caça continua quando ela conclui a interação.
+### RN-171 — Identificar mensagens dirigidas à jogadora
+Analisa as linhas novas do chat aberto e identifica mensagens dirigidas à jogadora. Registra o nome, o texto e o tipo de
+conteúdo (cumprimento, pergunta, informação ou pedido). Conversas de terceiros, anúncios de raros, avisos de rotina do jogo
+e mensagens escritas pela própria jogadora ficam de fora. A mesma mensagem lida outra vez conta uma vez.
+Janelas do jogo que exigem atenção ficam abertas para a jogadora; a caça continua quando ela conclui a interação.
 O resultado fica na memória, nos 50 mais recentes (`Contacts.found`). O chat é olhado a cada 12 s e só as linhas novas passam
 pelo OCR.
 
@@ -377,9 +372,8 @@ fica em `Contact.outcome`. As regras (`answers.py`) decidem:
 - **IGNORE**: mensagens de rotina do jogo, conversas de terceiros, convites, trocas, pedidos pessoais e mensagens ambíguas.
   Contatos que precisam de atenção ficam disponíveis no registro.
 
-A saída disponível nesta versão é o chat All. Mensagens privadas e outros canais são registrados, mas não recebem resposta
-automática por esse transporte. Janelas do jogo seguem a RN-130. Situações que dependem de uma ação da jogadora ficam aguardando
-intervenção e são registradas.
+A saída disponível nesta versão é o chat All. Janelas do jogo seguem a RN-130. Situações que dependem de uma ação da
+jogadora ficam aguardando intervenção e são registradas.
 A resposta da IA deve caber em 70 caracteres, em uma linha, sem inventar dados nem promessas. Se não souber, informa que não sabe.
 IA fora do ar, lenta (45 s) ou resposta inválida: a mensagem fica sem resposta e não é processada novamente.
 Vale até 2 minutos depois da mensagem; 3 por pessoa em 10 minutos, sem repetir a mesma resposta, e 12 por hora. O campo do
