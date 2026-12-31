@@ -99,6 +99,10 @@ class SafetyCfg:
 @dataclass
 class ChatCfg:
     gz: bool = True                   # dar “gz” no chat All a quem encontra um shiny (RN-183)
+    replies: bool = False             # responder no chat All a quem fala com ela (RN-185)
+    replies_ai: bool = True           # e, quando as regras não sabem, perguntar à IA local (se vision.enabled)
+    per_person: ClassVar[int] = 3     # respostas à mesma pessoa em 10 minutos
+    per_hour: ClassVar[int] = 12      # e ao todo, por hora
 
 
 @dataclass

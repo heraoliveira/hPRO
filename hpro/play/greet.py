@@ -40,6 +40,7 @@ class Greet(Part):
         self._until = 0.0                # depois disso não faz mais sentido
         self._nameless = 0.0             # a hora do anúncio, se foi “A player…”: pode ser o dela (0 = tinha nome)
         self._fails = 0
+        self._left = False               # foi interrompida escrevendo: há um texto pela metade no campo
 
     def restart(self) -> None:
         self._at, self._fails = 0.0, 0
@@ -52,19 +53,22 @@ class Greet(Part):
             if not clock or clock in self._seen:
                 continue
             self._seen.append(clock)
-            when = _when(clock, now)
-            if now - when > FRESH_S or not self.cfg.chat.gz:
+            at = when(clock, now)
+            if now - at > FRESH_S or not self.cfg.chat.gz:
                 continue
             if not self._at:                                  # dois anúncios juntos: um “gz” serve para os dois
-                self._at, self._until = now + random.uniform(*WAIT_S), when + FRESH_S
-                self._nameless = 0.0 if who else when
+                self._at, self._until = now + random.uniform(*WAIT_S), at + FRESH_S
+                self._nameless = 0.0 if who else at
             else:
-                self._until = when + FRESH_S
+                self._until = at + FRESH_S
                 if who:
                     self._nameless = 0.0
 
     def step(self, img: np.ndarray) -> bool:
         """No mapa, sem batalha: manda, se é hora. True = mexeu no jogo."""
+        if self._left:
+            self._clean()
+            return True
         now = time.time()
         if not self._at or now < self._at or self._fails >= FAILS:
             return False
@@ -75,7 +79,7 @@ class Greet(Part):
             return False
         self._at = 0.0
         self.bot.walker.reset()
-        if self._write(img):
+        if self.write(img):
             self._fails = 0
             ago = now - self._until + FRESH_S
             self.log(f"🎉 gz no chat: alguém encontrou um shiny há {ago:.0f} s")
@@ -88,26 +92,37 @@ class Greet(Part):
         """O “A player…” saiu na hora em que ela encontrou um raro? O bot confere os sinais uns segundos depois."""
         return bool(self._nameless) and -65 <= self.bot.battle.rare_at - self._nameless <= 65
 
-    def _write(self, img: np.ndarray) -> bool:
+    def write(self, img: np.ndarray, text: str = TEXT) -> bool:
+        """Escreve na aba All e envia. False = não foi: o campo não respondeu, ou mandaram parar no meio."""
         empty = field(img)
         if empty is None:
             return False
+        self._left = True                                     # até o fim: um erro no meio deixa o texto lá
         self._tap("enter")
-        for key in TEXT:
-            self._tap(key)
+        for key in text:
+            if self.bot.should_stop():
+                self._clean()
+                return False
+            self._tap("space" if key == " " else key, quick=len(text) > 5)
         written = self._field()
         if written is None or not differs(empty, written):    # o que foi escrito não apareceu: não envia
-            self._tap("esc")
+            self._clean()
             return False
         self._tap("enter")
+        self._left = False
         after = self._field()
         if after is None or differs(empty, after):            # o campo tem de voltar ao que era, para as setas andarem
             self._tap("esc")
         return True
 
-    def _tap(self, key: str) -> None:
-        self.win.hold(key, 0.06)
-        time.sleep(random.uniform(0.12, 0.25))
+    def _clean(self) -> None:
+        """Larga o que estava escrito, sem enviar."""
+        self._tap("esc")
+        self._left = False
+
+    def _tap(self, key: str, quick: bool = False) -> None:
+        self.win.hold(key, 0.04 if quick else 0.06)
+        time.sleep(random.uniform(0.04, 0.08) if quick else random.uniform(0.12, 0.25))
 
     def _field(self) -> np.ndarray | None:
         time.sleep(0.4)
@@ -115,7 +130,7 @@ class Greet(Part):
         return None if img is None else field(img)
 
 
-def _when(clock: str, now: float) -> float:
+def when(clock: str, now: float) -> float:
     """“113427” de hoje; se ainda não chegou, foi ontem."""
     try:
         at = time.mktime(time.strptime(time.strftime("%Y%m%d", time.localtime(now)) + clock, "%Y%m%d%H%M%S"))

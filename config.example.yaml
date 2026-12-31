@@ -52,6 +52,8 @@ safety:
   attention_resume_min: 30.0
 chat:
   gz: true
+  replies: false
+  replies_ai: true
 vision:
   enabled: false
   model: qwen3-vl:8b-instruct

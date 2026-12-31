@@ -44,6 +44,7 @@ captura → leitura (OpenCV/OCR) → regras → tecla ou clique → olha de novo
 | Trajetos | `control/trip.py`, `play/trips.py` | ir ao Pokécenter e ao Pokémart e voltar |
 | Batalha | `vision/battle.py`, `brain/rules.py` | leitura da janela e decisão (golpe, captura, fuga, troca, itens) |
 | Chat | `chat.py`, `vision/chat_tabs.py`, `play/greet.py` | anúncio de encontro raro, a aba All aberta e o “gz” de shiny |
+| Respostas | `answers.py`, `play/answers.py`, `ai/answer.py` | responder a quem fala com você: regras primeiro, depois a IA |
 | Contatos | `contact.py`, `play/contacts.py`, `vision/private.py` | identificar quem fala com você: equipe do jogo ou jogador |
 | IA local | `ai/` | dúvida de batalha, batalha parada, janelas desconhecidas e resgate |
 | Partes da caçada | `play/` | equipe, batalha, mochila, janelas do jogo, encontro raro e destravar |
@@ -149,6 +150,14 @@ Cherish e Beast) e a ordem.
 O registro do HUD mostra só o que interessa a quem joga. Coordenadas, leituras e tempos ficam no `hpro.log`, e
 telas de diagnóstico em `frames/`. Imagens de encontros e telas de diagnóstico ficam 3 dias, e `frames/` nunca passa de
 1 GB; das telas de shiny ficam as 100 mais recentes.
+
+### Responder no chat
+
+Em **Avisos → Responder a quem fala comigo** (desligado por padrão), o hPRO responde no chat All a quem escreve o seu nome
+inteiro: o que está caçando, onde, há quanto tempo, quantos já pegou. O que ele não sabe vai para a IA local, se ela estiver
+ligada, e a caça continua enquanto ela pensa. Mensagem da equipe do jogo, “você é um bot?”, troca, convite e
+pergunta pessoal nunca são respondidos: aparecem no registro para você. Mensagem privada também, porque o bot só sabe
+escrever na aba All.
 
 ## IA local (Ollama)
 
