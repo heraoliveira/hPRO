@@ -153,7 +153,7 @@ telas de diagnóstico em `frames/`. Imagens de encontros e telas de diagnóstico
 
 ### Responder no chat
 
-Em **Avisos → Responder a quem fala comigo** (desligado por padrão), o hPRO responde às mensagens privadas, na própria janela “MSG - Fulano”, com informações disponíveis sobre a caça, a zona atual e a sessão. Perguntas curtas que exigem contexto adicional podem ser encaminhadas à IA local, se estiver ligada, sem interromper a caça. No chat All ele só escreve o “gz” e a resposta a quem disser o nome da jogadora. Se ela mesma já respondeu na janela, o hPRO não escreve nada; perguntas como “você é um bot?” ficam para ela.
+Em **Avisos → Responder a quem fala comigo** (desligado por padrão), o hPRO responde às mensagens privadas, na própria janela “MSG - Fulano”, com informações disponíveis sobre a caça, a zona atual e a sessão. Perguntas curtas que exigem contexto adicional podem ser encaminhadas à IA local, se estiver ligada, sem interromper a caça. Nos canais (All, Local e os outros) ele nunca responde; no All, só escreve o “gz”, que é outra opção. Se ela mesma já respondeu na janela, o hPRO não escreve nada; perguntas como “você é um bot?” ficam para ela, e mensagem privada da equipe do jogo pausa a caça e chama por ela.
 
 ## IA local (Ollama)
 

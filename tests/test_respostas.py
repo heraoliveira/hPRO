@@ -9,7 +9,7 @@ import pytest
 from hpro.ai.answer import make_answer_job
 from hpro.ai.client import OllamaClient, VisionTimeout, VisionUnavailable
 from hpro.ai.schemas import InvalidResult
-from hpro.answers import ANSWERED, IGNORE, MOST, NEEDS_AI, Facts, judge, problem, to, typed
+from hpro.answers import ANSWERED, IGNORE, MOST, NEEDS_AI, Facts, judge, problem, typed
 from hpro.config import Config
 from hpro.contact import from_chat, from_tab, from_window
 from hpro.control.win import Elsewhere
@@ -141,7 +141,6 @@ def test_rn185_windows_and_tabs_are_not_conversations():
 def test_rn185_only_keys_that_exist_are_typed():
     assert typed("Não sei, você sabe?") == "nao sei, voce sabe"
     assert typed("/trade Bob") == typed("a\nb") == typed("👍") == ""
-    assert to("Bob77", "hi") == "bob77, hi" and to("a_b", "hi") == "hi"
     assert {"space" if c == " " else c for c in "abcdefghijklmnopqrstuvwxyz0123456789 ,."} <= set(KEYS)
     assert KEYS["g"] == (0x47, 0x22, False) and KEYS["z"] == (0x5A, 0x2C, False) and KEYS["p"] == (0x50, 0x19, False)
     assert len({k[:2] for k in KEYS.values()}) == len(KEYS)
@@ -297,7 +296,10 @@ def test_rn185_late_and_old_messages_are_dropped(dm):
     assert not dm.answers.step(IMG) and not dm.sent
 
 
-@pytest.mark.parametrize("line", [said("Heraoliveira what are you hunting?", channel="(PM) "),
+@pytest.mark.parametrize("line", [said("Heraoliveira what are you hunting?"),
+                                  said("Heraoliveira is dratini good?"),
+                                  said("Heraoliveira what are you hunting?", channel="(Local) "),
+                                  said("Heraoliveira what are you hunting?", channel="(PM) "),
                                   said("Heraoliveira what are you hunting?", channel="(Trade) "),
                                   said("Heraoliveira is dratini good?", channel="(PM) ")])
 def test_rn185_no_way_out_means_no_answer(chat, line):
@@ -385,14 +387,6 @@ def test_rn185_its_own_answer_is_not_taken_for_hers(pm):
 def test_rn185_a_private_field_that_does_not_answer_sends_nothing(pm):
     pm.works = False
     assert pm.answers.step(IMG) and not pm.sent and pm.contacts.found[0].outcome == "não enviada"
-
-
-def test_rn185_waits_for_the_all_tab(chat, monkeypatch):
-    monkeypatch.setattr(chat.contacts, "on_base", lambda _i: False)
-    chat.contacts.chat([said("Heraoliveira what are you hunting?")])
-    assert not chat.answers.step(IMG) and not chat.sent
-    monkeypatch.setattr(chat.contacts, "on_base", lambda _i: True)
-    assert chat.answers.step(IMG) and len(chat.sent) == 1
 
 
 def test_rn185_a_field_that_does_not_answer_is_not_insisted_on(dm):

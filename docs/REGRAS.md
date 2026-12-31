@@ -382,8 +382,8 @@ fica em `Contact.outcome`. As regras (`answers.py`) decidem:
 
 **Onde responde**: mensagem privada, na janela “MSG - Fulano” da própria pessoa: clica no “Click here to chat.”, escreve, confere
 e envia, sem o nome na frente. Se a janela não está à vista, procura a cada 3 s até o prazo; se a jogadora já escreveu nela
-depois da mensagem, não responde. No chat All, só a quem disse o nome dela (e o “gz”, RN-183). Nos outros canais, não
-responde. Janelas do jogo seguem a RN-130. Situações que dependem de uma ação da
+depois da mensagem, não responde. Nos canais (All, Local e os outros) nunca responde, nem a quem diz o nome dela; o “gz”
+(RN-183) é outra opção. Janelas do jogo seguem a RN-130. Situações que dependem de uma ação da
 jogadora ficam aguardando intervenção e são registradas.
 A resposta da IA deve caber em 70 caracteres, em uma linha, sem inventar dados nem promessas. Se não souber, informa que não sabe.
 IA fora do ar, lenta (45 s) ou resposta inválida: a mensagem fica sem resposta e não é processada novamente.

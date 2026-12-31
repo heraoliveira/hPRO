@@ -12,7 +12,7 @@ from difflib import SequenceMatcher
 import numpy as np
 
 from ..ai.answer import KIND, make_answer_job
-from ..answers import ANSWERED, IGNORE, Facts, Verdict, judge, same_person, to
+from ..answers import ANSWERED, IGNORE, Facts, Verdict, judge, same_person
 from ..contact import STAFF, Contact, from_her, same_name, squash
 from ..vision import private
 from .greet import when
@@ -59,14 +59,10 @@ class Answers(Part):
             return False
         if not talk.text and not self._thought(talk):
             return False
-        at = None
-        if talk.contact.where == "privada":
-            at = self._window(talk, img)
-            if at is None:
-                return False
-        elif not self.bot.contacts.on_base(img):
+        at = self._window(talk, img)
+        if at is None:
             return False
-        self._send(talk, img, at)
+        self._send(talk, at)
         return True
 
     def _window(self, talk: Talk, img: np.ndarray) -> tuple[int, int] | None:
@@ -176,19 +172,15 @@ class Answers(Part):
         return bool(talk.text)
 
     # ------------------------------------------------------------ fim
-    def _send(self, talk: Talk, img: np.ndarray, at: tuple[int, int] | None = None) -> None:
+    def _send(self, talk: Talk, at: tuple[int, int]) -> None:
         self._now, c = None, talk.contact
         c.outcome = "não enviada"                        # se algo interromper no meio, não tenta de novo
         self.bot.walker.reset()
-        if at:
-            now = self.grab()                            # já parado: o fundo da janela é transparente
-            sent = now is not None and self.bot.greet.write(now, talk.text, at)
-        else:
-            sent = self.bot.greet.write(img, to(c.name, talk.text))
-        if sent:
+        now = self.grab()                                # já parado: o fundo da janela é transparente
+        if now is not None and self.bot.greet.write(now, talk.text, at):
             self._fails, c.outcome = 0, "respondida"
-            where, who = " (privada)" if at else "", " (IA)" if talk.ask else ""
-            self.log(f"💬 {c.name}{where}: “{c.text}” → respondi “{talk.text}”{who}")
+            who = " (IA)" if talk.ask else ""
+            self.log(f"💬 {c.name} (privada): “{c.text}” → respondi “{talk.text}”{who}")
         else:
             self._fails += 1
             self.log(f"⚠ não consegui responder a {c.name} no chat: “{c.text}”")
@@ -211,10 +203,8 @@ class Answers(Part):
 
 
 def _reaches(c: Contact) -> bool:
-    """Há como responder onde a pessoa escreveu? Na janela da mensagem privada; na All, só a quem disse o nome dela.
-
-    Mensagem privada nunca é respondida na All: seria pública."""
-    return c.where == "privada" or c.where == "chat" and c.channel == "All" and c.to_her
+    """Só se responde na janela da mensagem privada: nos canais, a resposta seria pública."""
+    return c.where == "privada"
 
 
 def _said_at(c: Contact) -> float:
