@@ -352,8 +352,9 @@ def test_rn185_never_writes_in_someone_elses_window(pm):
     assert pm.answers.step(IMG) and pm.sent == ["dratini"]
 
 
-def test_rn185_when_she_is_already_talking_the_bot_stays_out(pm):
-    pm.window[0].lines.append(said("abra", channel="", who=ME, clock="22:19:55"))
+@pytest.mark.parametrize("text", ["abra", "dratini"])       # até com o texto que ele ia mandar
+def test_rn185_when_she_is_already_talking_the_bot_stays_out(pm, text):
+    pm.window[0].lines.append(said(text, channel="", who=ME, clock="22:19:55"))
     assert not pm.answers.step(IMG) and not pm.sent and "já respondeu" in pm.contacts.found[0].outcome
 
 
