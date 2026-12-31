@@ -106,6 +106,10 @@ def test_rn185_staff_broadcast_is_not_answered():
     v = verdict("hello everyone", who="Eon")
     assert v.result == IGNORE
 
+def test_rn185_other_staff_roles_are_not_answered():
+    v = verdict("Heraoliveira what are you hunting?", who="Choicebanned")
+    assert v.result == IGNORE
+
 
 @pytest.mark.parametrize("text", ["hera what are you hunting?", "Heraoliveira lol", "Heraoliveira isso ai mesmo",
                                   "Heraoliveira " + "why " * 60 + "?"])
