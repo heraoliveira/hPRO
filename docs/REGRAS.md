@@ -350,7 +350,7 @@ mensagem particular, o nome dela no texto, ou alguém por perto; os casos incert
 raro, aviso de rotina do jogo (vara usada, AFK) e o que ela escreve ficam de fora. A mesma mensagem lida outra vez conta uma vez.
 **Mensagem privada**: a janela “MSG - Fulano” é achada pelo desenho do título, junto com a leitura do chat, em qualquer lugar da
 tela. Se está recolhida, o bot abre pela seta para ler, até 2 vezes em 5 minutos. Ela fica aberta.
-Janela que pede um código ou uma resposta é identificada do mesmo jeito: fica aberta como está, e a caça continua quando ela sai.
+Janelas que exigem atenção ficam abertas para a jogadora; a caça continua quando ela conclui a interação.
 O resultado fica na memória, nos 50 mais recentes (`Contacts.found`). O chat é olhado a cada 12 s e só as linhas novas passam
 pelo OCR.
 
