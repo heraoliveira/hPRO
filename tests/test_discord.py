@@ -470,9 +470,11 @@ def test_rn168_only_a_caught_rare_calls_everyone(dc):
         dc.send(text, **how)
         return dc.web.calls[-1][2]
     caught = sent("🎉 Zubat: capturado", to="raros")
-    assert caught["content"] == "@everyone 🎉 Zubat: capturado" and caught["allowed_mentions"] == {"parse": ["everyone"]}
+    assert caught["content"] == "@everyone 🎉 Zubat: capturado"
+    assert caught["allowed_mentions"] == {"parse": ["everyone"]}
     for text, how in (("✨ Apareceu um SHINY: Zubat", {"to": "raros"}), ("⚔ Zubat: fugiu", {"to": "raros"}),
-                      ("🎉 Zubat: capturado", {"to": "raros", "quiet": True}), ("🎉 Zubat: capturado", {"to": "capturas"}),
+                      ("🎉 Zubat: capturado", {"to": "raros", "quiet": True}),
+                      ("🎉 Zubat: capturado", {"to": "capturas"}),
                       ("🎉 Zubat: capturado", {}), ("@everyone oi", {"to": "raros"})):
         other = sent(text, **how)
         assert other["allowed_mentions"] == {"parse": []} and not other["content"].startswith("@everyone 🎉"), text
