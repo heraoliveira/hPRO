@@ -4,6 +4,7 @@ Um passo de cada vez, no mapa e entre uma batalha e outra. A IA pensa na thread 
 caça continua, e a resposta é recolhida numa volta seguinte do laço."""
 from __future__ import annotations
 
+import re
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -72,7 +73,7 @@ class Answers(Part):
             return None
         self._look_at = now + LOOK_S
         c = talk.contact
-        w = next((w for w in private.read(img) if w.open and w.field and same_name(w.name) == same_name(c.name)), None)
+        w = _hers(private.read(img), c.name)
         if w is None:
             return None
         if self._she_wrote(w.lines, c):
@@ -200,6 +201,17 @@ class Answers(Part):
                 self.bot.tell("needs", f"💬 Mensagem privada que só você responde. {said}")
         else:
             self.trace(f"💬 sem resposta ({why}) — {said}")
+
+
+def _hers(windows: list[private.Private], name: str) -> private.Private | None:
+    """A janela aberta desta pessoa. None = não está à vista, ou há mais de uma que pode ser a dela."""
+    def key(n: str) -> tuple[str, str]:
+        return same_name(n), re.sub(r"[^2-9]", "", n)            # 0 e 1 o OCR confunde com letras; 2 a 9 contam
+    like = [w for w in windows if w.open and w.field and key(w.name) == key(name)]
+    exact = [w for w in like if w.name == name]
+    if len(exact) == 1:
+        return exact[0]
+    return like[0] if len(like) == 1 else None
 
 
 def _reaches(c: Contact) -> bool:

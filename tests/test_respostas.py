@@ -527,3 +527,20 @@ def test_rn187_a_private_check_by_a_player_is_told_to_her(pm, monkeypatch):
     pm.contacts.private([Private("Bob", [said("are you a bot?", channel="")], True, (90, 10), (40, 60))])
     assert not pm.answers.step(IMG) and not pm.sent and not pm.paused
     assert len(told) == 1 and "are you a bot?" in told[0]
+
+
+def test_rn185_numbers_in_the_name_tell_two_people_apart(dm):
+    dm.window = [Private("Bob77", [], True, (90, 10), (40, 60))]
+    hears(dm, "what are you hunting?", who="Bob88")
+    him = dm.window.pop()                                                              # só a do Bob77 à vista
+    assert not dm.answers.step(IMG) and not dm.sent and not dm.win.inputs
+    him.field = (140, 160)
+    dm.window.append(him)
+    dm.now[0] += mod.LOOK_S + 1
+    assert dm.answers.step(IMG) and dm.sent == ["dratini"] and ("click", 140, 160) in dm.win.inputs
+
+
+def test_rn185_in_doubt_between_two_windows_it_does_not_write(dm):
+    hears(dm, "what are you hunting?", who="Bobl")
+    dm.window = [Private("Bob1", [], True, None, (40, 60)), Private("BobI", [], True, None, (140, 160))]
+    assert not dm.answers.step(IMG) and not dm.sent and not dm.win.inputs
