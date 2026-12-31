@@ -267,19 +267,23 @@ class RuleBrain:
         return None
 
     def _status(self, state: BattleState, ctx: BattleContext, moves: list[MoveSlot], shiny: bool) -> Action | None:
-        """2) Sono é o que mais ajuda; depois, paralisia. Se outro da equipe tem um melhor, ele entra."""
+        """2) Sono é o que mais ajuda; depois, paralisia. Se outro da equipe tem um melhor, ele entra.
+        O que o jogo já mostrou que não funciona neste adversário fica de fora (RN-186)."""
         if not (self.cfg.shiny if shiny else self.cfg.catch).use_status or state.enemy_status or ctx.status_tries >= 5:
             return None
         types = self.data.types_of(state.enemy)
-        mine = [(self.data.status_value(m.move.name, types), m) for m in moves if m.move and not m.move.is_damaging]
+
+        def worth(name: str) -> float:
+            return 0.0 if name in ctx.blocked else self.data.status_value(name, types)
+        mine = [(worth(m.move.name), m) for m in moves if m.move and not m.move.is_damaging]
         value, best = max(mine, key=lambda t: t[0], default=(0.0, None))
-        others = [(max(self.data.status_value(n, types) for n in names), -i) for i, names in ctx.helpers.items()
+        others = [(max(worth(n) for n in names), -i) for i, names in ctx.helpers.items()
                   if names and i != ctx.active_slot and (i not in ctx.left or i in ctx.may_return)
                   and i < len(ctx.team) and (ctx.team[i] or 0.0) >= max(0.2, self.cfg.battle.switch_hp)]
         theirs, slot = max(others, default=(0.0, 0))
         if theirs >= value + 60:                     # sono em vez de paralisia (ou de nada): vale o turno da troca
             return Action("switch", index=-slot, reason=f"captura: entra o {-slot + 1}º da equipe, que tem golpe de "
-                                                        f"{'sono' if theirs >= 200 else 'paralisia'}")
+                                                        f"{'sono' if theirs > 200 else 'paralisia'}")
         if not value:
             return None
         ctx.status_tries += 1

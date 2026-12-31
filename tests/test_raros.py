@@ -9,7 +9,8 @@ from hpro.brain import BattleContext, RuleBrain
 from hpro.config import Config
 from hpro.vision.battle import BattleReader
 from hpro.vision.dialogs import read_dialog
-from hpro.vision.looks import LEAD, SAME, Colors, LookBook, take_look
+from hpro.vision.layout import Anchor
+from hpro.vision.looks import ARENA, LEAD, SAME, Colors, LookBook, take_look
 
 from .conftest import FIX
 from .test_bot_flow import make_bot
@@ -234,6 +235,37 @@ def test_rn024_a_pidgey_a_few_points_aside_is_the_same():
     """28/12: metade dos Pidgeys dava 0,73, no limite de virar “raro”: o jogo o punha 5 pontos ao lado."""
     a, b = drawings()["pidgey"], drawings()["pidgey_ao_lado"]
     assert a.likeness(b) > 0.98 and b.likeness(a) > 0.98
+
+
+SHINY_PIDGEOTTO = {"ffe68b": "ffff7b", "e6bd5a": "e6bd00", "ffac73": "f6ffac", "ac7b5a": "949c52", "835231": "738331",
+                   "412920": "526210", "ee6241": "ffd500", "c53129": "ee9400", "7b3120": "bd6200"}
+
+
+def _pidgeotto(shiny=False):
+    """Um encontro guardado pelo registro (RN-140), de volta ao lugar dele na janela da batalha."""
+    img, a = np.zeros((400, 800, 3), np.uint8), Anchor(0, 0, 1.5)
+    img[72:285, 18:588] = cv2.imread(str(FIX / "pidgeotto_no_barranco.jpg"))
+    seen = take_look(img, a)
+    if not shiny or seen is None:
+        return seen
+    x1, y1, x2, y2 = a.rect(ARENA)                                          # só nele, cada cor vira a do shiny
+    area = img[y1:y2, x1:x2]
+    there = cv2.resize(seen.mask, (x2 - x1, y2 - y1), interpolation=cv2.INTER_NEAREST) > 0
+    old, new = (np.array([[int(c[i:i + 2], 16) for i in (4, 2, 0)] for c in side], np.int16)
+                for side in (SHINY_PIDGEOTTO, SHINY_PIDGEOTTO.values()))
+    gap = np.abs(area[:, :, None].astype(np.int16) - old).max(3)
+    area[there] = new[gap.argmin(2)][there]
+    return take_look(img, a)
+
+
+def test_rn024_a_wing_over_the_cliff_behind_is_still_seen(tmp_path):
+    """29 e 30/12: a asa do Pidgeotto encosta no barranco do fundo, e o desenho não foi conferido em 246 encontros."""
+    usual, shiny = _pidgeotto(), _pidgeotto(shiny=True)
+    assert usual is not None and shiny is not None
+    book = LookBook(tmp_path / "a.json")
+    book.learn("pidgeotto", "♂", usual)
+    assert not book.is_odd("pidgeotto", "♂", _pidgeotto()) and not Colors().is_shiny("pidgeotto", usual)
+    assert book.is_odd("pidgeotto", "♂", shiny) and Colors().is_shiny("pidgeotto", shiny)      # e sem ter visto antes
 
 
 def test_rn024_colors_say_nothing_about_an_unknown_species():

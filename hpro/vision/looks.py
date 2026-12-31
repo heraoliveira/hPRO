@@ -25,6 +25,7 @@ from .layout import Anchor, Rect
 ARENA: Rect = (225, 95, 385, 185)        # onde o adversário fica, com um pedaço de chão à esquerda
 SIZE = (320, 180)
 BOX = (110, 20, 315, 165)                # nesse recorte, onde está o desenho (x1, y1, x2, y2)
+BACK = 36                                # ... e até que altura dele o fundo (barranco, mato) pode aparecer
 SAME = 0.95                              # nas telas reais, o mesmo desenho dá 0,98 ou mais; os shinies, 0,94 ou menos
 KEEP = 6                                 # aparências guardadas por espécie e sexo
 VARIANT = 8                              # vista mais de 1 vez a cada 8 do normal: é só outro desenho normal
@@ -116,19 +117,16 @@ class Colors:
         return lead is not None and lead >= LEAD
 
 
-def take_look(img: np.ndarray, a: Anchor) -> Look | None:
-    """O desenho do adversário. None = não está à vista inteiro (animação, janela por cima)."""
-    x1, y1, x2, y2 = a.rect(ARENA)
-    if x1 < 0 or y1 < 0 or y2 > img.shape[0] or x2 > img.shape[1]:
-        return None
-    pic = cv2.resize(img[y1:y2, x1:x2], SIZE, interpolation=cv2.INTER_AREA)
-    lab = _lab(pic).astype(np.float32)
-    ground = np.unique((lab[:, :100].reshape(-1, 3) / 6).round(), axis=0) * 6       # as cores do cenário
-    bx1, by1, bx2, by2 = BOX
-    part = lab[by1:by2, bx1:bx2]
+def _away(part: np.ndarray, scenery: np.ndarray) -> np.ndarray:
+    """A distância de cada ponto até a cor mais parecida do cenário."""
     far = np.full(part.shape[:2], np.inf, np.float32)
-    for color in ground:
+    for color in np.unique((scenery.reshape(-1, 3) / 6).round(), axis=0) * 6:
         far = np.minimum(far, ((part - color) ** 2).sum(2))
+    return far
+
+
+def _drawing(far: np.ndarray) -> np.ndarray | None:
+    """Onde é o Pokémon, entre o que não é cenário. None = não há um pedaço inteiro à vista."""
     m = cv2.morphologyEx((far > 14 ** 2).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     n, labels, stats, _ = cv2.connectedComponentsWithStats(cv2.dilate(m, np.ones((5, 5), np.uint8)))
     h, w = m.shape
@@ -139,7 +137,24 @@ def take_look(img: np.ndarray, a: Anchor) -> Look | None:
         return None
     best = max(inside, key=lambda i: stats[i, 4])
     m = ((labels == best) & (m > 0)).astype(np.uint8)
-    if int(m.sum()) < 250:
+    return m if int(m.sum()) >= 250 else None
+
+
+def take_look(img: np.ndarray, a: Anchor) -> Look | None:
+    """O desenho do adversário. None = não está à vista inteiro (animação, janela por cima)."""
+    x1, y1, x2, y2 = a.rect(ARENA)
+    if x1 < 0 or y1 < 0 or y2 > img.shape[0] or x2 > img.shape[1]:
+        return None
+    pic = cv2.resize(img[y1:y2, x1:x2], SIZE, interpolation=cv2.INTER_AREA)
+    lab = _lab(pic).astype(np.float32)
+    bx1, by1, bx2, by2 = BOX
+    part = lab[by1:by2, bx1:bx2]
+    far = _away(part, lab[:, :100])                  # o que não tem as cores do cenário
+    m = _drawing(far)
+    if m is None:                                    # a asa do Pidgeotto encosta no barranco do fundo: separa os dois
+        far[:BACK] = np.minimum(far[:BACK], _away(part[:BACK], lab[:by1]))
+        m = _drawing(far)
+    if m is None:
         return None
     mask = np.zeros(SIZE[::-1], np.uint8)
     mask[by1:by2, bx1:bx2] = m

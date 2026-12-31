@@ -3,7 +3,7 @@
 O que cada função faz e com que valores.
 
 - Cada item tem um código **RN-xxx**, único; os que faltam na sequência já foram usados. O próximo código livre é o
-  **RN-186**.
+  **RN-187**.
 - Todo item tem pelo menos um teste cujo nome cita o código (`test_rn021_...`). `python tools/conferir_regras.py` confere
   isso e roda na CI: item sem teste, teste citando código inexistente e código repetido quebram o build.
 
@@ -107,6 +107,13 @@ Vale para qualquer alvo: raro, ainda não capturado ou da lista. A cada turno, n
    (RN-134). Até 5 tentativas.
 3. **Bola**. Com o alvo dormindo vai direto para ela. No máximo `catch.max_balls` por batalha.
 
+### RN-186 — Status que não funciona neste adversário
+Quando o golpe de status não pega, o que o jogo escreve diz por quê. **“The attack missed”** é azar: tenta de novo. Uma
+**habilidade** que o barra (“Primeape's Vital Spirit activated!”) tira da batalha todos os golpes que ela barra: Vital Spirit,
+Insomnia e Sweet Veil, os de sono; Limber, os de paralisia; Overcoat, os de pó; a lista está em `gamedata.py`. **“It doesn't
+affect…”** sem dizer por quê tira só aquele golpe. A captura segue com o que sobra: paralisia no lugar do sono, de quem está em
+campo ou de outro da equipe, ou a bola. Vale só naquela batalha: a mesma espécie pode vir com outra habilidade.
+
 ### RN-162 — Leituras confirmadas durante a captura
 **Níveis:** lidos algarismo por algarismo, comparando com o desenho das letras do jogo (`vision/digits.py`), e não pelo leitor
 de texto comum, que já trocou “42” por “4”. Cada lugar tem de ser claramente um algarismo ou estar claramente vazio; sem
@@ -142,7 +149,7 @@ Shiny é sempre capturado (`shiny.always_catch`, ignora fugas) com as bolas do s
 **Os sinais são conferidos antes do primeiro golpe**: a janela de “Pokémon raro” que o jogo abre (o bot fecha no Ok), o
 desenho dele com manchas de outra cor ou forma em relação ao normal da espécie, a partir de 5% dele (o bot aprende o normal na primeira vez que a vê e exige duas olhadas
 iguais; só compara desenhos do mesmo sexo e com a janela da batalha no mesmo tamanho: sem um assim, aprende e não conclui
-nada; um desenho que aparece mais de 1 vez a cada 8 é outro normal), as cores
+nada; um desenho que aparece mais de 1 vez a cada 8 é outro normal; se ele encosta no barranco do fundo, os dois são separados), as cores
 dele mais próximas das do shiny que das normais (espécies até a 5ª geração; vale já no primeiro encontro), o “S” dourado à esquerda do nome (pelo menos duas
 leituras com a batalha pronta), a palavra “Shiny” no título (depois do “VS.” ou do “Wild”, e igual em outros
 tamanhos de leitura: o nome da jogadora mal lido não é forma especial) e o anúncio no chat (“Fulana encountered a
