@@ -238,64 +238,71 @@ def outcome(value="", ok=True, error=""):
     return Outcome("answer", 1, ok, value, error)
 
 
-def test_rn185_answers_once_and_without_the_ai(chat):
-    line = said("Heraoliveira what are you hunting?")
-    chat.contacts.chat([line])
-    assert chat.answers.step(IMG) and chat.sent == ["bob, dratini"]
-    chat.contacts.chat([line, said("Heraoliveirawhat are you huntlng?")])                # a mesma, lida de outro jeito
-    assert not any(chat.answers.step(IMG) for _ in range(5)) and len(chat.sent) == 1 and not chat.asked
-    assert [c.outcome for c in chat.contacts.found] == ["respondida"] and any("respondi" in x for x in chat.logs)
+def talk(b, text, who="Bob", clock="22:19:50"):
+    """Uma mensagem nova na janela “MSG - Fulano”, que fica aberta."""
+    b.window = [Private(who, [said(text, who=who, channel="", clock=clock)], True, (90, 10), (40, 60))]
+    b.contacts.private(b.window)
+    b.answers._look_at = 0.0
 
 
-def test_rn185_off_by_default(chat):
+def test_rn185_answers_once_and_without_the_ai(dm):
+    talk(dm, "what are you hunting?")
+    assert dm.answers.step(IMG) and dm.sent == ["dratini"]
+    talk(dm, "whatare you huntlng?")                                     # a mesma, lida de outro jeito
+    assert not any(dm.answers.step(IMG) for _ in range(5)) and len(dm.sent) == 1 and not dm.asked
+    assert [c.outcome for c in dm.contacts.found] == ["respondida"] and any("respondi" in x for x in dm.logs)
+
+
+def test_rn185_off_by_default(dm):
     assert not Config().chat.replies
-    chat.cfg.chat.replies = False
-    chat.contacts.chat([said("Heraoliveira what are you hunting?")])
-    assert not chat.answers.step(IMG) and not chat.sent and chat.contacts.found[0].outcome == ""
+    dm.cfg.chat.replies = False
+    talk(dm, "what are you hunting?")
+    assert not dm.answers.step(IMG) and not dm.sent and dm.contacts.found[0].outcome == ""
 
 
-def test_rn185_ai_answers_a_direct_gm_question(chat):
-    chat.contacts.chat([said("Heraoliveira is dratini good?", who="Eon")])
-    assert not chat.answers.step(IMG) and chat.asked == [1] and not chat.sent
-    chat.reply = outcome("yes, it is")
-    assert chat.answers.step(IMG) and chat.sent == ["eon, yes, it is"]
+def test_rn185_ai_answers_a_direct_gm_question(dm):
+    talk(dm, "is dratini good?", who="Eon")
+    assert not dm.answers.step(IMG) and dm.asked == [1] and not dm.sent
+    dm.reply = outcome("yes, it is")
+    assert dm.answers.step(IMG) and dm.sent == ["yes, it is"]
 
 
-def test_rn185_the_ai_thinks_while_the_hunt_goes_on(chat):
-    chat.contacts.chat([said("Heraoliveira is dratini good?")])
-    assert not any(chat.answers.step(IMG) for _ in range(5)) and chat.asked == [1] and not chat.sent       # não segura
-    chat.reply = outcome("yes, it is")
-    assert chat.answers.step(IMG) and chat.sent == ["bob, yes, it is"]
-    assert not chat.answers.step(IMG) and chat.asked == [1]
+def test_rn185_the_ai_thinks_while_the_hunt_goes_on(dm):
+    talk(dm, "is dratini good?")
+    assert not any(dm.answers.step(IMG) for _ in range(5)) and dm.asked == [1] and not dm.sent       # não segura
+    dm.reply = outcome("yes, it is")
+    assert dm.answers.step(IMG) and dm.sent == ["yes, it is"]
+    assert not dm.answers.step(IMG) and dm.asked == [1]
 
 
 @pytest.mark.parametrize("out", [outcome(ok=False, error="sem resposta em 45s"), outcome(ok=False, error="inválida: x"),
                                  outcome("")])
-def test_rn185_ai_failure_is_silence_and_is_not_repeated(chat, out):
-    chat.contacts.chat([said("Heraoliveira is dratini good?")])
-    chat.answers.step(IMG)
-    chat.reply = out
-    assert not any(chat.answers.step(IMG) for _ in range(5)) and chat.asked == [1] and not chat.sent
+def test_rn185_ai_failure_is_silence_and_is_not_repeated(dm, out):
+    talk(dm, "is dratini good?")
+    dm.answers.step(IMG)
+    dm.reply = out
+    assert not any(dm.answers.step(IMG) for _ in range(5)) and dm.asked == [1] and not dm.sent
 
 
-def test_rn185_without_the_ai_unknown_questions_stay_unanswered(chat, monkeypatch):
-    chat.cfg.chat.replies_ai = False
-    chat.contacts.chat([said("Heraoliveira is dratini good?")])
-    assert not chat.answers.step(IMG) and not chat.asked
-    chat.cfg.chat.replies_ai = True
-    monkeypatch.setattr(chat.vision, "submit", lambda *_a: False)                      # fora do ar
-    chat.contacts.chat([said("Heraoliveira is abra good?", clock="22:19:55")])
-    assert not chat.answers.step(IMG) and not chat.sent and all(c.outcome for c in chat.contacts.found)
+def test_rn185_without_the_ai_unknown_questions_stay_unanswered(dm, monkeypatch):
+    dm.cfg.chat.replies_ai = False
+    talk(dm, "is dratini good?")
+    assert not dm.answers.step(IMG) and not dm.asked
+    dm.cfg.chat.replies_ai = True
+    monkeypatch.setattr(dm.vision, "submit", lambda *_a: False)                        # fora do ar
+    talk(dm, "is abra good?", clock="22:19:55")
+    assert not dm.answers.step(IMG) and not dm.sent and len(dm.contacts.found) == 2
+    assert all(c.outcome for c in dm.contacts.found)
 
 
-def test_rn185_late_and_old_messages_are_dropped(chat):
-    chat.contacts.chat([said("Heraoliveira what are you hunting?", clock="22:10:00")])
-    assert not chat.answers.step(IMG) and chat.contacts.found[0].outcome == "antiga"
-    chat.contacts.chat([said("Heraoliveira is dratini good?")])
-    chat.answers.step(IMG)
-    chat.now[0] += 130
-    chat.reply = outcome("yes")
-    assert not chat.answers.step(IMG) and not chat.sent
+def test_rn185_late_and_old_messages_are_dropped(dm):
+    talk(dm, "what are you hunting?", clock="22:10:00")
+    assert not dm.answers.step(IMG) and dm.contacts.found[0].outcome == "antiga"
+    talk(dm, "is dratini good?")
+    dm.answers.step(IMG)
+    dm.now[0] += 130
+    dm.reply = outcome("yes")
+    assert not dm.answers.step(IMG) and not dm.sent
 
 
 @pytest.mark.parametrize("line", [said("Heraoliveira what are you hunting?", channel="(PM) "),
@@ -317,6 +324,14 @@ def pm(chat, monkeypatch):
     monkeypatch.setattr(chat.contacts, "on_base", lambda _i: False)                    # não depende da aba All
     chat.contacts.private(chat.window)
     return chat
+
+
+@pytest.fixture
+def dm(pm):
+    """O mesmo, ainda sem nenhuma mensagem: cada teste manda as suas com `talk`."""
+    pm.contacts.found.clear()
+    pm.window = []
+    return pm
 
 
 def test_rn185_a_private_message_is_answered_in_its_own_window(pm):
@@ -380,35 +395,35 @@ def test_rn185_waits_for_the_all_tab(chat, monkeypatch):
     assert chat.answers.step(IMG) and len(chat.sent) == 1
 
 
-def test_rn185_a_field_that_does_not_answer_is_not_insisted_on(chat):
-    chat.works = False
-    for k in range(5):
-        chat.contacts.chat([said("Heraoliveira what are you hunting?", who=f"Bob{k}")])
-        chat.answers.step(IMG)
-    outs = [c.outcome for c in chat.contacts.found]
-    assert not chat.sent and outs.count("não enviada") == mod.FAILS
+def test_rn185_a_field_that_does_not_answer_is_not_insisted_on(dm):
+    dm.works = False
+    for k in "abcde":
+        talk(dm, "what are you hunting?", who="Ana" + k)
+        dm.answers.step(IMG)
+    outs = [c.outcome for c in dm.contacts.found]
+    assert not dm.sent and len(outs) == 5 and outs.count("não enviada") == mod.FAILS
 
 
-def test_rn185_stopped_while_typing_sends_nothing(chat, monkeypatch):
-    chat.contacts.chat([said("Heraoliveira what are you hunting?")])
-    monkeypatch.setattr(chat, "should_stop", lambda: len(chat.text) > 4)
-    assert chat.answers.step(IMG) and not chat.sent and chat.text == ""
+def test_rn185_stopped_while_typing_sends_nothing(dm, monkeypatch):
+    talk(dm, "what are you hunting?")
+    monkeypatch.setattr(dm, "should_stop", lambda: len(dm.text) > 4)
+    assert dm.answers.step(IMG) and not dm.sent and dm.text == ""
 
 
-def test_rn185_leftover_text_is_erased_and_never_sent(chat, monkeypatch):
-    chat.contacts.chat([said("Heraoliveira what are you hunting?")])
-    hold = chat.win.hold
+def test_rn185_leftover_text_is_erased_and_never_sent(dm, monkeypatch):
+    talk(dm, "what are you hunting?")
+    hold = dm.win.hold
 
     def away(key, s):
-        if len(chat.text) > 4:
+        if len(dm.text) > 4:
             raise Elsewhere
         hold(key, s)
-    monkeypatch.setattr(chat.win, "hold", away)
+    monkeypatch.setattr(dm.win, "hold", away)
     with pytest.raises(Elsewhere):
-        chat.answers.step(IMG)
-    monkeypatch.setattr(chat.win, "hold", hold)
-    assert chat.text and chat.greet.step(IMG) and chat.text == ""
-    assert not chat.answers.step(IMG) and not chat.sent
+        dm.answers.step(IMG)
+    monkeypatch.setattr(dm.win, "hold", hold)
+    assert dm.text and dm.greet.step(IMG) and dm.text == ""
+    assert not dm.answers.step(IMG) and not dm.sent
 
 
 @pytest.mark.parametrize("at", range(1, 14))
@@ -430,9 +445,8 @@ def test_rn185_stop_at_any_moment_leaves_nothing_in_the_field(chat, monkeypatch,
     monkeypatch.setattr(win, "usable", lambda: True, raising=False)
     win.halted = chat._stop.is_set
     monkeypatch.setattr(chat, "win", win)
-    chat.contacts.chat([said("Heraoliveira what are you hunting?")])         # “bob, dratini”: Enter e 12 teclas
     try:
-        chat.answers.step(IMG)
+        chat.greet.write(IMG, "bob, dratini")                               # Enter e 12 teclas
     except Elsewhere:
         pass
     assert chat.text == "" and not chat.sent and keys[-1] == "esc" and not chat.greet._left
@@ -447,16 +461,16 @@ def test_rn185_leftover_is_remembered_by_the_next_hunt(chat, tmp_path):
         greet.Greet._left = False
 
 
-def test_rn185_limits_for_each_person_and_for_all(chat):
+def test_rn185_limits_for_each_person_and_for_all(dm):
     asks = ("what are you hunting?", "what are you hunting?", "where are you?", "how many encounters?", "any shiny?")
     for k, text in enumerate(asks):
-        chat.contacts.chat([said("Heraoliveira " + text, clock=f"22:19:5{k}")])
-        chat.answers.step(IMG)
-    assert chat.sent == ["bob, dratini", "bob, route 22", "bob, 0 this session"]         # sem repetir, e só três
+        talk(dm, text, clock=f"22:19:5{k}")
+        dm.answers.step(IMG)
+    assert dm.sent == ["dratini", "route 22", "0 this session"]                        # sem repetir, e só três
     for k in range(20):
-        chat.contacts.chat([said("Heraoliveira what are you hunting?", who="Ana" + chr(97 + k))])
-        chat.answers.step(IMG)
-    assert len(chat.sent) == chat.cfg.chat.per_hour
+        talk(dm, "what are you hunting?", who="Ana" + chr(97 + k))
+        dm.answers.step(IMG)
+    assert len(dm.sent) == dm.cfg.chat.per_hour
 
 
 @pytest.mark.parametrize("fail", [None, VisionUnavailable("fora"), VisionTimeout("lenta")])
@@ -472,9 +486,12 @@ def test_rn185_with_the_real_queue_the_loop_never_waits(tmp_path, monkeypatch, f
     try:
         b.rares.reader.player_name, b.cfg.chat.replies = ME, True
         monkeypatch.setattr(b.vision.client, "chat", talk)
-        monkeypatch.setattr(b.contacts, "on_base", lambda _i: True)
-        monkeypatch.setattr(b.greet, "write", lambda _i, text: wrote.append(text) or True)
-        b.contacts.chat([said("Heraoliveira is dratini good?", clock=time.strftime("%H:%M:%S"))])
+        monkeypatch.setattr(b.greet, "write", lambda _i, text, at=None: wrote.append((text, at)) or True)
+        monkeypatch.setattr(b, "grab", lambda: IMG)
+        window = [Private("Bob", [said("is dratini good?", channel="", clock=time.strftime("%H:%M:%S"))],
+                          True, (90, 10), (40, 60))]
+        monkeypatch.setattr(mod.private, "read", lambda _i: window)
+        b.contacts.private(window)
         t0 = time.time()
         assert not b.answers.step(IMG) and not b.answers.step(IMG) and time.time() - t0 < 0.5
         go.set()
@@ -482,6 +499,6 @@ def test_rn185_with_the_real_queue_the_loop_never_waits(tmp_path, monkeypatch, f
         while b.contacts.found[0].outcome == "respondendo" and time.time() < end:
             b.answers.step(IMG)
             time.sleep(0.01)
-        assert wrote == ([] if fail else ["bob, yes"]) and b.contacts.found[0].outcome != "respondendo"
+        assert wrote == ([] if fail else [("yes", (40, 60))]) and b.contacts.found[0].outcome != "respondendo"
     finally:
         b.vision.stop()
