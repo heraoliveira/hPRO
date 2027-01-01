@@ -387,12 +387,12 @@ def test_rn185_a_private_field_that_does_not_answer_sends_nothing(pm):
     assert pm.answers.step(IMG) and not pm.sent and pm.contacts.found[0].outcome == "não enviada"
 
 
-def test_rn185_waits_for_the_all_tab(chat, monkeypatch):
-    monkeypatch.setattr(chat.contacts, "on_base", lambda _i: False)
-    chat.contacts.chat([said("Heraoliveira what are you hunting?")])
-    assert not chat.answers.step(IMG) and not chat.sent
-    monkeypatch.setattr(chat.contacts, "on_base", lambda _i: True)
-    assert chat.answers.step(IMG) and len(chat.sent) == 1
+@pytest.mark.parametrize("channel", ["(All) ", "(Local) "])
+def test_rn185_never_answers_in_all_or_local(chat, channel):
+    for k, text in enumerate(("what are you hunting?", "is dratini good?")):
+        chat.contacts.chat([said("Heraoliveira " + text, channel=channel, clock=f"22:19:5{k}")])
+    assert not any(chat.answers.step(IMG) for _ in range(3)) and not chat.sent and not chat.asked
+    assert len(chat.contacts.found) == 2
 
 
 def test_rn185_a_field_that_does_not_answer_is_not_insisted_on(dm):

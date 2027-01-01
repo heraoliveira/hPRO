@@ -194,10 +194,8 @@ class Answers(Part):
 
 
 def _reaches(c: Contact) -> bool:
-    """Há como responder onde a pessoa escreveu? Na janela da mensagem privada; na All, só a quem disse o nome dela.
-
-    Mensagem privada nunca é respondida na All: seria pública."""
-    return c.where == "privada" or c.where == "chat" and c.channel == "All" and c.to_her
+    """Há como responder onde a pessoa escreveu? Só na janela da mensagem privada: nos canais seria público."""
+    return c.where == "privada"
 
 
 def _said_at(c: Contact) -> float:
