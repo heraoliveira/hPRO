@@ -214,11 +214,5 @@ def problem(reply: str, known: str) -> str:
     return ""
 
 
-def to(name: str, text: str) -> str:
-    """Num canal aberto a resposta diz para quem é."""
-    who = typed(name) if re.fullmatch(r"[A-Za-z0-9]+", name) else ""
-    return f"{who}, {text}" if who else text
-
-
 def same_person(a: Contact, b: Contact) -> bool:
     return same_name(a.name) == same_name(b.name)

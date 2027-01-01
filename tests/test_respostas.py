@@ -9,7 +9,7 @@ import pytest
 from hpro.ai.answer import make_answer_job
 from hpro.ai.client import OllamaClient, VisionTimeout, VisionUnavailable
 from hpro.ai.schemas import InvalidResult
-from hpro.answers import ANSWERED, IGNORE, MOST, NEEDS_AI, Facts, judge, problem, to, typed
+from hpro.answers import ANSWERED, IGNORE, MOST, NEEDS_AI, Facts, judge, problem, typed
 from hpro.config import Config
 from hpro.contact import from_chat, from_tab, from_window
 from hpro.control.win import Elsewhere
@@ -141,7 +141,6 @@ def test_rn185_windows_and_tabs_are_not_conversations():
 def test_rn185_only_keys_that_exist_are_typed():
     assert typed("Não sei, você sabe?") == "nao sei, voce sabe"
     assert typed("/trade Bob") == typed("a\nb") == typed("👍") == ""
-    assert to("Bob77", "hi") == "bob77, hi" and to("a_b", "hi") == "hi"
     assert {"space" if c == " " else c for c in "abcdefghijklmnopqrstuvwxyz0123456789 ,."} <= set(KEYS)
     assert KEYS["g"] == (0x47, 0x22, False) and KEYS["z"] == (0x5A, 0x2C, False) and KEYS["p"] == (0x50, 0x19, False)
     assert len({k[:2] for k in KEYS.values()}) == len(KEYS)
