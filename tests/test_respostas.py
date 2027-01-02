@@ -6,7 +6,7 @@ import time
 import numpy as np
 import pytest
 
-from hpro.ai.answer import make_answer_job
+from hpro.ai.answer import NOTHING, make_answer_job
 from hpro.ai.client import OllamaClient, VisionTimeout, VisionUnavailable
 from hpro.ai.schemas import InvalidResult
 from hpro.answers import ANSWERED, IGNORE, MOST, NEEDS_AI, Facts, judge, problem, typed
@@ -506,3 +506,13 @@ def test_rn185_ai_skips_message(dm):
     dm.reply = outcome("no, just hunting")
     assert dm.answers.step(IMG) and dm.sent == ["no, just hunting"]
     assert dm.contacts.found[0].outcome == "respondida"
+
+
+def test_rn185_the_ai_can_choose_to_say_nothing(dm):
+    job = make_answer_job(from_chat(said("Heraoliveira is dratini good?"), ME), FACTS)
+    assert job(client({"decision": "none", "reply": ""})) == NOTHING
+    talk(dm, "is dratini good?")
+    dm.answers.step(IMG)
+    dm.reply = outcome(NOTHING)
+    assert not any(dm.answers.step(IMG) for _ in range(3)) and dm.asked == [1]
+    assert not dm.sent and dm.contacts.found[0].outcome == "a conversa não pedia resposta"

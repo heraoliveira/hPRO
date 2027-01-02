@@ -11,7 +11,7 @@ from difflib import SequenceMatcher
 
 import numpy as np
 
-from ..ai.answer import KIND, make_answer_job
+from ..ai.answer import KIND, NOTHING, make_answer_job
 from ..answers import ANSWERED, IGNORE, Facts, Verdict, judge, same_person
 from ..contact import Contact, from_her, same_name, squash
 from ..vision import private
@@ -148,6 +148,8 @@ class Answers(Part):
             out = self.vision.take(KIND, talk.ask)       # terminou entre uma olhada e outra
         if out is None or not out.ok:
             self._leave("a IA local não respondeu direito" + (f": {out.error}" if out else ""))
+        elif out.value == NOTHING:
+            self._leave("a conversa não pedia resposta")
         elif not out.value:
             self._leave("a IA achou melhor deixar para você", hers=True)
         elif any(t.text == out.value and same_person(t.contact, talk.contact) for t in self._past):
