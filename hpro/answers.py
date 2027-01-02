@@ -97,7 +97,8 @@ ASKS = tuple((k, re.compile(en), re.compile(pt)) for k, en, pt in _ASKS)
 _ASKING = ("what", "where", "when", "why", "who", "which", "how", "do", "does", "did", "is", "are", "can", "quem",
            "qual", "quando", "como", "onde", "porque", "quanto", "quantos", "quantas", "oq")
 _PT = re.compile(r"\b(voce|vc|que|qual|onde|como|quando|porque|pq|nao|sim|uma?|esta|ta|tem|para|pra|isso|aqui|meu|sabe|"
-                 r"oi|ola|quem|quanto|muito|jogo)\b|cao\b")
+                 r"oi|ola|quem|quanto|muito|jogo|bora|blz|beleza|mano|tbm|tb|quer|troca|ajuda|vende|compra|tudo|"
+                 r"vamos|legal|peguei|acabei)\b|cao\b")
 
 
 def _asks(c: Contact, me: str) -> bool:
@@ -176,6 +177,8 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
             return Verdict(ANSWERED, text, lang=spoken)
     if (_asks(c, me) or _REQUEST.search(t)) and len(t) >= 4 and len(c.text) <= ASKED:
         return Verdict(NEEDS_AI, lang=lang)
+    if c.where == "privada" and len(t) >= 4 and len(c.text) <= ASKED:
+        return Verdict(NEEDS_AI, lang=lang)          # um comentário: a IA conversa, ou escolhe ficar quieta
     return Verdict(IGNORE, why="não pede resposta")
 
 

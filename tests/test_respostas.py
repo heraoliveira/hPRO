@@ -9,7 +9,7 @@ import pytest
 from hpro.ai.answer import NOTHING, make_answer_job
 from hpro.ai.client import OllamaClient, VisionTimeout, VisionUnavailable
 from hpro.ai.schemas import InvalidResult
-from hpro.answers import ANSWERED, IGNORE, MOST, NEEDS_AI, Facts, judge, problem, typed
+from hpro.answers import ANSWERED, IGNORE, MOST, NEEDS_AI, Facts, judge, language, problem, typed
 from hpro.config import Config
 from hpro.contact import from_chat, from_tab, from_window
 from hpro.control.win import Elsewhere
@@ -506,6 +506,20 @@ def test_rn185_ai_skips_message(dm):
     dm.reply = outcome("no, just hunting")
     assert dm.answers.step(IMG) and dm.sent == ["no, just hunting"]
     assert dm.contacts.found[0].outcome == "respondida"
+
+
+@pytest.mark.parametrize("text", ["i just got an abra", "acabei de pegar um abra"])
+def test_rn185_a_private_remark_reaches_the_ai(dm, text):
+    talk(dm, text)
+    assert not dm.answers.step(IMG) and dm.asked == [1]
+    dm.reply = outcome("nice one")
+    assert dm.answers.step(IMG) and dm.sent == ["nice one"]
+    assert verdict("Heraoliveira " + text).result == IGNORE              # no All continua sem resposta
+
+
+def test_rn185_short_portuguese_is_recognized():
+    assert all(language(t) == "pt" for t in ("bora trocar", "peguei um abra", "quer abra"))
+    assert all(language(t) == "en" for t in ("wanna trade", "i just got an abra"))
 
 
 def test_rn185_the_ai_can_choose_to_say_nothing(dm):
