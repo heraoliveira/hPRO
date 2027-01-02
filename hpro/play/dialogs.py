@@ -166,6 +166,9 @@ class Dialogs(Part):
             answer = self._ask_ai(d, img)
             if self.bot.should_stop():
                 return False
+            if answer == "skip":
+                self.log("❓ pergunta que só a jogadora pode responder")
+                return False
             return self._click(d.yes if answer == "yes" else d.no)
         if not d.evolution:                         # convite com a recusa desligada
             self.attention_pause("outro jogador mandou um convite", img, d.text[:160], resume=False)

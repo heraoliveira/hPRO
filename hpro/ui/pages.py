@@ -238,8 +238,8 @@ class OptionPages:
                     "no chat All, quando o jogo anuncia o shiny de outro jogador; formas de evento não contam")
         self._check(c, "Responder a quem fala comigo", "chat.replies",
                     "só na janela da mensagem privada. Se a equipe do jogo falar com você, "
-                    "ou alguém perguntar “você é” "
-                    "um bot?” ou “está aí?”, o hPRO responde")
+                    "ou alguém perguntar '“você é”' "
+                    "'“um bot?” ou '“está aí?”', o hPRO responde")
         self._check(c, "Perguntar à IA deste PC quando eu não souber", "chat.replies_ai",
                     "só com a IA local ligada em Ajustes")
 
