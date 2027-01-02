@@ -37,7 +37,7 @@ class Answers(Part):
     def __init__(self, bot):
         super().__init__(bot)
         self._now: Talk | None = None                    # a conversa em andamento: uma por vez
-        self._past: deque[Talk] = deque(maxlen=20)       # as últimas, para o contexto e os limites
+        self._past: deque[Talk] = deque(maxlen=60)       # as últimas, para o contexto e os limites
         self._fails = 0
         self._look_at = 0.0                              # quando procurar de novo a janela da mensagem
 

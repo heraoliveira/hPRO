@@ -483,13 +483,15 @@ def test_rn185_leftover_is_remembered_by_the_next_hunt(chat, tmp_path):
 
 
 def test_rn185_limits_for_each_person_and_for_all(dm):
-    asks = ("what are you hunting?", "what are you hunting?", "where are you?", "how many encounters?", "any shiny?")
+    asks = ("what are you hunting?", "what are you hunting?", "where are you?", "how many encounters?", "any shiny?",
+            "hi", "wyd", "ty", "gz")
     for k, text in enumerate(asks):
         talk(dm, text, clock=f"22:19:5{k}")
         dm.answers.step(IMG)
-    assert dm.sent == ["dratini", "route 22", "0 this session"]                        # sem repetir, e só três
-    for k in range(20):
-        talk(dm, "what are you hunting?", who="Ana" + chr(97 + k))
+    assert dm.sent == ["dratini", "route 22", "0 this session", "none this session", "hi", "hunting"]
+    assert len(dm.sent) == dm.cfg.chat.per_person                                      # sem repetir, e só até o limite
+    for who in (a + b + "na" for a in "abcdefgh" for b in "aeou"):
+        talk(dm, "what are you hunting?", who=who)
         dm.answers.step(IMG)
     assert len(dm.sent) == dm.cfg.chat.per_hour
 
