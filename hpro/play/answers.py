@@ -20,6 +20,7 @@ from .part import Part
 
 FRESH_S = 120                     # da mensagem até a resposta: depois disso a conversa passou
 LOOK_S = 3.0                      # de quanto em quanto tempo procura a janela da mensagem para responder nela
+LOST_S = 20.0                     # a janela sumiu há mais que isso: passa para a próxima conversa
 FAILS = 3                         # vezes seguidas em que o campo do chat não respondeu: desiste nesta caça
 
 
@@ -29,6 +30,7 @@ class Talk:
     at: float
     text: str = ""                   # o que vai ser, ou foi, respondido
     ask: int = 0                     # o número da consulta à IA (0 = não consultou)
+    lost: float = 0.0                # desde quando a janela não aparece (0 = está à vista)
 
 
 class Answers(Part):
@@ -71,7 +73,11 @@ class Answers(Part):
         c = talk.contact
         w = next((w for w in private.read(img) if w.open and w.field and same_name(w.name) == same_name(c.name)), None)
         if w is None:
+            talk.lost = talk.lost or now
+            if now - talk.lost > LOST_S:
+                self._leave("a janela não está mais à vista")
             return None
+        talk.lost = 0.0
         if self._she_wrote(w.lines, c):
             self._leave("você mesma já respondeu")
             return None

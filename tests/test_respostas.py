@@ -368,6 +368,32 @@ def test_rn185_when_she_is_already_talking_the_bot_stays_out(pm, text):
     assert not pm.answers.step(IMG) and not pm.sent and "já respondeu" in pm.contacts.found[0].outcome
 
 
+def window_of(who, text, clock, at):
+    return Private(who, [said(text, who=who, channel="", clock=clock)], True, (90, 10), at)
+
+
+def test_rn185_two_windows_get_their_own_answers(dm):
+    dm.window = [window_of("Bob", "what are you hunting?", "22:19:50", (40, 60)),
+                 window_of("Ana", "where are you?", "22:19:55", (70, 80))]
+    dm.contacts.private(dm.window)
+    assert dm.answers.step(IMG)
+    dm.now[0] += mod.LOOK_S + 1
+    assert dm.answers.step(IMG) and dm.sent == ["dratini", "route 22"]
+    assert [i for i in dm.win.inputs if i[0] == "click"] == [("click", 40, 60), ("click", 70, 80)]
+
+
+def test_rn185_a_window_that_vanished_does_not_hold_the_others(dm):
+    talk(dm, "what are you hunting?")
+    dm.window = [window_of("Ana", "where are you?", "22:19:55", (70, 80))]                 # a do Bob sumiu
+    dm.contacts.private(dm.window)
+    assert not dm.answers.step(IMG)
+    dm.now[0] += mod.LOST_S + 1
+    assert not dm.answers.step(IMG) and "não está mais à vista" in dm.contacts.found[0].outcome
+    dm.now[0] += mod.LOOK_S + 1
+    assert dm.answers.step(IMG) and dm.sent == ["route 22"]
+    assert [i for i in dm.win.inputs if i[0] == "click"] == [("click", 70, 80)]
+
+
 def test_rn185_its_own_answer_is_not_taken_for_hers(pm):
     assert pm.answers.step(IMG)
     pm.window[0].lines += [said("dratini", channel="", who=ME, clock="22:20:01"),
