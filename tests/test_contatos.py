@@ -136,6 +136,14 @@ def test_rn171_folded_private_message_is_opened_to_be_read(bot, fx):
     assert abs(x - (200 + 411 * 0.758)) < 5 and abs(y - (100 + 33 * 0.758)) < 5      # a seta, e não o ✕
 
 
+def test_rn171_a_folded_window_that_does_not_open_does_not_block_the_others(bot):
+    windows = [private.Private("Ana", [], False, (90, 10)), private.Private("Bob", [], False, (90, 60))]
+    for _ in range(4):
+        bot.contacts.private(windows)
+        bot.contacts.open_private()
+    assert [i[1:] for i in bot.win.inputs if i[0] == "click"] == [(90, 10), (90, 10), (90, 60), (90, 60)]
+
+
 def test_rn171_private_messages_never_hold_the_reading_of_the_chat(bot, monkeypatch):
     """O anúncio de raro vem do chat: a leitura dele termina sem esperar a das mensagens."""
     import threading
