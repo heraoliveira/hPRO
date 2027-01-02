@@ -377,17 +377,22 @@ fica em `Contact.outcome`. As regras (`answers.py`) decidem:
 - **NEEDS_AI**: perguntas curtas e solicitações conversacionais dirigidas à jogadora, incluindo troca, convite, ajuda e assuntos
   pessoais. A IA pode responder em linguagem natural, sem afirmar que executou uma ação ou assumir compromissos. Com
   `chat.replies_ai` e a IA local ligada, entra por último na fila da IA (RN-075), sem segurar a caça.
-- **IGNORE**: mensagens de rotina do jogo, conversas de terceiros, mensagens ambíguas e situações que exigem confirmação
-  pessoal da jogadora. Contatos que precisam de atenção ficam disponíveis no registro.
+  Um comentário comum na mensagem privada também vai para a IA, que pode escolher não responder.
+- **IGNORE**: mensagens de rotina do jogo, conversas de terceiros e mensagens ambíguas.
+
+**Equipe do jogo e testes de presença**: mensagem da equipe dirigida a ela, ou alguém querendo saber se ela está ali ("você é
+um bot?", "está aí?", digitar um código), não é respondida nem vai para a IA. O hPRO pausa, toca o alarme, avisa no celular
+e fica parado até ela voltar. Vale com `chat.replies` ligado, no mapa e fora de batalha, até 15 minutos depois da mensagem;
+várias mensagens da mesma pessoa chamam uma vez. A equipe falando com todos não chama. A IA também pode pedir essa pausa.
 
 **Onde responde**: mensagem privada, na janela “MSG - Fulano” da própria pessoa: clica no “Click here to chat.”, escreve, confere
-e envia, sem o nome na frente. Se a janela não está à vista, procura a cada 3 s até o prazo; se a jogadora já escreveu nela
-depois da mensagem, não responde. No chat All, só a quem disse o nome dela (e o “gz”, RN-183). Nos outros canais, não
-responde. Janelas do jogo seguem a RN-130. Situações que dependem de uma ação da
-jogadora ficam aguardando intervenção e são registradas.
+e envia, sem o nome na frente. Se a janela não está à vista, procura a cada 3 s; depois de 20 s sem achar, passa para a
+próxima conversa. Se a jogadora já escreveu nela depois da mensagem, não responde. Nunca responde na All, na Local nem em
+outro canal (na All sai só o “gz”, RN-183). Janelas do jogo seguem a RN-130. Uma janela recolhida que não abre em 2 cliques
+não impede as outras de serem abertas.
 A resposta da IA deve caber em 70 caracteres, em uma linha, sem inventar dados nem promessas. Se não souber, informa que não sabe.
 IA fora do ar, lenta (45 s) ou resposta inválida: a mensagem fica sem resposta e não é processada novamente.
-Vale até 2 minutos depois da mensagem; 3 por pessoa em 10 minutos, sem repetir a mesma resposta, e 12 por hora. O campo do
+Vale até 2 minutos depois da mensagem; 6 por pessoa em 10 minutos, sem repetir a mesma resposta, e 30 por hora. O campo do
 chat é conferido antes do envio, como no “gz” (RN-183); se o envio falhar, o texto é apagado. Depois de 3 falhas de confirmação,
 desiste até a próxima caça.
 
