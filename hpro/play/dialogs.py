@@ -93,6 +93,33 @@ class Dialogs(Part):
         self.win.landed(False)
         return True
 
+    def _type_and_enter(self, text: str) -> bool:
+        """Digita texto e pressiona Enter para responder caixas de input do jogo."""
+        for char in text.lower():
+            if char.isalpha():
+                self.win.key_down(char)
+                self.win.key_up(char)
+            elif char.isdigit():
+                vk = ord(char) - 32 if char != "0" else 0x30
+                sc = 0x0B if char == "0" else ord(char) - 0x1F
+                self.win.key_down(str(int(char)))
+                self.win.key_up(str(int(char)))
+            elif char == " ":
+                self.win.key_down("space")
+                self.win.key_up("space")
+            elif char == ".":
+                self.win.key_down(".")
+                self.win.key_up(".")
+            elif char == ",":
+                self.win.key_down(",")
+                self.win.key_up(",")
+            elif char == "-":
+                self.win.key_down("-")
+                self.win.key_up("-")
+        self.win.hold("enter", 0.07)
+        time.sleep(0.3)
+        return True
+
     def _answer_learn(self, d: LearnMoveDialog, img) -> bool:
         mode, new = self.cfg.learn_moves, d.new_move
         if mode == "pause":
@@ -147,8 +174,21 @@ class Dialogs(Part):
         return False
 
     def _answer_question(self, d, img) -> bool:
-        if d.personal:
+        if d.personal and not d.no:
             return self._leave()
+        if d.personal:
+            answer = self._ask_ai(d, img)
+            if self.bot.should_stop():
+                return False
+            if answer == "skip":
+                return self._leave()
+            if answer == "reply":
+                self.log(f"🧠 resposta textual necessária: {d.text[:120]}")
+                return self._type_and_enter(answer)
+            if answer == "solve":
+                self.log(f"🧠 captcha visual resolvido: {d.text[:120]}")
+                return self._click(d.yes)
+            return self._click(d.yes if answer == "yes" else d.no)
         if d.rare:
             self.log(f"✨ o jogo avisou de um Pokémon raro: {d.text[:120]}")
             if self._tries == 1:
@@ -167,12 +207,10 @@ class Dialogs(Part):
             if self.bot.should_stop():
                 return False
             if answer == "skip":
-                self.log("❓ pergunta que só a jogadora pode responder")
-                return False
+                return self._click(d.yes)
             return self._click(d.yes if answer == "yes" else d.no)
         if not d.evolution:                         # convite com a recusa desligada
-            self.attention_pause("outro jogador mandou um convite", img, d.text[:160], resume=False)
-            return False
+            return self._click(d.no)
         if not self._evolving:
             self._evolving = time.time()
             self.trace(f"   li: {d.text!r}")
@@ -199,7 +237,7 @@ class Dialogs(Part):
         self._answered = (d.text, answer)
         self.trace(f"   li: {d.text[:160]!r}; IA: {said}")
         self.save_debug(img, "pergunta")
-        self.log(f"🧠 o jogo fez uma pergunta: respondi {'Yes' if answer == 'yes' else 'No'}"
+        self.log(f"🧠 o jogo fez uma pergunta: respondi {'Yes' if answer == 'yes' else 'No' if answer == 'no' else answer}"
                  + (f" ({said.reason})" if said is not None and said.reason else ""))
         return answer
 

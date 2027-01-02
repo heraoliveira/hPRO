@@ -53,7 +53,7 @@ def bare(text: str, me: str = "") -> str:
 
 # ---------------------------------------------------------------- o que fica para ela
 # querem saber se há alguém ali, ou se é um programa: só ela responde, nunca o bot nem a IA
-CHECK = re.compile(r"bot(?!h|tom|tle)|macro|script|cheat|hack|autohunt|autofarm|automati|afk|human|realperson|"
+CHECK = re.compile(r"bot(?!h|tom|tle)|macro|script|cheat|hack|autohunt|autofarm|automati|afk|realperson|"
                    r"pessoa(real|deverdade)|anyone(there|here|home)|alguemai|captcha|(say|type|write)(some|any)?(thing|hi|"
                    r"hello|yes|the|this)|(diga|digite|escreva|fala)(algo|oi|sim|alguma)|prove|prova(que|r)|report|denunci|"
                    r"banned|gamemaster|moderator|staff|atyourkeyboard|autoclick|jail|awake|acordad[oa]|(you|u|vc|voce)(e|eh)?(real|alive|ok)$|"

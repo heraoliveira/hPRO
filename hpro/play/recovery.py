@@ -93,8 +93,6 @@ class Recovery(Part):
         if r.situation == "disconnected" and self.cfg.reopen.enabled and (img := self.grab()) is not None \
                 and login_buttons(img):              # caiu na tela de entrada: entra de novo
             self.bot.reopen_game("o jogo caiu na tela de entrada: reabrindo")
-        elif act == "human":
-            self.attention_pause(f"a IA viu na tela: {r.label}", text=r.evidence)
         elif act == "battle":
             self.bot.battle.reader.finder.scale = None         # a janela de batalha pode ter mudado de tamanho
         elif act == "focus" and not self.win.background:

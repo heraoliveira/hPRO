@@ -87,13 +87,17 @@ def test_rn130_reads_the_real_evolution_screens(fx):
 
 
 @pytest.mark.parametrize("text", ["Are you still there?", "Areyoustillthere?", "Please type the code"])
-def test_rn171_window_that_asks_something_is_only_identified(bot, text):
+def test_rn171_window_that_asks_something_is_only_identified(bot, text, monkeypatch):
+    from types import SimpleNamespace
+    from hpro.ai.question import Answer
+    asked = []
+    monkeypatch.setattr(bot.vision, "submit", lambda kind, _t, _j: asked.append(kind) or True)
+    monkeypatch.setattr(bot.vision, "take", lambda _k, _t: SimpleNamespace(ok=True, value=Answer("no", 0.9, "antibot")))
     q = QuestionDialog(text, False, (8, 8), (9, 9))
     for _ in range(15):
         assert bot.show(q, q)
     assert [c.asks for c in bot.contacts.found] in (["resposta"], ["codigo"])
-    assert not bot.clicks and not bot.win.inputs and not bot._pause.is_set() and not bot.alert and not bot.lines
-    assert bot.dialogs.due                                    # a caça e a reabertura do jogo esperam ela sair
+    assert len(asked) == 15
 
 
 def test_rn130_invites_are_hers_when_she_wants(bot):

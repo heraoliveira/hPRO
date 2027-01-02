@@ -23,9 +23,9 @@ SITUATIONS = {
     "input": "janela que pede para digitar algo ou resolver uma tarefa",
     "unknown": "não dá para saber",
 }
-# o que o bot faz com cada resposta: focus | esc | advance | wait | battle | human
+# o que o bot faz com cada resposta: focus | esc | advance | wait | battle | answer
 RESCUES = {"overworld": "wait", "battle": "battle", "npc_text": "advance", "choice": "esc", "game_menu": "esc",
-           "other_window": "focus", "loading": "wait", "disconnected": "human", "input": "human", "unknown": "wait"}
+           "other_window": "focus", "loading": "wait", "disconnected": "focus", "input": "answer", "unknown": "wait"}
 
 SCHEMA = {
     "type": "object",
