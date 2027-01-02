@@ -237,8 +237,9 @@ class OptionPages:
         self._check(c, "Dar “gz” a quem encontra um shiny", "chat.gz",
                     "no chat All, quando o jogo anuncia o shiny de outro jogador; formas de evento não contam")
         self._check(c, "Responder a quem fala comigo", "chat.replies",
-                    "na janela da mensagem privada; no chat All, só se a mensagem tiver o seu nome. “Você é um bot?” "
-                    "e “está aí?” nunca são respondidos: ficam no registro para você")
+                    "só na janela da mensagem privada. Se a equipe do jogo falar com você, "
+                    "ou alguém perguntar “você é” "
+                    "um bot?” ou “está aí?”, o hPRO responde")
         self._check(c, "Perguntar à IA deste PC quando eu não souber", "chat.replies_ai",
                     "só com a IA local ligada em Ajustes")
 
