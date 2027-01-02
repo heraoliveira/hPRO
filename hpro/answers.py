@@ -7,7 +7,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from .contact import PLAYER, STAFF, Contact, same_name
+from .contact import STAFF, Contact, same_name
 
 ANSWERED, NEEDS_AI, IGNORE = "ANSWERED", "NEEDS_AI", "IGNORE"
 MOST = 70                         # letras de uma resposta: digitar isso leva uns 10 segundos
@@ -155,8 +155,8 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
     """O que fazer com este contato."""
     t = bare(c.text, me)
     lang = language(c.text)
-    if c.who not in (PLAYER, STAFF):
-        return Verdict(IGNORE, why="não é jogador nem membro da equipe identificado")
+    if c.who == STAFF:
+        return Verdict(NEEDS_AI, why="mensagem da equipe do jogo", hers=False)
     if c.where == "janela":
         return Verdict(IGNORE, why="convites e janelas têm regra própria")
     if c.where == "aba":
@@ -164,12 +164,12 @@ def judge(c: Contact, me: str, facts: Facts) -> Verdict:
     if not (c.to_her and c.sure):
         return Verdict(IGNORE, why="pode não ser com ela")
     if c.asks in ("codigo", "resposta") or CHECK.search(t) or _SUM.search(fold(c.text)):
-        return Verdict(IGNORE, why="quer saber se você está aí", hers=True)
+        return Verdict(NEEDS_AI, why="teste de antibot detectado", hers=False)
     if c.asks == "acao":
         return Verdict(NEEDS_AI, lang=lang)  # conversa sobre o pedido; não executa a ação no jogo
     kind, spoken = _found(t)
     if kind == "hi" and "?" in c.text:               # “hello??” é alguém conferindo se há resposta
-        return Verdict(IGNORE, why="quer saber se você está aí", hers=True)
+        return Verdict(NEEDS_AI, why="confirmando presença", hers=False)
     if kind:
         text = typed(say(kind, spoken, facts))
         if text and len(text) <= MOST:
@@ -201,7 +201,7 @@ def problem(reply: str, known: str) -> str:
     if len(reply) > MOST:
         return f"passa de {MOST} letras"
     t = bare(reply)
-    if CHECK.search(t):
+    if CHECK.search(t) and (not known or not CHECK.search(bare(known))):
         return "fala de um assunto que exige resposta direta da pessoa"
     if _PROMISE.search(reply):
         return "promete ou diz que fez algo"

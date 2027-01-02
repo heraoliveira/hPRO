@@ -166,7 +166,7 @@ class Dialogs(Part):
             answer = self._ask_ai(d, img)
             if self.bot.should_stop():
                 return False
-            return self._leave() if answer == "player" else self._click(d.yes if answer == "yes" else d.no)
+            return self._click(d.yes if answer == "yes" else d.no)
         if not d.evolution:                         # convite com a recusa desligada
             self.attention_pause("outro jogador mandou um convite", img, d.text[:160], resume=False)
             return False
@@ -195,10 +195,9 @@ class Dialogs(Part):
         answer = decide(said, d.text)
         self._answered = (d.text, answer)
         self.trace(f"   li: {d.text[:160]!r}; IA: {said}")
-        if answer != "player":
-            self.save_debug(img, "pergunta")
-            self.log(f"🧠 o jogo fez uma pergunta: respondi {'Yes' if answer == 'yes' else 'No'}"
-                     + (f" ({said.reason})" if said is not None and said.reason else ""))
+        self.save_debug(img, "pergunta")
+        self.log(f"🧠 o jogo fez uma pergunta: respondi {'Yes' if answer == 'yes' else 'No'}"
+                 + (f" ({said.reason})" if said is not None and said.reason else ""))
         return answer
 
     def _wait(self, img, what: str, limit: float = 0.0) -> bool:

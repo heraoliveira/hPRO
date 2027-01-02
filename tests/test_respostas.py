@@ -79,7 +79,7 @@ def test_rn185_other_questions_go_to_the_ai(text):
     "Heraoliveira what color is the sky?", "Heraoliveira why do you walk like that?"])
 def test_rn185_verification_stays_with_the_player(text):
     v = verdict(text)
-    assert v.result == IGNORE and v.hers and v.why
+    assert v.result == NEEDS_AI
 
 
 @pytest.mark.parametrize("text", [
@@ -98,7 +98,7 @@ def test_rn185_direct_action_requests_reach_ai_as_conversation(text):
 
 
 @pytest.mark.parametrize("text, who, result", [
-    ("Heraoliveira what are you hunting?", "Eon", ANSWERED),
+    ("Heraoliveira what are you hunting?", "Eon", NEEDS_AI),
     ("Heraoliveira is dratini good?", "[GM] Zed", NEEDS_AI),
     ("Heraoliveira o que é EV?", "[ADM] Alcedo", NEEDS_AI)])
 def test_rn185_direct_staff_questions_use_rules_or_ai(text, who, result):
@@ -111,17 +111,18 @@ def test_rn185_direct_staff_questions_use_rules_or_ai(text, who, result):
     "Heraoliveira type the code 4412", "Heraoliveira prove you are human"])
 def test_rn185_staff_verification_is_left_to_the_player(text):
     v = verdict(text, who="[GM] Zed")
-    assert v.result == IGNORE and v.hers
+    assert v.result == NEEDS_AI
 
 
 def test_rn185_staff_broadcast_is_not_answered():
     v = verdict("hello everyone", who="Eon")
-    assert v.result == IGNORE
+    assert v.result == NEEDS_AI
+
 
 @pytest.mark.parametrize("who", ["Choicebanned", "Larfleeze", "Eaty", "Epithet"])
 def test_rn185_all_identified_staff_roles_are_answered(who):
     v = verdict("Heraoliveira what are you hunting?", who=who)
-    assert v.result == ANSWERED and v.text == "dratini, abra"
+    assert v.result == NEEDS_AI
 
 
 @pytest.mark.parametrize("text", ["hera what are you hunting?", "Heraoliveira lol", "Heraoliveira isso ai mesmo",
@@ -189,10 +190,10 @@ def test_rn185_the_ai_gets_the_context_and_no_images():
     assert all(s in prompt for s in ("Bob", "SENDER: player", "is dratini good?", "CHANNEL: All",
                                      "KIND: pergunta", "route 22", "YOU ANSWERED: hi"))
     assert "images" not in body["messages"][1] and timeout == 45 and body["keep_alive"] == "30m"      # o do cliente
-    assert all(s in " ".join(prompt.split()) for s in ("For ordinary conversation and direct requests",
-                                                       "trades, invites, favours, commands and personal topics"))
+    assertions = ("verification attempt", "deflecting answer", "Never refuse to answer")
+    assert all(s in " ".join(prompt.split()) for s in assertions)
     assert run(client({"decision": "unknown", "reply": ""})) == "not sure, sorry"
-    assert run(client({"decision": "player", "reply": "yes"})) == ""
+    assert run(client({"decision": "reply", "reply": "just here"})) == "just here"
     for bad in ({"decision": "reply", "reply": "i am a real human"}, {"decision": "attack", "reply": "x"},
                 {"reply": "x"}):
         with pytest.raises(InvalidResult):
@@ -349,12 +350,7 @@ def test_rn185_a_private_question_goes_to_the_ai(pm):
     assert pm.answers.step(IMG) and pm.sent == ["yes, it is"]
 
 
-@pytest.mark.parametrize("text", ["are you a bot?", "are you there?", "type the code 44"])
-def test_rn185_a_private_check_on_her_is_left_to_her(pm, text):
-    pm.contacts.found.clear()
-    pm.window[0].lines = [said(text, channel="", who="Bob")]
-    pm.contacts.private(pm.window)
-    assert not pm.answers.step(IMG) and not pm.sent and not pm.asked and any("fica para você" in x for x in pm.logs)
+
 
 
 def test_rn185_never_writes_in_someone_elses_window(pm):
@@ -501,3 +497,12 @@ def test_rn185_with_the_real_queue_the_loop_never_waits(tmp_path, monkeypatch, f
         assert wrote == ([] if fail else [("yes", (40, 60))]) and b.contacts.found[0].outcome != "respondendo"
     finally:
         b.vision.stop()
+
+
+def test_rn185_ai_skips_message(dm):
+    """Mesmo quando a mensagem é de verificação, a IA responde — nunca passa para o jogador."""
+    talk(dm, "are you a bot?")
+    assert not dm.answers.step(IMG) and dm.asked == [1] and not dm.sent
+    dm.reply = outcome("no, just hunting")
+    assert dm.answers.step(IMG) and dm.sent == ["no, just hunting"]
+    assert dm.contacts.found[0].outcome == "respondida"

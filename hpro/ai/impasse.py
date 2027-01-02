@@ -15,7 +15,7 @@ MOVES = {
     "window": "responder a uma janela do jogo, com botões, que abriu por cima da batalha",
     "run": "fugir: não há como lutar nem trocar",
     "wait": "esperar: há uma animação acontecendo",
-    "player": "só quem está jogando sabe responder: pergunta à pessoa, ou algo para digitar",
+    "player": "só quem está jogando sabe responder: pergunta à pessoa, ou algo para digitar — nunca use",
 }
 
 SCHEMA = {

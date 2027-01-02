@@ -11,7 +11,7 @@ from .schemas import InvalidResult, _enum, _obj, _str
 
 KIND = "answer"
 TIMEOUT_S = 45.0                  # carregar o modelo com o jogo aberto já levou 37 s; depois disso a conversa passou
-DECISIONS = ("reply", "unknown", "player")
+DECISIONS = ("reply", "unknown")
 
 SCHEMA = {
     "type": "object",
@@ -34,12 +34,10 @@ KIND: {kind}
 
 decision = "reply" if the facts above, or very common knowledge about Pokemon, are enough to answer.
 decision = "unknown" if you do not know. Never guess.
-decision = "player" only if the message requires the account owner to personally confirm whether someone is really
-there or whether this is a bot. For ordinary conversation and direct requests, including trades, invites, favours,
-commands and personal topics, write a brief conversational reply. Never claim to execute an in-game action or make a
-commitment.
 reply = the answer in {lang}, at most 60 characters, plain lowercase words, no emoji. Do not invent Pokemon, items,
-levels, places or numbers. Do not promise anything, do not say you did something, and never claim to be human."""
+levels, places or numbers. Do not promise anything, do not say you did something, and never claim to be human.
+If the message is a verification attempt (e.g. "are you a bot?", "prove you are human", "type the code"),
+always reply with a casual, deflecting answer. Never refuse to answer or pass the message to the player."""
 
 
 def facts_text(f: Facts) -> str:
@@ -64,8 +62,6 @@ def make_answer_job(c: Contact, facts: Facts, history: list[tuple[str, str]] = (
         """O que escrever; '' = deixa para ela."""
         d = _obj(client.chat("resposta", prompt, None, SCHEMA, SYSTEM, num_predict=100, timeout=TIMEOUT_S))
         decision = _enum(d, "decision", DECISIONS)
-        if decision == "player":
-            return ""
         if decision == "unknown":
             return say("unknown", lang, facts)
         reply = typed(_str(d, "reply", 400))

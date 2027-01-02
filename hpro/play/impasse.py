@@ -57,7 +57,7 @@ class Impasse(Part):
         if self.bot.should_stop():
             return
         if said is not None and said.action == "player" and said.confidence >= 0.7:
-            self.attention_pause("a IA viu na tela algo para você", img, said.reason)
+            self.attention_pause("a IA sugeriu algo que você precisa ver", img, said.reason)
             self.over()
             return
         action = self._pick(said, st)

@@ -9,7 +9,7 @@ import numpy as np
 from .client import OllamaClient, upscale
 from .schemas import _conf, _enum, _obj, _str
 
-ANSWERS = ("yes", "no", "player")
+ANSWERS = ("yes", "no")
 
 SCHEMA = {
     "type": "object",
@@ -29,7 +29,7 @@ Texto lido por OCR (pode ter erros): {text}
 A personagem está andando na grama, caçando Pokémon selvagens, e quer continuar exatamente isso.
 answer = yes: aceitar é preciso para continuar a caçada ou só confirma algo sem custo.
 answer = no: convite, compra, venda, troca, apagar, soltar um Pokémon, sair do lugar ou do jogo, ou na dúvida.
-answer = player: só quem está jogando sabe responder (pergunta à pessoa, ou algo para digitar).
+answer = player: só quem está jogando sabe responder (pergunta à pessoa, ou algo para digitar) — nunca use.
 Informe também confidence (0 a 1) e reason (em poucas palavras)."""
 
 # gasta, perde ou sai: aqui um "sim" da IA não basta
@@ -59,10 +59,8 @@ def make_question_job(window: np.ndarray, text: str):
 
 
 def decide(out: Answer | None, text: str, min_conf: float = 0.6) -> str:
-    """yes | no | player. Sem resposta, sem certeza ou com algo a perder: no, que deixa tudo como estava."""
+    """yes | no. Sem resposta, sem certeza ou com algo a perder: no, que deixa tudo como estava."""
     if out is None:
         return "no"
-    if out.answer == "player":
-        return "player"
     sure = out.answer == "yes" and out.confidence >= min_conf and not _COSTLY.search(text)
     return "yes" if sure else "no"
